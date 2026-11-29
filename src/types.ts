@@ -18,6 +18,8 @@ export interface Game {
   release_year?: number | null;
   region?: string | null;
   video_path?: string | null;
+  rom_mtime?: number | null;
+  manual_exe?: boolean | null;
 }
 
 export interface SGDBLogo {
@@ -118,8 +120,8 @@ export interface AppSettings {
 
 export type Section = "home" | "library" | "favorites" | "search" | "settings" | "genre" | "genres";
 
-export type SettingsTab = "library" | "appearance" | "graphics" | "sound" | "emulation" | "emulators" | "integrations" | "profiles" | "system";
-export type GraphicsConsole = "global" | "citra" | "pcsx2" | "dolphin" | "ppsspp" | "ps1" | "n64" | "nds";
+export type SettingsTab = "library" | "appearance" | "graphics" | "sound" | "emulation" | "integrations" | "system";
+export type GraphicsConsole = "global" | "rpcs3" | "eden" | "citra" | "pcsx2" | "dolphin" | "ppsspp" | "ps1" | "n64" | "nds";
 
 export type SortKey = "name" | "platform" | "last_played";
 
@@ -180,6 +182,15 @@ export interface ControllerMapping {
   btn_r2: string;
   btn_l3: string;
   btn_r3: string;
+  dpad_up: string;
+  dpad_down: string;
+  dpad_left: string;
+  dpad_right: string;
+  l_stick_x_plus: string;
+  l_stick_x_minus: string;
+  l_stick_y_plus: string;
+  l_stick_y_minus: string;
+  analog_dpad_mode: string;
   swap_ab_xy: boolean;
 }
 

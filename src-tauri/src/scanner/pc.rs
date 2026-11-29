@@ -55,21 +55,53 @@ pub fn is_pc_folder_name(name: &str) -> bool {
         || lower == "pc_roms"
 }
 
-/// Verifica si una ruta está dentro de un directorio de PC
-pub fn is_pc_path(path: &Path) -> bool {
-    let path_str = path.to_string_lossy().to_lowercase();
-    path_str.contains(r"\pc\")
-        || path_str.contains("/pc/")
-        || path_str.contains(r"\pc games\")
-        || path_str.contains("/pc games/")
-        || path_str.contains(r"\juegos pc\")
-        || path_str.contains("/juegos pc/")
-        || path_str.contains(r"\windows\")
-        || path_str.contains("/windows/")
-        || path.parent().is_some_and(|p| {
-            p.file_name()
-                .is_some_and(|n| is_pc_folder_name(&n.to_string_lossy()))
-        })
+/// Mapea nombres de carpetas de consolas a su código de plataforma para soportar
+/// recompilaciones estáticas / ports nativos (.exe/.lnk) dentro de carpetas de consola.
+pub fn console_platform_from_folder_name(name: &str) -> Option<&'static str> {
+    let lower = name.trim().to_lowercase();
+    match lower.as_str() {
+        "xbox 360" | "xbox360" | "xbox_360" | "x360" => Some("XBOX360"),
+        "n64" | "nintendo 64" | "nintendo64" => Some("N64"),
+        "snes" | "super nintendo" | "sfc" => Some("SNES"),
+        "nes" | "nintendo" => Some("NES"),
+        "gba" | "game boy advance" => Some("GBA"),
+        "gbc" | "game boy color" => Some("GBC"),
+        "gb" | "game boy" => Some("GB"),
+        "nds" | "ds" | "nintendo ds" => Some("NDS"),
+        "3ds" | "nintendo 3ds" => Some("3DS"),
+        "switch" | "nintendo switch" => Some("SWITCH"),
+        "wii" | "nintendo wii" => Some("WII"),
+        "gamecube" | "game cube" | "ngc" | "gc" => Some("GAMECUBE"),
+        "ps1" | "psx" | "playstation" | "playstation 1" => Some("PS1"),
+        "ps2" | "playstation 2" | "playstation2" => Some("PS2"),
+        "ps3" | "playstation 3" | "playstation3" => Some("PS3"),
+        "psp" | "playstation portable" => Some("PSP"),
+        "dreamcast" | "dc" => Some("DREAMCAST"),
+        "mega drive" | "megadrive" | "mega_drive" | "smd" | "genesis" => Some("MEGA_DRIVE"),
+        "sms" | "master system" => Some("SMS"),
+        "saturn" => Some("SATURN"),
+        "mame" | "arcade" => Some("MAME"),
+        "neogeo" | "neo geo" | "neo-geo" => Some("NEOGEO"),
+        _ => None,
+    }
+}
+
+/// Detecta la plataforma de un ejecutable nativo (.exe / .lnk) según la carpeta
+/// de plataforma más cercana en su ruta (PC o consola con recompilación nativa).
+pub fn detect_native_exe_platform(path: &Path) -> Option<&'static str> {
+    let mut curr = path.parent();
+    while let Some(dir) = curr {
+        if let Some(name) = dir.file_name().and_then(|n| n.to_str()) {
+            if is_pc_folder_name(name) {
+                return Some("PC");
+            }
+            if let Some(console_platform) = console_platform_from_folder_name(name) {
+                return Some(console_platform);
+            }
+        }
+        curr = dir.parent();
+    }
+    None
 }
 
 /// Filtra ejecutables que NO son el juego principal (redistribuibles, instaladores, crash handlers, etc.)
@@ -491,10 +523,78 @@ pub fn process_pc_games(base_path: &Path) -> (HashSet<PathBuf>, HashSet<PathBuf>
         }
     }
 
+    // 3. Recompilaciones nativas (.exe/.lnk) dentro de carpetas de consola (ej: F:\Roms\Xbox 360\NFS Carbon\nfsc.exe).
+    // A diferencia de la carpeta PC, solo se ignoran los archivos secundarios de subcarpetas
+    // que efectivamente contienen un ejecutable principal (para no tocar ROMs/ISOs emulados).
+    let base_is_console = base_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| console_platform_from_folder_name(n).is_some());
+
+    let console_dirs: Vec<PathBuf> = if base_is_console {
+        vec![base_path.to_path_buf()]
+    } else if !is_base_pc {
+        let mut dirs = Vec::new();
+        if let Ok(entries) = fs::read_dir(base_path) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                if entry.path().is_dir() {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    if console_platform_from_folder_name(&name).is_some() {
+                        dirs.push(entry.path());
+                    }
+                }
+            }
+        }
+        dirs
+    } else {
+        Vec::new()
+    };
+
+    for console_dir in console_dirs {
+        if let Ok(entries) = fs::read_dir(&console_dir) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                let path = entry.path();
+                if path.is_file() {
+                    let ext = path
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("")
+                        .to_lowercase();
+                    if ext == "exe" || ext == "lnk" {
+                        let stem = path
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("")
+                            .to_lowercase();
+                        if !is_blacklisted_exe(&stem) {
+                            valid_pc_games.insert(path);
+                        } else {
+                            ignored_pc_files.insert(path);
+                        }
+                    }
+                } else if path.is_dir() {
+                    if let Some(primary_exe) = find_primary_pc_game_exe(&path) {
+                        valid_pc_games.insert(primary_exe.clone());
+                        // Ignorar todos los demás archivos dentro de la carpeta del recompilado
+                        // (incluyendo la ISO/ROM de datos que usa el recompilado y DLLs/logs).
+                        for file_entry in walkdir::WalkDir::new(&path)
+                            .into_iter()
+                            .filter_map(|e| e.ok())
+                        {
+                            if file_entry.path().is_file() && file_entry.path() != primary_exe {
+                                ignored_pc_files.insert(file_entry.path().to_path_buf());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     (valid_pc_games, ignored_pc_files)
 }
 
-/// Resuelve el nombre y carátula local de un juego de PC
+/// Resuelve el nombre y carátula local de un juego de PC o recompilado nativo
 pub fn resolve_pc_game_info(rom_path: &Path) -> (String, Option<String>) {
     let parent = rom_path.parent();
     let game_dir = parent.unwrap_or(rom_path);
@@ -506,13 +606,17 @@ pub fn resolve_pc_game_info(rom_path: &Path) -> (String, Option<String>) {
         return (gog_title, local_cover);
     }
 
-    // Nombre resuelto: si el ejecutable está en una subcarpeta (ej: F:\Roms\PC\Aethermancer\Aethermancer.exe),
-    // usar el nombre de la subcarpeta limpio. Si está suelto en PC, usar el file stem.
-    let is_parent_pc = parent
-        .and_then(|p| p.file_name())
-        .is_some_and(|n| is_pc_folder_name(&n.to_string_lossy()));
+    let is_platform_root = |name: &str| {
+        is_pc_folder_name(name) || console_platform_from_folder_name(name).is_some()
+    };
 
-    let title = if is_parent_pc {
+    // Nombre resuelto: si el ejecutable está en una subcarpeta (ej: F:\Roms\Xbox 360\Need for Speed - Carbon\nfsc.exe),
+    // usar el nombre de la subcarpeta limpio. Si está suelto en la carpeta raíz de plataforma, usar el file stem.
+    let is_parent_platform = parent
+        .and_then(|p| p.file_name())
+        .is_some_and(|n| is_platform_root(&n.to_string_lossy()));
+
+    let title = if is_parent_platform {
         rom_path
             .file_stem()
             .map(|s| clean_folder_title(&s.to_string_lossy()))
@@ -522,7 +626,7 @@ pub fn resolve_pc_game_info(rom_path: &Path) -> (String, Option<String>) {
         let mut curr = game_dir;
         while let Some(p) = curr.parent() {
             if let Some(p_name) = p.file_name() {
-                if is_pc_folder_name(&p_name.to_string_lossy()) {
+                if is_platform_root(&p_name.to_string_lossy()) {
                     break;
                 }
             }

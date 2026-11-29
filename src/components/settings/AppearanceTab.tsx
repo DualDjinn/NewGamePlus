@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { changeAppLanguage } from "../../i18n";
+import { LibraryIcon, MaximizeIcon, PlayIcon } from "../icons";
+import { ConsoleIcon } from "../ConsoleIcon";
 import type { LayoutStyle } from "../../types";
 
 export interface ThemeOption {
@@ -87,44 +89,14 @@ export default function AppearanceTab({
     <div className="settings-tab-panel">
       <div className="settings-panel-header">
         <h2>{t("settings.tabs.appearance")}</h2>
-        <p>
-          {i18n.language.startsWith("en")
-            ? "Customize interface language, visual layout, and theme colors."
-            : "Personaliza el idioma, estilo visual y temas cromáticos de la interfaz."}
-        </p>
+        <p>{t("settings.appearance.headerDesc")}</p>
       </div>
 
-      {/* Selector de Idioma */}
-      <section className="settings-card" id="settings-language">
-        <h3>{t("settings.appearance.language")}</h3>
-        <p className="settings-hint" style={{ marginBottom: "16px" }}>
-          {t("settings.appearance.languageSubtitle")}
-        </p>
-        <div className="settings-sort-group">
-          <button
-            type="button"
-            className={`settings-sort-btn ${i18n.language.startsWith("es") ? "active" : ""}`}
-            onClick={() => changeAppLanguage("es")}
-          >
-            🇪🇸 {t("settings.appearance.languageEs")}
-          </button>
-          <button
-            type="button"
-            className={`settings-sort-btn ${i18n.language.startsWith("en") ? "active" : ""}`}
-            onClick={() => changeAppLanguage("en")}
-          >
-            🇺🇸 {t("settings.appearance.languageEn")}
-          </button>
-        </div>
-      </section>
-
       {/* Selector de Estilos de Diseño */}
-      <section className="settings-card" id="settings-layout">
+      <section className="settings-card settings-card--wide" id="settings-layout">
         <h3>{t("settings.appearance.layoutStyle")}</h3>
-        <p className="settings-hint" style={{ marginBottom: "16px" }}>
-          {i18n.language.startsWith("en")
-            ? "Choose the home screen structure and layout."
-            : "Elige la estructura y disposición visual de la pantalla principal."}
+        <p className="settings-hint settings-card-intro">
+          {t("settings.appearance.layoutDesc")}
         </p>
         <div className="settings-themes-grid">
           <button
@@ -132,17 +104,8 @@ export default function AppearanceTab({
             className={`settings-theme-card ${layoutStyle === "classic" ? "active" : ""}`}
             onClick={() => onLayoutStyleChange?.("classic")}
           >
-            <div
-              className="settings-theme-preview"
-              style={{
-                background: "#0a0b10",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "24px",
-              }}
-            >
-              📑
+            <div className="settings-theme-preview settings-layout-preview settings-layout-preview--classic">
+              <LibraryIcon />
             </div>
             <div className="settings-theme-info">
               <span className="settings-theme-name">
@@ -156,17 +119,8 @@ export default function AppearanceTab({
             className={`settings-theme-card ${layoutStyle === "immersive" ? "active" : ""}`}
             onClick={() => onLayoutStyleChange?.("immersive")}
           >
-            <div
-              className="settings-theme-preview"
-              style={{
-                background: "linear-gradient(135deg, #071526, #00f0ff22)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "24px",
-              }}
-            >
-              🌌
+            <div className="settings-theme-preview settings-layout-preview settings-layout-preview--immersive">
+              <MaximizeIcon />
             </div>
             <div className="settings-theme-info">
               <span className="settings-theme-name">
@@ -180,17 +134,8 @@ export default function AppearanceTab({
             className={`settings-theme-card ${layoutStyle === "arcade" ? "active" : ""}`}
             onClick={() => onLayoutStyleChange?.("arcade")}
           >
-            <div
-              className="settings-theme-preview"
-              style={{
-                background: "linear-gradient(135deg, #1e0a3c, #00f0ff33)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "24px",
-              }}
-            >
-              🕹️
+            <div className="settings-theme-preview settings-layout-preview settings-layout-preview--arcade">
+              <ConsoleIcon platform="arcade" size={26} />
             </div>
             <div className="settings-theme-info">
               <span className="settings-theme-name">
@@ -202,10 +147,10 @@ export default function AppearanceTab({
       </section>
 
       {/* Selector de Temas */}
-      <section className="settings-card" id="settings-themes">
-        <h3>Temas Visuales</h3>
-        <p className="settings-hint" style={{ marginBottom: "16px" }}>
-          Selecciona la paleta de iluminación y acento para toda la interfaz.
+      <section className="settings-card settings-card--wide" id="settings-themes">
+        <h3>{t("settings.appearance.themesTitle")}</h3>
+        <p className="settings-hint settings-card-intro">
+          {t("settings.appearance.themesDesc")}
         </p>
         <div className="settings-themes-grid">
           {THEMES.map((themeItem) => (
@@ -227,14 +172,59 @@ export default function AppearanceTab({
         </div>
       </section>
 
-      {/* Animación de Inicio (Splash Screen) */}
-      <section className="settings-card" id="settings-splash">
+      {/* Modo Kiosko */}
+      <section className="settings-card" id="settings-kiosk">
+        <div className="settings-row-option">
+          <div>
+            <span className="settings-option-title">{t("settings.appearance.kioskTitle")}</span>
+            <p className="settings-option-desc">{t("settings.appearance.kioskDesc")}</p>
+          </div>
+          <label className="settings-toggle">
+            <input
+              type="checkbox"
+              checked={kioskMode}
+              onChange={onToggleKiosk}
+              aria-label={t("settings.appearance.kioskTitle")}
+            />
+            <span className="settings-toggle-slider" />
+          </label>
+        </div>
+      </section>
+
+      {/* Selector de Idioma */}
+      <section className="settings-card" id="settings-language">
+        <div className="settings-row-option">
+          <div>
+            <span className="settings-option-title">{t("settings.appearance.language")}</span>
+            <p className="settings-option-desc">{t("settings.appearance.languageSubtitle")}</p>
+          </div>
+          <div className="settings-sort-group">
+            <button
+              type="button"
+              className={`settings-sort-btn ${i18n.language.startsWith("es") ? "active" : ""}`}
+              onClick={() => changeAppLanguage("es")}
+            >
+              {t("settings.appearance.languageEs")}
+            </button>
+            <button
+              type="button"
+              className={`settings-sort-btn ${i18n.language.startsWith("en") ? "active" : ""}`}
+              onClick={() => changeAppLanguage("en")}
+            >
+              {t("settings.appearance.languageEn")}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Animación de Inicio (Splash) */}
+      <section className="settings-card settings-card--wide" id="settings-splash">
         <h3>{t("settings.appearance.splashSection")}</h3>
-        <p className="settings-hint" style={{ marginBottom: "16px" }}>
+        <p className="settings-hint settings-card-intro">
           {t("settings.appearance.splashSubtitle")}
         </p>
 
-        <div className="settings-row-option" style={{ marginBottom: "16px" }}>
+        <div className="settings-row-option">
           <div>
             <span className="settings-option-title">{t("settings.appearance.splashEnable")}</span>
             <p className="settings-option-desc">{t("settings.appearance.splashEnableDesc")}</p>
@@ -244,12 +234,15 @@ export default function AppearanceTab({
               type="checkbox"
               checked={splashEnabled}
               onChange={(e) => onSplashEnabledChange?.(e.target.checked)}
+              aria-label={t("settings.appearance.splashEnable")}
             />
             <span className="settings-toggle-slider" />
           </label>
         </div>
 
-        <div className="settings-row-option" style={{ marginBottom: "16px" }}>
+        <div className="settings-divider" />
+
+        <div className="settings-row-option">
           <div>
             <span className="settings-option-title">{t("settings.appearance.splashSound")}</span>
             <p className="settings-option-desc">{t("settings.appearance.splashSoundDesc")}</p>
@@ -260,38 +253,21 @@ export default function AppearanceTab({
               checked={splashSoundEnabled}
               disabled={!splashEnabled}
               onChange={(e) => onSplashSoundEnabledChange?.(e.target.checked)}
+              aria-label={t("settings.appearance.splashSound")}
             />
             <span className="settings-toggle-slider" />
           </label>
         </div>
 
-        <div style={{ marginTop: "12px" }}>
+        <div className="settings-row" style={{ marginTop: "16px" }}>
           <button
             type="button"
             className="settings-btn-secondary"
             onClick={onPreviewSplash}
             title={t("settings.appearance.splashPreviewBtn")}
           >
-            ▶ {t("settings.appearance.splashPreviewBtn")}
+            <PlayIcon /> {t("settings.appearance.splashPreviewBtn")}
           </button>
-        </div>
-      </section>
-
-      {/* Modo Kiosko */}
-      <section className="settings-card" id="settings-kiosk">
-        <div className="settings-row-option">
-          <div>
-            <span className="settings-option-title">Modo Kiosko / Consola</span>
-            <p className="settings-option-desc">Inicia GameFlix en pantalla completa sin bordes de ventana.</p>
-          </div>
-          <label className="settings-toggle">
-            <input
-              type="checkbox"
-              checked={kioskMode}
-              onChange={onToggleKiosk}
-            />
-            <span className="settings-toggle-slider" />
-          </label>
         </div>
       </section>
     </div>

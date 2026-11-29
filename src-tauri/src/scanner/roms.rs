@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use tauri::Emitter;
 
-use crate::emulator::{check_azahar, check_rpcs3, core_exists, ensure_core};
+use crate::emulator::{check_azahar, check_eden, check_rpcs3, core_exists, ensure_core};
 use crate::metadata;
 use crate::platforms;
 use crate::state::lock_state;
@@ -28,6 +28,14 @@ pub fn fnv1a_id(data: &str) -> u64 {
         h = h.wrapping_mul(0x100000001b3);
     }
     h
+}
+
+pub fn file_mtime_secs(path: &Path) -> Option<u64> {
+    std::fs::metadata(path)
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
 }
 
 pub fn scan_and_fetch_cores_inner(
@@ -214,7 +222,7 @@ pub fn scan_and_fetch_cores_inner(
                 let info = platforms::detect_platform(&rom_path)?;
                 let (resolved_name, local_cover) = if info.platform == "PS3" {
                     platforms::resolve_ps3_game_info(path)
-                } else if info.platform == "PC" {
+                } else if info.core_name == "pc" {
                     crate::scanner::pc::resolve_pc_game_info(path)
                 } else {
                     (
@@ -238,7 +246,20 @@ pub fn scan_and_fetch_cores_inner(
                         .find(|eg| eg.rom_path == rom_path)
                         .cloned()
                     {
-                        let rom_name = if info.platform == "PS3" {
+                        // Actualizar plataforma y core por si la detección mejoró
+                        // (e.g. RVZ reclasificado de GAMECUBE a WII)
+                        g.platform = info.platform.into();
+                        g.core_name = info.core_name.into();
+
+                        let current_mtime = file_mtime_secs(path);
+                        if current_mtime.is_some() && g.rom_mtime == current_mtime {
+                            g.favorite = is_fav;
+                            g.rom_mtime = current_mtime;
+                            return Some(g);
+                        }
+                        g.rom_mtime = current_mtime;
+
+                        let rom_name = if info.platform == "PS3" || info.core_name == "pc" {
                             game_name.clone()
                         } else {
                             Path::new(&g.rom_path)
@@ -557,6 +578,8 @@ pub fn scan_and_fetch_cores_inner(
                             publisher: final_publisher,
                             release_year: final_release_year,
                             region,
+                            rom_mtime: file_mtime_secs(path),
+                            manual_exe: false,
                         })
                     }
                 })
@@ -571,6 +594,7 @@ pub fn scan_and_fetch_cores_inner(
                     let installed = match g.core_name.as_str() {
                         "rpcs3" => check_rpcs3().unwrap_or(false),
                         "azahar" => check_azahar().unwrap_or(false),
+                        "eden" => check_eden().unwrap_or(false),
                         "pc" | "native" | "windows" => true,
                         _ => false,
                     };
@@ -613,6 +637,24 @@ pub fn scan_and_fetch_cores_inner(
         }
     }
     cores_needed.retain(|c| !downloaded.contains(c));
+
+    // Escanear e incorporar juegos instalados de PC (Steam, Riot Games, Epic, etc.)
+    let pc_games = crate::scanner::installed_pc::scan_all_installed_pc_games(
+        &app,
+        &thumb_dir,
+        &heroes_dir,
+        &logos_dir,
+        &existing_games,
+        steamgrid_key.as_deref(),
+    );
+    for pc_game in pc_games {
+        if !all_games
+            .iter()
+            .any(|g| g.id == pc_game.id || g.rom_path == pc_game.rom_path)
+        {
+            all_games.push(pc_game);
+        }
+    }
 
     // Persistencia atómica
     {

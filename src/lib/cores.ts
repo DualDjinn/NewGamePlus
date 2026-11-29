@@ -8,7 +8,9 @@ export const PLATFORM_CORES: Record<string, string[]> = {
   GB: ["gambatte", "sameboy", "gearboy", "mgba"],
   NDS: ["melonds", "melondsds", "desmume"],
   "3DS": ["citra", "lime3ds"],
+  SWITCH: ["eden"],
   GAMECUBE: ["dolphin"],
+  WII: ["dolphin"],
   MEGA_DRIVE: ["genesis_plus_gx", "picodrive", "blastem"],
   SMS: ["smsplus", "gearsystem", "picodrive"],
   GAME_GEAR: ["gearsystem", "genesis_plus_gx"],
@@ -25,5 +27,6 @@ export const PLATFORM_CORES: Record<string, string[]> = {
   WSWAN: ["mednafen_wswan"],
   COLECOVISION: ["gearcoleco"],
   VB: ["mednafen_vb"],
+  XBOX360: ["pc"],
   PC: ["pc"],
 };

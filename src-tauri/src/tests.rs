@@ -67,6 +67,247 @@ mod tests {
     }
 
     #[test]
+    fn switch_eden_detection() {
+        assert!(platforms::is_standalone_emulator("eden"));
+        for rom in [
+            r"F:\Roms\Switch\Zelda TOTK.xci",
+            r"F:\Roms\Switch\Mario Odyssey.nsp",
+            r"F:\Roms\Switch\Hollow Knight.nsz",
+            r"F:\Roms\Switch\Celeste.xcz",
+        ] {
+            let detected = platforms::detect_platform(rom);
+            assert!(detected.is_some(), "Debe detectar {}", rom);
+            let info = detected.unwrap();
+            assert_eq!(info.platform, "SWITCH");
+            assert_eq!(info.core_name, "eden");
+        }
+    }
+
+    #[test]
+    fn native_console_recompilation_detection_and_scanning() {
+        let nfs = platforms::detect_platform(
+            r"F:\Roms\Xbox 360\Need for Speed - Carbon - Collector's Edition\nfsc.exe",
+        )
+        .expect("Debe detectar recompilación de Xbox 360");
+        assert_eq!(nfs.platform, "XBOX360");
+        assert_eq!(nfs.core_name, "pc");
+        assert!(platforms::is_standalone_emulator(nfs.core_name));
+
+        // ISOs sueltas o de datos dentro de Xbox 360 deben ignorarse (no caer a PS1 ni desempacarse)
+        assert!(
+            platforms::detect_platform(
+                r"F:\Roms\Xbox 360\Need for Speed - Carbon - Collector's Edition (USA).iso"
+            )
+            .is_none()
+        );
+        assert!(
+            platforms::detect_platform(
+                r"F:\Roms\Xbox 360\Sonic Unleashed\Sonic Unleashed.iso"
+            )
+            .is_none()
+        );
+
+        let n64_recomp =
+            platforms::detect_platform(r"F:\Roms\N64\Majora Recompiled\Zelda64Recompiled.exe")
+                .expect("Debe detectar recompilación de N64");
+        assert_eq!(n64_recomp.platform, "N64");
+        assert_eq!(n64_recomp.core_name, "pc");
+
+        // Verificar que process_pc_games detecta el .exe e ignora la .iso de datos adyacente
+        let base = std::env::temp_dir().join(format!("ngplus_recomp_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let game_dir = base
+            .join("Xbox 360")
+            .join("Need for Speed - Carbon - Collector's Edition");
+        std::fs::create_dir_all(&game_dir).unwrap();
+        let exe_path = game_dir.join("nfsc.exe");
+        let iso_path = game_dir.join("Need for Speed - Carbon - Collector's Edition (USA).iso");
+        let dll_path = game_dir.join("rexgpu-xenos.dll");
+        std::fs::write(&exe_path, b"").unwrap();
+        std::fs::write(&iso_path, b"").unwrap();
+        std::fs::write(&dll_path, b"").unwrap();
+
+        // Una subcarpeta normal de consola SIN .exe no debe ser ignorada
+        let ps1_dir = base.join("PS1").join("FF7");
+        std::fs::create_dir_all(&ps1_dir).unwrap();
+        let cue_path = ps1_dir.join("disc1.cue");
+        std::fs::write(&cue_path, b"").unwrap();
+
+        let (valid, ignored) = crate::scanner::pc::process_pc_games(&base);
+        assert!(valid.contains(&exe_path), "Debe incluir nfsc.exe");
+        assert!(
+            ignored.contains(&iso_path),
+            "Debe ignorar la ISO de datos del recompilado"
+        );
+        assert!(ignored.contains(&dll_path));
+        assert!(
+            !ignored.contains(&cue_path),
+            "No debe ignorar ROMs emulados en subcarpetas sin .exe"
+        );
+
+        let (title, _) = crate::scanner::pc::resolve_pc_game_info(&exe_path);
+        assert_eq!(title, "Need for Speed - Carbon - Collector's Edition");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn wii_vs_gamecube_detection() {
+        // 1. Formatos exclusivos de Wii
+        for rom in [
+            r"F:\Roms\Wii\Super Mario Galaxy.wbfs",
+            r"F:\Roms\Wii\WiiWare.wad",
+        ] {
+            let info = platforms::detect_platform(rom).expect("Debe detectar Wii");
+            assert_eq!(info.platform, "WII");
+            assert_eq!(info.core_name, "dolphin");
+        }
+
+        // 2. Fallback por ruta/nombre cuando el archivo no existe en disco
+        for rom in [
+            r"F:\Roms\Wii\Super Mario Galaxy.rvz",
+            r"F:\Roms\Dolphin\Mario Kart Wii (USA).rvz",
+            r"F:\Roms\Wii\Xenoblade Chronicles.iso",
+            r"F:\Roms\Wii\Metroid Prime 3.gcz",
+        ] {
+            let info = platforms::detect_platform(rom).expect("Debe detectar Wii por ruta");
+            assert_eq!(info.platform, "WII", "Esperaba WII para {}", rom);
+            assert_eq!(info.core_name, "dolphin");
+        }
+
+        // GameCube sin mención de Wii sigue siendo GAMECUBE
+        let gc = platforms::detect_platform(r"F:\Roms\GameCube\Luigi's Mansion.rvz").unwrap();
+        assert_eq!(gc.platform, "GAMECUBE");
+        assert_eq!(gc.core_name, "dolphin");
+
+        // 3. Inspección binaria real: RVZ de Wii vs RVZ de GameCube (aunque la carpeta no diga Wii)
+        let base = std::env::temp_dir().join(format!("ngplus_wii_detect_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+
+        let mut rvz_wii = vec![0u8; 0x80];
+        rvz_wii[0..4].copy_from_slice(b"RVZ\x01");
+        rvz_wii[0x48..0x4c].copy_from_slice(&2u32.to_be_bytes());
+        let rvz_wii_path = base.join("UnknownTitle.rvz");
+        std::fs::write(&rvz_wii_path, &rvz_wii).unwrap();
+        let info = platforms::detect_platform(rvz_wii_path.to_str().unwrap()).unwrap();
+        assert_eq!(info.platform, "WII");
+
+        let mut rvz_gc = vec![0u8; 0x80];
+        rvz_gc[0..4].copy_from_slice(b"RVZ\x01");
+        rvz_gc[0x48..0x4c].copy_from_slice(&1u32.to_be_bytes());
+        let rvz_gc_path = base.join("WiiLikeName.rvz");
+        std::fs::write(&rvz_gc_path, &rvz_gc).unwrap();
+        let info = platforms::detect_platform(rvz_gc_path.to_str().unwrap()).unwrap();
+        assert_eq!(info.platform, "GAMECUBE");
+
+        // 4. Inspección binaria ISO de Wii (magic 0x5D1C9EA3 en 0x18)
+        let mut iso_wii = vec![0u8; 0x40];
+        iso_wii[0x18..0x1c].copy_from_slice(&[0x5d, 0x1c, 0x9e, 0xa3]);
+        let iso_wii_path = base.join("RandomDisc.iso");
+        std::fs::write(&iso_wii_path, &iso_wii).unwrap();
+        let info = platforms::detect_platform(iso_wii_path.to_str().unwrap()).unwrap();
+        assert_eq!(info.platform, "WII");
+
+        // 5. Inspección binaria GCZ de Wii (sub_type == 1)
+        let mut gcz_wii = vec![0u8; 16];
+        gcz_wii[0..4].copy_from_slice(&[0x01, 0xc0, 0x0b, 0xb1]);
+        gcz_wii[4..8].copy_from_slice(&1u32.to_le_bytes());
+        let gcz_wii_path = base.join("Compressed.gcz");
+        std::fs::write(&gcz_wii_path, &gcz_wii).unwrap();
+        let info = platforms::detect_platform(gcz_wii_path.to_str().unwrap()).unwrap();
+        assert_eq!(info.platform, "WII");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn eden_requirements_detect_keys_and_firmware() {
+        use crate::emulator::standalone::{
+            eden_requirements_in, import_eden_firmware_in, import_eden_keys_in,
+        };
+        let base = std::env::temp_dir().join(format!("ngplus_eden_reqs_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        // Vacío: nada presente
+        let empty = eden_requirements_in(&base);
+        assert!(!empty.has_prod_keys);
+        assert!(!empty.has_firmware);
+        // Importar keys desde una carpeta externa con prod.keys
+        let src_keys =
+            std::env::temp_dir().join(format!("ngplus_eden_srckeys_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&src_keys);
+        std::fs::create_dir_all(&src_keys).unwrap();
+        std::fs::write(src_keys.join("prod.keys"), "fake").unwrap();
+        std::fs::write(src_keys.join("title.keys"), "fake").unwrap();
+        let after_keys = import_eden_keys_in(&src_keys, &base).expect("Debe importar keys");
+        assert!(after_keys.has_prod_keys);
+        assert!(!after_keys.has_firmware);
+        assert!(base.join("user").join("keys").join("title.keys").is_file());
+        // Importar sin prod.keys debe fallar
+        let src_empty =
+            std::env::temp_dir().join(format!("ngplus_eden_srcempty_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&src_empty);
+        std::fs::create_dir_all(&src_empty).unwrap();
+        assert!(import_eden_keys_in(&src_empty, &base).is_err());
+        // Importar firmware desde carpeta con archivos
+        let src_fw = std::env::temp_dir().join(format!("ngplus_eden_srcfw_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&src_fw);
+        std::fs::create_dir_all(&src_fw).unwrap();
+        std::fs::write(src_fw.join("firmware.nca"), "fake").unwrap();
+        let full = import_eden_firmware_in(&src_fw, &base).expect("Debe importar firmware");
+        assert!(full.has_prod_keys);
+        assert!(full.has_firmware);
+        assert!(full.keys_dir.ends_with("user\\keys") || full.keys_dir.ends_with("user/keys"));
+        assert!(
+            full.firmware_dir.contains("registered"),
+            "Debe exponer la ruta de firmware"
+        );
+        // Carpeta de firmware vacía debe fallar
+        assert!(import_eden_firmware_in(&src_empty, &base).is_err());
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(&src_keys);
+        let _ = std::fs::remove_dir_all(&src_empty);
+        let _ = std::fs::remove_dir_all(&src_fw);
+    }
+
+    #[test]
+    fn eden_dlc_staging_and_status() {
+        use crate::emulator::standalone::{eden_dlc_status_in, stage_eden_files_in};
+        let base = std::env::temp_dir().join(format!("ngplus_eden_dlc_{}", std::process::id()));
+        let staging =
+            std::env::temp_dir().join(format!("ngplus_eden_staging_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(&staging);
+        // Vacío: 0 y 0
+        let empty = eden_dlc_status_in(&base, &staging);
+        assert_eq!(empty.installed_entries, 0);
+        assert_eq!(empty.staging_count, 0);
+        // Staging de updates válidos
+        let src = std::env::temp_dir().join(format!("ngplus_eden_srcupd_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&src);
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("update.nsp"), "fake").unwrap();
+        std::fs::write(src.join("dlc.xci"), "fake").unwrap();
+        let files = vec![
+            src.join("update.nsp").to_string_lossy().to_string(),
+            src.join("dlc.xci").to_string_lossy().to_string(),
+        ];
+        let staged = stage_eden_files_in(&files, &base, &staging).expect("Debe copiar a staging");
+        assert_eq!(staged.staging_count, 2);
+        assert!(staging.join("update.nsp").is_file());
+        // Extensión no válida debe fallar
+        std::fs::write(src.join("nota.txt"), "fake").unwrap();
+        let bad = vec![src.join("nota.txt").to_string_lossy().to_string()];
+        assert!(stage_eden_files_in(&bad, &base, &staging).is_err());
+        // Archivo inexistente debe fallar
+        let missing = vec![src.join("noexiste.nsp").to_string_lossy().to_string()];
+        assert!(stage_eden_files_in(&missing, &base, &staging).is_err());
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(&staging);
+        let _ = std::fs::remove_dir_all(&src);
+    }
+
+    #[test]
     #[ignore = "requiere ROMs y binarios locales en F:\\ / disco"]
     fn ps3_game_detection_test() {
         let eboot_path = r"F:\Roms\PS3\Monopoly Streets\PS3_GAME\USRDIR\EBOOT.BIN";
@@ -805,11 +1046,25 @@ mod tests {
 
     #[test]
     fn test_ra_disc_game_resolution() {
-        use crate::achievements::{ra_get_console_id, ra_resolve_game_id_by_title, RAGameListItem};
+        use crate::achievements::{
+            ra_get_console_id, ra_is_supported_platform, ra_resolve_game_id_by_title,
+            RAGameListItem,
+        };
 
         assert_eq!(ra_get_console_id("PS1"), Some(12));
         assert_eq!(ra_get_console_id("PS2"), Some(21));
         assert_eq!(ra_get_console_id("PSP"), Some(41));
+        assert_eq!(ra_get_console_id("GAMECUBE"), Some(16));
+        assert_eq!(ra_get_console_id("GameCube"), Some(16));
+        assert_eq!(ra_get_console_id("GC"), Some(16));
+        assert_eq!(ra_get_console_id("WII"), Some(19));
+        assert_eq!(ra_get_console_id("Wii"), Some(19));
+        assert_eq!(ra_get_console_id("3DS"), Some(62));
+
+        assert!(ra_is_supported_platform("GAMECUBE"));
+        assert!(ra_is_supported_platform("WII"));
+        assert!(ra_is_supported_platform("gc"));
+        assert!(ra_is_supported_platform("3DS"));
 
         let mock_games = vec![
             RAGameListItem {
@@ -866,6 +1121,51 @@ mod tests {
                 NumAchievements: 137,
                 Hashes: vec![],
             },
+            RAGameListItem {
+                Title: "Super Smash Bros. Melee".into(),
+                ID: 1601,
+                ConsoleID: Some(16),
+                ConsoleName: Some("GameCube".into()),
+                ImageIcon: None,
+                NumAchievements: 85,
+                Hashes: vec![],
+            },
+            RAGameListItem {
+                Title: "Mario Kart Wii".into(),
+                ID: 2854,
+                ConsoleID: Some(19),
+                ConsoleName: Some("Wii".into()),
+                ImageIcon: None,
+                NumAchievements: 92,
+                Hashes: vec![],
+            },
+            RAGameListItem {
+                Title: "Super Mario Galaxy".into(),
+                ID: 189,
+                ConsoleID: Some(19),
+                ConsoleName: Some("Wii".into()),
+                ImageIcon: None,
+                NumAchievements: 100,
+                Hashes: vec![],
+            },
+            RAGameListItem {
+                Title: "Super Mario Galaxy 2".into(),
+                ID: 190,
+                ConsoleID: Some(19),
+                ConsoleName: Some("Wii".into()),
+                ImageIcon: None,
+                NumAchievements: 100,
+                Hashes: vec![],
+            },
+            RAGameListItem {
+                Title: "The Legend of Zelda: Twilight Princess".into(),
+                ID: 1605,
+                ConsoleID: Some(16),
+                ConsoleName: Some("GameCube".into()),
+                ImageIcon: None,
+                NumAchievements: 70,
+                Hashes: vec![],
+            },
         ];
 
         // Test Castlevania SotN
@@ -893,6 +1193,28 @@ mod tests {
         let id6 =
             ra_resolve_game_id_by_title(&["Digimon World 2003 [PAL] [SLES-03936]"], &mock_games);
         assert_eq!(id6, Some(11328));
+
+        // Test GameCube: Super Smash Bros Melee
+        let id_gc =
+            ra_resolve_game_id_by_title(&["Super Smash Bros. Melee (USA) (v1.02)"], &mock_games);
+        assert_eq!(id_gc, Some(1601));
+
+        // Test Wii: Mario Kart Wii con serial inicial RMCE01
+        let id_wii = ra_resolve_game_id_by_title(&["RMCE01 - Mario Kart Wii"], &mock_games);
+        assert_eq!(id_wii, Some(2854));
+
+        // Test Wii: Super Mario Galaxy vs Super Mario Galaxy 2 (distinción de secuela)
+        let id_smg1 = ra_resolve_game_id_by_title(&["Super Mario Galaxy (USA)"], &mock_games);
+        assert_eq!(id_smg1, Some(189));
+        let id_smg2 = ra_resolve_game_id_by_title(&["Super Mario Galaxy 2 (USA)"], &mock_games);
+        assert_eq!(id_smg2, Some(190));
+
+        // Test Permutación "Legend of Zelda, The"
+        let id_zelda = ra_resolve_game_id_by_title(
+            &["Legend of Zelda, The - Twilight Princess (USA)"],
+            &mock_games,
+        );
+        assert_eq!(id_zelda, Some(1605));
     }
 
     #[test]

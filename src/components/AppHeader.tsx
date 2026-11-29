@@ -3,10 +3,13 @@ import { useTranslation } from "react-i18next";
 import type { Game, LayoutStyle, Section } from "../types";
 import type { SettingsSearchOption } from "../lib/settingsSearch";
 import { getCoverUrl } from "../lib/tauri";
+import { getLocalizedGenreName } from "../lib/genreLocalization";
 import { PLATFORM_COLORS } from "../lib/platforms";
 import { ConsoleIcon } from "./ConsoleIcon";
 import { VinylPlayer } from "./VinylPlayer";
 import { GearIcon, SearchIcon, CloseIcon, CastIcon, MaximizeIcon, MinimizeIcon } from "./icons";
+import { useSocial } from "../context/SocialContext";
+import "./social/Social.css";
 
 export interface AppHeaderProps {
   section: Section;
@@ -41,6 +44,36 @@ export interface AppHeaderProps {
 export default function AppHeader(props: AppHeaderProps) {
   const { t, i18n } = useTranslation();
   const {
+    profile: socialProfile,
+    drawerOpen: socialDrawerOpen,
+    setDrawerOpen: setSocialDrawerOpen,
+    totalUnread: socialUnread,
+    onlineFriendsCount,
+  } = useSocial();
+
+  const socialTriggerBtn = (
+    <button
+      type="button"
+      className={`social-header-btn ${socialDrawerOpen ? "active" : ""}`}
+      onClick={() => setSocialDrawerOpen((v) => !v)}
+      title={socialProfile ? `Social · ${socialProfile.display_name}` : "Social y Chat 1 a 1"}
+      aria-label="Social y Chat"
+    >
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      </svg>
+      {socialProfile && onlineFriendsCount > 0 && (
+        <>
+          <span className="social-header-online-dot" />
+          <span className="social-header-online-count">{onlineFriendsCount}</span>
+        </>
+      )}
+      {socialUnread > 0 && (
+        <span className="social-header-badge">{socialUnread > 99 ? "99+" : socialUnread}</span>
+      )}
+    </button>
+  );
+  const {
     section, setSection, layoutStyle, games,
     searchQuery, setSearchQuery, searchDropdownOpen, setSearchDropdownOpen,
     navbarSearchResults, searchInputRef, setSelectedGame,
@@ -57,7 +90,7 @@ export default function AppHeader(props: AppHeaderProps) {
       <div className="app-header-left" />
 
       <div className="app-header-center">
-        {section === "settings" ? (
+        {section === "home" && layoutStyle === "arcade" ? null : section === "settings" ? (
           <div className="app-navbar-search app-settings-search">
             <div className="app-navbar-search-box">
               <span className="app-navbar-search-icon">
@@ -88,7 +121,7 @@ export default function AppHeader(props: AppHeaderProps) {
                 <button
                   type="button"
                   className="app-navbar-search-clear"
-                  aria-label="Limpiar búsqueda"
+                  aria-label={t("common.clearSearch")}
                   onClick={(e) => {
                     e.stopPropagation();
                     setSettingsSearchQuery("");
@@ -177,7 +210,7 @@ export default function AppHeader(props: AppHeaderProps) {
                 <button
                   type="button"
                   className="app-navbar-search-clear"
-                  aria-label="Limpiar búsqueda"
+                  aria-label={t("common.clearSearch")}
                   onClick={(e) => {
                     e.stopPropagation();
                     setSearchQuery("");
@@ -238,7 +271,7 @@ export default function AppHeader(props: AppHeaderProps) {
                                 <span className="app-navbar-search-item-year">{game.release_year}</span>
                               )}
                               {game.genre && (
-                                <span className="app-navbar-search-item-genre">{game.genre}</span>
+                                <span className="app-navbar-search-item-genre">{getLocalizedGenreName(game.genre, t)}</span>
                               )}
                             </span>
                           </div>
@@ -259,15 +292,19 @@ export default function AppHeader(props: AppHeaderProps) {
 
       <div className="app-header-right">
         {layoutStyle === "immersive" || layoutStyle === "arcade" ? (
-          <VinylPlayer games={games} mode="navbar" />
+          <>
+            <VinylPlayer games={games} mode="navbar" />
+            {socialTriggerBtn}
+          </>
         ) : (
           <div className="app-header-actions">
+            {socialTriggerBtn}
             <button
               type="button"
               className="app-fullscreen-btn"
               onClick={handleToggleFullscreen}
-              title={isFullscreen ? "Salir de pantalla completa (F11)" : "Pantalla completa (F11)"}
-              aria-label="Pantalla completa"
+              title={isFullscreen ? `${t("common.exitFullscreen")} (F11)` : `${t("common.fullscreen")} (F11)`}
+              aria-label={t("common.fullscreen")}
             >
               {isFullscreen ? <MinimizeIcon /> : <MaximizeIcon />}
             </button>

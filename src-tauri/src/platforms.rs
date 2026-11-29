@@ -1,10 +1,113 @@
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 pub struct PlatformInfo {
     pub platform: &'static str,
     pub core_name: &'static str,
+}
+
+fn is_wii_path(p: &Path) -> bool {
+    let path_lower = p.to_string_lossy().to_lowercase();
+    if path_lower.contains("wii u") || path_lower.contains("wiiu") || path_lower.contains("wii_u") {
+        return false;
+    }
+    path_lower
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|token| token == "wii")
+}
+
+/// Distingue discos de Wii vs GameCube en formatos de Dolphin (.rvz, .wia, .gcz, .ciso)
+/// inspeccionando primero la cabecera binaria y cayendo a heurísticas de ruta/nombre.
+pub fn detect_dolphin_platform(p: &Path, ext: &str) -> PlatformInfo {
+    if let Ok(mut file) = File::open(p) {
+        match ext {
+            "rvz" | "wia" => {
+                let mut buf = [0u8; 0x80];
+                if let Ok(n) = file.read(&mut buf) {
+                    if n >= 0x4c && (&buf[0..3] == b"RVZ" || &buf[0..3] == b"WIA") {
+                        let disc_type = u32::from_be_bytes([buf[0x48], buf[0x49], buf[0x4a], buf[0x4b]]);
+                        if disc_type == 2 {
+                            return PlatformInfo {
+                                platform: "WII",
+                                core_name: "dolphin",
+                            };
+                        } else if disc_type == 1 {
+                            return PlatformInfo {
+                                platform: "GAMECUBE",
+                                core_name: "dolphin",
+                            };
+                        }
+                    }
+                    if n >= 0x78 && buf[0x70..0x74] == [0x5d, 0x1c, 0x9e, 0xa3] {
+                        return PlatformInfo {
+                            platform: "WII",
+                            core_name: "dolphin",
+                        };
+                    }
+                    if n >= 0x78 && buf[0x74..0x78] == [0xc2, 0x33, 0x9f, 0x3d] {
+                        return PlatformInfo {
+                            platform: "GAMECUBE",
+                            core_name: "dolphin",
+                        };
+                    }
+                }
+            }
+            "gcz" => {
+                let mut buf = [0u8; 8];
+                if file.read_exact(&mut buf).is_ok() && buf[0..4] == [0x01, 0xc0, 0x0b, 0xb1] {
+                    let sub_type = u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]);
+                    if sub_type == 1 {
+                        return PlatformInfo {
+                            platform: "WII",
+                            core_name: "dolphin",
+                        };
+                    } else if sub_type == 0 {
+                        return PlatformInfo {
+                            platform: "GAMECUBE",
+                            core_name: "dolphin",
+                        };
+                    }
+                }
+            }
+            "ciso" => {
+                let mut magic = [0u8; 4];
+                if file.read_exact(&mut magic).is_ok()
+                    && &magic == b"CISO"
+                    && file.seek(SeekFrom::Start(0x8000)).is_ok()
+                {
+                    let mut hdr = [0u8; 0x20];
+                    if file.read_exact(&mut hdr).is_ok() {
+                        if hdr[0x18..0x1c] == [0x5d, 0x1c, 0x9e, 0xa3] {
+                            return PlatformInfo {
+                                platform: "WII",
+                                core_name: "dolphin",
+                            };
+                        }
+                        if hdr[0x1c..0x20] == [0xc2, 0x33, 0x9f, 0x3d] {
+                            return PlatformInfo {
+                                platform: "GAMECUBE",
+                                core_name: "dolphin",
+                            };
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if is_wii_path(p) {
+        return PlatformInfo {
+            platform: "WII",
+            core_name: "dolphin",
+        };
+    }
+
+    PlatformInfo {
+        platform: "GAMECUBE",
+        core_name: "dolphin",
+    }
 }
 
 pub fn detect_iso_platform(p: &Path) -> PlatformInfo {
@@ -26,7 +129,15 @@ pub fn detect_iso_platform(p: &Path) -> PlatformInfo {
                 };
             }
 
-            // 1.1 GameCube Magic: en offset 0x1C (28) el magic es 0xC2339F3D
+            // 1.1 Wii Magic: en offset 0x18 (24) el magic es 0x5D1C9EA3
+            if slice.len() >= 32 && slice[0x18..0x1c] == [0x5d, 0x1c, 0x9e, 0xa3] {
+                return PlatformInfo {
+                    platform: "WII",
+                    core_name: "dolphin",
+                };
+            }
+
+            // 1.1b GameCube Magic: en offset 0x1C (28) el magic es 0xC2339F3D
             if slice.len() >= 32 && slice[0x1c..0x20] == [0xc2, 0x33, 0x9f, 0x3d] {
                 return PlatformInfo {
                     platform: "GAMECUBE",
@@ -95,6 +206,14 @@ pub fn detect_iso_platform(p: &Path) -> PlatformInfo {
         return PlatformInfo {
             platform: "PS3",
             core_name: "rpcs3",
+        };
+    }
+
+    // 2.0b Wii
+    if is_wii_path(p) {
+        return PlatformInfo {
+            platform: "WII",
+            core_name: "dolphin",
         };
     }
 
@@ -252,16 +371,32 @@ pub fn detect_platform(rom_path: &str) -> Option<PlatformInfo> {
         });
     }
 
-    // GameCube native disc formats
-    if ext == "gcm" || ext == "rvz" || ext == "ciso" || ext == "gcz" {
+    // Wii exclusive formats
+    if ext == "wbfs" || ext == "wad" {
+        return Some(PlatformInfo {
+            platform: "WII",
+            core_name: "dolphin",
+        });
+    }
+
+    // GameCube exclusive disc format
+    if ext == "gcm" {
         return Some(PlatformInfo {
             platform: "GAMECUBE",
             core_name: "dolphin",
         });
     }
 
-    // .iso: GameCube, PSP, PS2, PS1 — detección profunda e inteligente
+    // Shared Dolphin disc formats (Wii / GameCube)
+    if ext == "rvz" || ext == "wia" || ext == "ciso" || ext == "gcz" {
+        return Some(detect_dolphin_platform(p, &ext));
+    }
+
+    // .iso: ignorar ISOs dentro de carpetas de Xbox 360 (los recompilados usan .exe y leen la ISO como datos)
     if ext == "iso" {
+        if crate::scanner::pc::detect_native_exe_platform(p) == Some("XBOX360") {
+            return None;
+        }
         return Some(detect_iso_platform(p));
     }
 
@@ -298,6 +433,10 @@ pub fn detect_platform(rom_path: &str) -> Option<PlatformInfo> {
         "3ds" | "3dscx" | "cia" | "cxi" | "app" | "cci" => PlatformInfo {
             platform: "3DS",
             core_name: "azahar",
+        },
+        "nsp" | "xci" | "nsz" | "xcz" => PlatformInfo {
+            platform: "SWITCH",
+            core_name: "eden",
         },
         "vb" => PlatformInfo {
             platform: "VB",
@@ -442,9 +581,9 @@ pub fn detect_platform(rom_path: &str) -> Option<PlatformInfo> {
             if crate::scanner::pc::is_blacklisted_exe(&name_lower) {
                 return None;
             }
-            if crate::scanner::pc::is_pc_path(p) {
+            if let Some(platform) = crate::scanner::pc::detect_native_exe_platform(p) {
                 PlatformInfo {
-                    platform: "PC",
+                    platform,
                     core_name: "pc",
                 }
             } else {
@@ -467,6 +606,7 @@ pub fn platform_extensions(platform: &str) -> &'static [&'static str] {
         "GB" => &["gb", "dmg"],
         "NDS" => &["nds", "ndsi", "dsi"],
         "3DS" => &["3ds", "3dscx", "cia", "cxi", "app", "cci"],
+        "SWITCH" => &["nsp", "xci", "nsz", "xcz"],
         "VB" => &["vb"],
         "MEGA_DRIVE" => &["md", "gen", "smd", "sg"],
         "SMS" => &["sms"],
@@ -474,6 +614,7 @@ pub fn platform_extensions(platform: &str) -> &'static [&'static str] {
         "PCE" => &["pce", "pcecd"],
         "32X" => &["32x"],
         "GAMECUBE" => &["iso", "gcm", "rvz", "ciso", "gcz"],
+        "WII" => &["iso", "wbfs", "rvz", "wia", "ciso", "gcz", "wad"],
         "PS1" => &[
             "cue", "chd", "pbp", "ecm", "mds", "toc", "psf", "minipsf", "iso", "m3u",
         ],
@@ -486,6 +627,7 @@ pub fn platform_extensions(platform: &str) -> &'static [&'static str] {
         "LYNX" => &["lynx"],
         "WSWAN" => &["ws", "wsc"],
         "COLECOVISION" => &["col"],
+        "XBOX360" => &["exe", "lnk"],
         "PC" => &["exe", "lnk"],
         _ => &[],
     }
@@ -522,6 +664,7 @@ pub fn thumbnail_dirs(platform: &str) -> &'static [&'static str] {
         "3DS" => &["Nintendo - Nintendo 3DS"],
         "VB" => &["Nintendo - Virtual Boy"],
         "GAMECUBE" => &["Nintendo - GameCube"],
+        "WII" => &["Nintendo - Wii"],
         "MEGA_DRIVE" => &["Sega - Mega Drive - Genesis"],
         "SMS" => &["Sega - Master System - Mark III"],
         "GAME_GEAR" => &["Sega - Game Gear"],
@@ -538,12 +681,16 @@ pub fn thumbnail_dirs(platform: &str) -> &'static [&'static str] {
         "LYNX" => &["Atari - Lynx"],
         "WSWAN" => &["Bandai - WonderSwan"],
         "COLECOVISION" => &["Coleco - ColecoVision"],
+        "XBOX360" => &["Microsoft - Xbox 360"],
         _ => &[],
     }
 }
 
 pub fn is_standalone_emulator(core_name: &str) -> bool {
-    matches!(core_name, "rpcs3" | "azahar" | "pc" | "native" | "windows")
+    matches!(
+        core_name,
+        "rpcs3" | "azahar" | "eden" | "pc" | "native" | "windows"
+    )
 }
 
 pub fn parse_param_sfo(sfo_path: &Path) -> Option<(String, String)> {

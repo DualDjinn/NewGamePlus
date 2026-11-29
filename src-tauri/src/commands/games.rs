@@ -1,4 +1,4 @@
-use crate::emulator::launch_game_runner;
+use crate::emulator::{launch_game_runner, retroarch::{launch_netplay_host, launch_netplay_client, NetplaySession}};
 use crate::metadata::{self, GameMetadata};
 use crate::platforms;
 use crate::state::lock_state;
@@ -6,6 +6,7 @@ use crate::state::models::{ControllerMapping, Game};
 use crate::state::storage::save_state;
 use std::fs;
 use std::path::Path;
+use tauri::AppHandle;
 
 fn base64_encode(data: &[u8]) -> String {
     const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -259,6 +260,139 @@ pub fn update_game_title(
 }
 
 #[tauri::command]
+pub fn associate_pc_exe(game_id: String, exe_path: String) -> Result<Game, String> {
+    let path = std::path::Path::new(&exe_path);
+    if !path.exists() || !path.is_file() {
+        return Err("El archivo no existe".into());
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    if !["exe", "lnk", "bat", "cmd"].contains(&ext.as_str()) {
+        return Err("Solo se permiten .exe, .lnk, .bat o .cmd".into());
+    }
+    let mut state = lock_state();
+    let game = state
+        .games
+        .iter_mut()
+        .find(|g| g.id == game_id)
+        .ok_or_else(|| format!("Juego con ID {} no encontrado", game_id))?;
+    if game.platform != "PC" && game.core_name != "pc" {
+        return Err("Solo juegos de PC o recompilados nativos".into());
+    }
+    game.rom_path = exe_path;
+    game.manual_exe = true;
+    game.rom_mtime = None;
+    let updated = game.clone();
+    save_state(&state);
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn clear_pc_exe(game_id: String) -> Result<Game, String> {
+    let mut state = lock_state();
+    let game = state
+        .games
+        .iter_mut()
+        .find(|g| g.id == game_id)
+        .ok_or_else(|| format!("Juego con ID {} no encontrado", game_id))?;
+    game.manual_exe = false;
+    let updated = game.clone();
+    save_state(&state);
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn add_manual_pc_game(
+    app: tauri::AppHandle,
+    exe_path: String,
+    name: Option<String>,
+) -> Result<Game, String> {
+    let path = std::path::Path::new(&exe_path);
+    if !path.exists() || !path.is_file() {
+        return Err("El archivo no existe".into());
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    if !["exe", "lnk", "bat", "cmd"].contains(&ext.as_str()) {
+        return Err("Solo se permiten .exe, .lnk, .bat o .cmd".into());
+    }
+
+    let derived_name = name
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("PC Game")
+                .trim();
+            let lower = stem.to_lowercase();
+            let generic = matches!(
+                lower.as_str(),
+                "game" | "launcher" | "start" | "play" | "client" | "shipping"
+            );
+            if generic {
+                path.parent()
+                    .and_then(|p| p.file_name())
+                    .and_then(|n| n.to_str())
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| stem.to_string())
+            } else {
+                stem.to_string()
+            }
+        });
+
+    let mut state = lock_state();
+    let path_lower = exe_path.to_lowercase();
+    if state
+        .games
+        .iter()
+        .any(|g| g.rom_path.to_lowercase() == path_lower)
+    {
+        return Err("Este ejecutable ya está agregado en tu biblioteca".into());
+    }
+
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let game = Game {
+        id: format!("pc_manual_{}", ts),
+        name: derived_name.clone(),
+        platform: "PC".into(),
+        rom_path: exe_path,
+        core_name: "pc".into(),
+        cover_path: None,
+        favorite: false,
+        last_played: None,
+        genre: None,
+        display_name: Some(derived_name),
+        play_time_secs: None,
+        hero_path: None,
+        logo_path: None,
+        custom_title: Some(true),
+        developer: None,
+        publisher: None,
+        release_year: None,
+        region: None,
+        rom_mtime: None,
+        manual_exe: true,
+    };
+
+    state.games.push(game.clone());
+    save_state(&state);
+    use tauri::Emitter;
+    let _ = app.emit("covers-updated", ());
+    Ok(game)
+}
+#[tauri::command]
 pub fn save_slot(slot_num: u8) -> Result<crate::emulator::SaveSlot, String> {
     crate::emulator::save_slot(slot_num)
 }
@@ -412,4 +546,31 @@ pub fn scan_local_videos() -> Result<crate::state::models::LocalVideoStats, Stri
         games_with_video,
         games_missing_video,
     })
+}
+
+#[tauri::command]
+pub fn netplay_create_room(
+    app: AppHandle,
+    core_name: String,
+    rom_path: String,
+    port: u16,
+) -> Result<NetplaySession, String> {
+    launch_netplay_host(app, core_name, rom_path, port)
+}
+
+#[tauri::command]
+pub fn netplay_join_room(
+    app: AppHandle,
+    core_name: String,
+    rom_path: String,
+    address: String,
+    port: u16,
+    session_id: String,
+) -> Result<NetplaySession, String> {
+    launch_netplay_client(app, core_name, rom_path, address, port, session_id)
+}
+
+#[tauri::command]
+pub fn netplay_stop() -> Result<(), String> {
+    crate::emulator::retroarch::stop_netplay()
 }

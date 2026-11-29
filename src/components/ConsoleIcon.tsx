@@ -139,6 +139,30 @@ export const ConsoleIcon: React.FC<ConsoleIconProps> = ({
     );
   }
 
+  // Nintendo Wii
+  if (p === "WII" || p === "NINTENDO WII" || p === "NINTENDO_WII") {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke={color}
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={className}
+        aria-hidden="true"
+      >
+        <rect x="7" y="2" width="10" height="20" rx="3" />
+        <circle cx="12" cy="7" r="1.5" />
+        <circle cx="12" cy="11" r="0.8" />
+        <circle cx="12" cy="14" r="0.8" />
+        <line x1="10" y1="18" x2="14" y2="18" />
+      </svg>
+    );
+  }
+
   // Game Boy Advance
   if (p === "GBA" || p.includes("ADVANCE")) {
     return (
@@ -264,6 +288,28 @@ export const ConsoleIcon: React.FC<ConsoleIconProps> = ({
         <path d="M5 19h14M7 19l2-8h6l2 8" />
         <circle cx="12" cy="5" r="3.5" fill={color} />
         <line x1="12" y1="8.5" x2="12" y2="13" strokeWidth="2.5" />
+      </svg>
+    );
+  }
+
+  // Xbox / Xbox 360
+  if (p === "XBOX360" || p === "XBOX 360" || p.includes("XBOX")) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke={color}
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={className}
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="9.5" />
+        <path d="M6.8 6.5c2.2 1.8 4 4.2 5.2 6.8 1.2-2.6 3-5 5.2-6.8" />
+        <path d="M6.5 17.8c1.4-2.8 3.2-5 5.5-6.6 2.3 1.6 4.1 3.8 5.5 6.6" />
       </svg>
     );
   }

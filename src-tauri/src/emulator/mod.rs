@@ -2,6 +2,7 @@ pub mod downloader;
 pub mod ingame_controller;
 pub mod retroarch;
 pub mod standalone;
+pub mod standalone_graphics;
 pub mod updater;
 pub mod versions;
 
@@ -9,6 +10,7 @@ pub use downloader::*;
 pub use ingame_controller::*;
 pub use retroarch::*;
 pub use standalone::*;
+pub use standalone_graphics::*;
 
 use crate::platforms;
 use crate::state::lock_state;
@@ -17,6 +19,24 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::Ordering;
 use tauri::{Emitter, Manager};
+
+/// Vuelve a mostrar la ventana principal tras un emulador standalone.
+/// La ventana se oculta antes de lanzar: sin esta llamada en el camino de
+/// error, un fallo de lanzamiento deja la UI invisible (el toast de error
+/// se dispara dentro de una ventana oculta).
+fn restore_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let is_kiosk = lock_state().settings.kiosk_mode;
+        let _ = window.set_always_on_top(false);
+        let _ = window.set_fullscreen(is_kiosk);
+        if !is_kiosk {
+            let _ = window.maximize();
+        }
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
 
 pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<String, String> {
     if RUNNING.lock().unwrap().is_some() {
@@ -39,15 +59,20 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
     let info = platforms::detect_platform(&rom_path)
         .ok_or_else(|| format!("Plataforma no soportada: {}", rom_path))?;
 
-    // Use platform-level core override if set, else platform default
+    // Use platform-level core override if set, else platform default.
+    // Native executables / console recompilations (core_name == "pc") always run directly.
     let (core_name, profile_name) = {
         let state = lock_state();
-        let core = state
-            .settings
-            .platform_cores
-            .get(info.platform)
-            .cloned()
-            .unwrap_or_else(|| info.core_name.to_string());
+        let core = if info.core_name == "pc" {
+            "pc".to_string()
+        } else {
+            state
+                .settings
+                .platform_cores
+                .get(info.platform)
+                .cloned()
+                .unwrap_or_else(|| info.core_name.to_string())
+        };
         let prof = state.settings.current_profile.clone();
         (core, prof)
     };
@@ -78,31 +103,38 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
     let start_instant = std::time::Instant::now();
     let is_retroarch = !platforms::is_standalone_emulator(&core_name);
 
-    let (game_id, game_name) = {
+    let (game_id, game_name, game_platform) = {
         let state = lock_state();
         let g = state.games.iter().find(|g| g.rom_path == rom_path);
         (
             g.map(|x| x.id.clone()).unwrap_or_default(),
             g.map(|x| x.display_name.clone().unwrap_or_else(|| x.name.clone()))
                 .unwrap_or_default(),
+            g.map(|x| x.platform.clone()).unwrap_or_default(),
         )
     };
 
+    let _ = app.emit(
+        "game-started",
+        serde_json::json!({
+            "game_id": &game_id,
+            "title": &game_name,
+            "platform": &game_platform,
+        }),
+    );
+
     if !is_retroarch {
-        let status = launch_standalone(&core_name, &rom_path)?;
+        let status = match launch_standalone(&core_name, &rom_path) {
+            Ok(s) => s,
+            Err(e) => {
+                let _ = app.emit("retroarch-exited", &rom_path);
+                restore_main_window(&app);
+                return Err(e);
+            }
+        };
         let elapsed_secs = start_instant.elapsed().as_secs();
 
-        if let Some(window) = app.get_webview_window("main") {
-            let is_kiosk = lock_state().settings.kiosk_mode;
-            let _ = window.set_always_on_top(false);
-            let _ = window.set_fullscreen(is_kiosk);
-            if !is_kiosk {
-                let _ = window.maximize();
-            }
-            let _ = window.unminimize();
-            let _ = window.show();
-            let _ = window.set_focus();
-        }
+        restore_main_window(&app);
 
         let _ = app.emit("retroarch-exited", &rom_path);
 
