@@ -291,8 +291,7 @@ function App() {
 
   useEffect(() => {
     if (loaded) {
-      const userConfigured = localStorage.getItem("newgameplus_user_profile_configured");
-      if (!userConfigured || currentProfile === "Por defecto") {
+      if (profiles.length === 0 || !currentProfile || currentProfile === "Por defecto") {
         setCreateUserOpen(true);
         return;
       }
@@ -301,14 +300,15 @@ function App() {
         setOnboardingOpen(true);
       }
     }
-  }, [loaded, currentProfile, folders.length, games.length]);
+  }, [loaded, profiles.length, currentProfile, folders.length, games.length]);
 
   const handleCreateUserComplete = useCallback(
     async (chosenName: string) => {
       setCreateUserOpen(false);
-      const updatedProfiles = profiles.includes(chosenName)
-        ? profiles
-        : [...profiles.filter((p) => p !== "Por defecto" && p !== currentProfile), chosenName];
+      const baseProfiles = profiles.filter((p) => p !== "Por defecto");
+      const updatedProfiles = baseProfiles.includes(chosenName)
+        ? baseProfiles
+        : [...baseProfiles, chosenName];
       await handleProfilesChange(updatedProfiles, chosenName);
 
       const completed = localStorage.getItem("newgameplus_onboarding_completed");
@@ -316,7 +316,7 @@ function App() {
         setOnboardingOpen(true);
       }
     },
-    [profiles, currentProfile, handleProfilesChange, folders.length, games.length]
+    [profiles, handleProfilesChange, folders.length, games.length]
   );
 
   const handleCloseOnboarding = useCallback(() => {
@@ -842,6 +842,7 @@ function App() {
           currentProfile={currentProfile}
           profiles={profiles}
           onProfileSwitch={handleProfileSwitch}
+          onCreateProfile={() => setCreateUserOpen(true)}
           onOpenCast={() => setCastModalOpen(true)}
           onOpenGuide={() => setOnboardingOpen(true)}
           isFullscreen={isFullscreen}
@@ -1054,6 +1055,7 @@ function App() {
               currentProfile={currentProfile}
               existingProfiles={profiles}
               onComplete={handleCreateUserComplete}
+              onClose={profiles.length > 0 ? () => setCreateUserOpen(false) : undefined}
             />
           )}
 

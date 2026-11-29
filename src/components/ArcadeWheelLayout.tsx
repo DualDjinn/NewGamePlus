@@ -107,6 +107,7 @@ export default function ArcadeWheelLayout({
   const [hasRACredentials, setHasRACredentials] = useState(false);
   const [achievements, setAchievements] = useState<GameAchievementProgress | null>(null);
   const [achievementsLoading, setAchievementsLoading] = useState(false);
+  const raCacheRef = useRef<Map<string, GameAchievementProgress | null>>(new Map());
 
   // Video Gameplay State
   const [videoSrc, setVideoSrc] = useState<string | null>(null);
@@ -318,7 +319,7 @@ export default function ArcadeWheelLayout({
 
   const raRequestIdRef = useRef(0);
 
-  // Fetch RetroAchievements for active game
+  // Fetch RetroAchievements for active game (with session cache to avoid hero expand/shrink bounce)
   useEffect(() => {
     if (!hasRACredentials || !activeGame) {
       setAchievements(null);
@@ -326,12 +327,33 @@ export default function ArcadeWheelLayout({
       return;
     }
 
-    const currentReqId = ++raRequestIdRef.current;
-    setAchievementsLoading(true);
-    setAchievements(null);
+    const platUpper = (activeGame.platform || "").toUpperCase();
+    const coreLower = (activeGame.core_name || "").toLowerCase();
+    const isNative = ["pc", "native", "windows"].includes(coreLower);
+    const platSupportsRA =
+      !isNative &&
+      !["PC", "WINDOWS", "NATIVE", "SWITCH", "PS3", "WII", "3DS", "XBOX360"].includes(platUpper);
 
-    getGameAchievements(activeGame.rom_path)
+    if (!platSupportsRA) {
+      setAchievements(null);
+      setAchievementsLoading(false);
+      return;
+    }
+
+    const romPath = activeGame.rom_path;
+    if (raCacheRef.current.has(romPath)) {
+      setAchievements(raCacheRef.current.get(romPath) ?? null);
+      setAchievementsLoading(false);
+      return;
+    }
+
+    const currentReqId = ++raRequestIdRef.current;
+    setAchievements(null);
+    setAchievementsLoading(true);
+
+    getGameAchievements(romPath)
       .then((ach) => {
+        raCacheRef.current.set(romPath, ach);
         if (currentReqId === raRequestIdRef.current) {
           setAchievements(ach);
           setAchievementsLoading(false);
@@ -344,7 +366,7 @@ export default function ArcadeWheelLayout({
           setAchievementsLoading(false);
         }
       });
-  }, [activeGame?.rom_path, hasRACredentials]);
+  }, [activeGame?.rom_path, activeGame?.platform, activeGame?.core_name, hasRACredentials]);
 
   const handleRefreshAchievements = useCallback(async () => {
     if (!activeGame) return;
@@ -352,6 +374,7 @@ export default function ArcadeWheelLayout({
     setAchievementsLoading(true);
     try {
       const refreshed = await refreshGameAchievements(activeGame.rom_path);
+      raCacheRef.current.set(activeGame.rom_path, refreshed);
       if (currentReqId === raRequestIdRef.current) {
         setAchievements(refreshed);
       }
@@ -1004,7 +1027,8 @@ export default function ArcadeWheelLayout({
     !["PC", "WINDOWS", "NATIVE", "SWITCH", "PS3", "WII", "3DS", "XBOX360"].includes(
       activePlatformUpper
     );
-  const showAchievementsCol = hasRACredentials && supportsRA;
+  const hasGameAchievements = Boolean(achievements && achievements.total > 0);
+  const showAchievementsCol = hasRACredentials && supportsRA && hasGameAchievements;
   const isConsoleCursorMode = !openConsole && deferredSearchQuery.trim().length === 0;
 
   return (
@@ -1047,16 +1071,19 @@ export default function ArcadeWheelLayout({
                     }
                   />
 
-                  {showAchievementsCol && (
-                    <div className="osu-top-col-achievements">
+                  <div
+                    className="osu-top-col-achievements"
+                    aria-hidden={!showAchievementsCol}
+                  >
+                    {showAchievementsCol && (
                       <WheelAchievementsCard
                         hasRACredentials={hasRACredentials}
                         achievementsLoading={achievementsLoading}
                         achievements={achievements}
                         onRefresh={handleRefreshAchievements}
                       />
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1243,15 +1270,33 @@ export default function ArcadeWheelLayout({
                                 }
                               }}
                             >
-                              {/* Left Disc / Pip Indicator */}
+                              {/* Left Disc / Pip Indicator (Red Heart when Favorited) */}
                               <div
-                                className={`osu-card-pip ${isSelected ? "active" : ""}`}
-                                style={{
-                                  borderColor: isSelected ? "#ffd700" : `${brandColor}88`,
-                                  backgroundColor: isSelected ? "#ffd700" : "transparent",
-                                }}
+                                className={`osu-card-pip ${game.favorite ? "is-favorite" : ""} ${isSelected ? "active" : ""}`}
+                                aria-label={game.favorite ? t("hero.favorite") : undefined}
+                                style={
+                                  game.favorite
+                                    ? undefined
+                                    : {
+                                        borderColor: isSelected ? "#ffd700" : `${brandColor}88`,
+                                        backgroundColor: isSelected ? "#ffd700" : "transparent",
+                                      }
+                                }
                               >
-                                <span className="osu-pip-inner" />
+                                {game.favorite ? (
+                                  <svg
+                                    className="osu-pip-heart"
+                                    width="18"
+                                    height="18"
+                                    viewBox="0 0 24 24"
+                                    fill="currentColor"
+                                    aria-hidden="true"
+                                  >
+                                    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                                  </svg>
+                                ) : (
+                                  <span className="osu-pip-inner" />
+                                )}
                               </div>
 
                               {/* Game Info Details */}
@@ -1260,13 +1305,6 @@ export default function ArcadeWheelLayout({
                                   <span className="osu-card-title">
                                     {game.display_name || game.name}
                                   </span>
-                                  {game.favorite && (
-                                    <span className="osu-card-fav-star" aria-label={t("hero.favorite")}>
-                                      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                                        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-                                      </svg>
-                                    </span>
-                                  )}
                                 </div>
                               </div>
 

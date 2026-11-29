@@ -4,6 +4,7 @@ import type { Section, Game, LayoutStyle } from "../types";
 import { HomeIcon, LibraryIcon, HeartIcon, GearIcon, TagIcon, CastIcon, MaximizeIcon, MinimizeIcon, BookIcon } from "./icons";
 import { VinylPlayer } from "./VinylPlayer";
 import { getLocalizedGenreName, normalizeGenre } from "../lib/genreLocalization";
+import { useSocial } from "../context/SocialContext";
 import "./Sidebar.css";
 
 interface Props {
@@ -20,6 +21,7 @@ interface Props {
   currentProfile?: string;
   profiles?: string[];
   onProfileSwitch?: (name: string) => void;
+  onCreateProfile?: () => void;
   onOpenCast?: () => void;
   onOpenGuide?: () => void;
   isFullscreen?: boolean;
@@ -38,9 +40,10 @@ export default function Sidebar({
   company,
   games = [],
   layoutStyle = "classic",
-  currentProfile = "Perfil 1",
+  currentProfile = "",
   profiles = [],
   onProfileSwitch,
+  onCreateProfile,
   onOpenCast,
   onOpenGuide,
   isFullscreen = false,
@@ -48,6 +51,7 @@ export default function Sidebar({
   settingsBadge = false,
 }: Props) {
   const { t } = useTranslation();
+  const { profile: socialProfile } = useSocial();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const isImmersive = layoutStyle === "immersive";
   const isArcade = layoutStyle === "arcade";
@@ -218,25 +222,60 @@ export default function Sidebar({
               <div
                 className="sidebar-profile-avatar"
                 onClick={() => setProfileMenuOpen((v) => !v)}
-                title={`${t("settings.tabs.profiles")}: ${currentProfile}`}
+                title={currentProfile ? `${t("settings.tabs.profiles")}: ${currentProfile}` : t("settings.tabs.profiles")}
               >
-                {currentProfile.charAt(0).toUpperCase()}
+                {socialProfile?.avatar_url ? (
+                  <img
+                    src={socialProfile.avatar_url}
+                    alt={currentProfile || socialProfile.display_name}
+                    className="sidebar-profile-avatar-img"
+                  />
+                ) : (
+                  (currentProfile.charAt(0) || "?").toUpperCase()
+                )}
               </div>
             {profileMenuOpen && (
               <div className="sidebar-profile-dropdown" onClick={(e) => e.stopPropagation()}>
                 <div className="sidebar-profile-dropdown-header">{t("settings.tabs.profiles")}</div>
-                {profiles.map((p) => (
+                {profiles.map((p) => {
+                  const isActive = p === currentProfile;
+                  return (
+                    <button
+                      key={p}
+                      className={`sidebar-profile-dropdown-item ${isActive ? "active" : ""}`}
+                      onClick={() => {
+                        onProfileSwitch?.(p);
+                        setProfileMenuOpen(false);
+                      }}
+                    >
+                      <span className={`sidebar-profile-mini-avatar ${isActive ? "active" : ""}`}>
+                        {isActive && socialProfile?.avatar_url ? (
+                          <img
+                            src={socialProfile.avatar_url}
+                            alt=""
+                            className="sidebar-profile-avatar-img"
+                          />
+                        ) : (
+                          p.charAt(0).toUpperCase()
+                        )}
+                      </span>
+                      <span className="sidebar-profile-dropdown-name">{p}</span>
+                      {isActive && <span className="sidebar-profile-active-dot" />}
+                    </button>
+                  );
+                })}
+                {onCreateProfile && (
                   <button
-                    key={p}
-                    className={`sidebar-profile-dropdown-item ${p === currentProfile ? "active" : ""}`}
+                    className="sidebar-profile-dropdown-item sidebar-profile-add-btn"
                     onClick={() => {
-                      onProfileSwitch?.(p);
                       setProfileMenuOpen(false);
+                      onCreateProfile();
                     }}
                   >
-                    {p === currentProfile ? "● " : ""}{p}
+                    <span className="sidebar-profile-mini-avatar add">+</span>
+                    <span>{t("createUser.newProfileShort", "Nuevo perfil")}</span>
                   </button>
-                ))}
+                )}
                 <div className="sidebar-profile-dropdown-divider" />
                 {onOpenGuide && (
                   <button

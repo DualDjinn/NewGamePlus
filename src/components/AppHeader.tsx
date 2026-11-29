@@ -329,7 +329,15 @@ export default function AppHeader(props: AppHeaderProps) {
                 }}
                 title={`${t("settings.tabs.profiles")}: ${currentProfile}`}
               >
-                {currentProfile.charAt(0).toUpperCase()}
+                {socialProfile?.avatar_url ? (
+                  <img
+                    src={socialProfile.avatar_url}
+                    alt={currentProfile}
+                    className="app-profile-img"
+                  />
+                ) : (
+                  currentProfile.charAt(0).toUpperCase()
+                )}
               </div>
               {profileDropdownOpen && (
                 <div className="app-profile-dropdown" onClick={(e) => e.stopPropagation()}>

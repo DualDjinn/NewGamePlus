@@ -251,6 +251,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  opacity: 1;
+  transform: translateX(0);
 }
 
 /* Hero Banner with Transparent Logo */
@@ -1006,7 +1008,7 @@
 
 /* Top Search Bar (osu! Search Style) */
 .osu-search-bar-container {
-  padding: 14px 20px 10px 20px;
+  padding: 12px 14px 10px 14px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1095,10 +1097,10 @@
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 14px 18px 24px 30px;
+  padding: 0 0 24px 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
   box-sizing: border-box;
   scroll-behavior: smooth;
 }
@@ -1143,23 +1145,25 @@
   width: 100%;
 }
 
-/* Console Header (Option A "Logo Hero" with Dark Frosted Glass & LED Accent) */
+/* Console Header (Full-bleed Edge-to-Edge Row with LED Accent) */
 .osu-group-header {
   height: 58px;
   min-height: 58px;
+  width: 100%;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-radius: 12px;
+  border-radius: 0;
   padding: 0 18px;
-  margin: 4px 0 8px 0;
+  margin: 0;
   cursor: pointer;
   user-select: none;
-  background: rgba(16, 20, 32, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-left: 5px solid var(--console-color, #00f0ff);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+  background: rgba(13, 17, 28, 0.86);
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-left: 4px solid transparent;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, padding-left 0.16s ease;
   overflow: hidden;
   /* Sticky: la última consola visitada queda fija bajo la barra de buscar
      dentro de .osu-carousel-scroll; la siguiente cabecera la reemplaza. */
@@ -1168,56 +1172,55 @@
   z-index: 5;
 }
 
-/* Subtle ambient brand color light behind the logo */
+/* Subtle ambient brand color light behind the logo (only shown on hover / focus / expanded) */
 .osu-group-header::before {
   content: "";
   position: absolute;
   top: 0;
   left: 0;
-  width: 150px;
+  width: 180px;
   height: 100%;
-  background: radial-gradient(circle at 10% 50%, var(--console-color-glow, rgba(0, 240, 255, 0.15)) 0%, transparent 75%);
+  background: radial-gradient(circle at 8% 50%, var(--console-color-glow, rgba(0, 240, 255, 0.16)) 0%, transparent 75%);
   pointer-events: none;
-  opacity: 0.35;
-  transition: opacity 0.22s ease;
+  opacity: 0;
+  transition: opacity 0.2s ease;
 }
 
 .osu-group-header:hover {
-  background: rgba(22, 28, 44, 0.92);
-  border-color: rgba(255, 255, 255, 0.16);
-  border-left-color: var(--console-color, #00f0ff);
-  transform: translateX(-3px) scale(1.008);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), 0 0 14px var(--console-color-glow, rgba(0, 240, 255, 0.2));
+  background: rgba(22, 28, 44, 0.94);
+  border-left-color: color-mix(in srgb, var(--console-color, #00f0ff) 65%, transparent);
+  padding-left: 22px;
 }
 
 .osu-group-header:hover::before {
-  opacity: 0.65;
+  opacity: 0.45;
 }
 
-/* Active / Expanded Console Card Highlight (Neón Glow Effect) */
+/* Active / Expanded Console Row Highlight */
 .osu-group-header.expanded {
-  background: linear-gradient(90deg, rgba(26, 34, 54, 0.95) 0%, rgba(18, 23, 38, 0.9) 100%);
-  border: 1.5px solid var(--console-color, #00f0ff);
-  border-left: 6px solid var(--console-color, #00f0ff);
-  box-shadow: 0 0 20px var(--console-color-glow, rgba(0, 240, 255, 0.35)), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-  transform: scale(1.015);
+  background: linear-gradient(90deg, rgba(26, 34, 54, 0.98) 0%, rgba(16, 21, 35, 0.96) 100%);
+  border-left: 5px solid var(--console-color, #00f0ff);
+  border-top: 1px solid color-mix(in srgb, var(--console-color, #00f0ff) 45%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--console-color, #00f0ff) 45%, transparent);
+  box-shadow: inset 0 0 22px var(--console-color-glow, rgba(0, 240, 255, 0.22));
 }
 
 .osu-group-header.expanded::before {
-  opacity: 0.85;
+  opacity: 0.9;
 }
 
 /* Console cursor (no console open): focused header glows so the user sees
-   which console the wheel/mando cursor is on. Same neon language as expanded,
-   without the scale pop to avoid layout shift while moving between consoles. */
+   which console the wheel/mando cursor is on. */
 .osu-group-header.console-focused {
-  border: 1.5px solid var(--console-color, #00f0ff);
-  border-left: 6px solid var(--console-color, #00f0ff);
-  box-shadow: 0 0 20px var(--console-color-glow, rgba(0, 240, 255, 0.35)), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  background: linear-gradient(90deg, rgba(24, 32, 52, 0.96) 0%, rgba(16, 21, 35, 0.94) 100%);
+  border-left: 5px solid var(--console-color, #00f0ff);
+  border-top: 1px solid color-mix(in srgb, var(--console-color, #00f0ff) 55%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--console-color, #00f0ff) 55%, transparent);
+  box-shadow: inset 0 0 22px var(--console-color-glow, rgba(0, 240, 255, 0.24));
 }
 
 .osu-group-header.console-focused::before {
-  opacity: 0.85;
+  opacity: 0.9;
 }
 
 .osu-group-header-left {
@@ -1325,77 +1328,57 @@
 .osu-cards-container {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-left: 4px;
-  margin-bottom: 6px;
+  gap: 0;
+  padding: 0;
+  margin-bottom: 0;
+  background: rgba(6, 8, 14, 0.42);
 }
 
 /* ============================================================
-   INDIVIDUAL OSU BEATMAP / GAME CARD
+   INDIVIDUAL OSU BEATMAP / GAME CARD (Full-width Edge-to-Edge)
    ============================================================ */
 .osu-game-card {
   height: 70px;
+  width: 100%;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  background: linear-gradient(90deg, rgba(22, 28, 44, 0.94) 0%, rgba(16, 20, 34, 0.88) 55%, rgba(12, 16, 28, 0.75) 100%);
-  border-radius: 8px 0 0 8px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-right: none;
+  background: linear-gradient(90deg, rgba(18, 23, 38, 0.92) 0%, rgba(14, 18, 30, 0.88) 55%, rgba(11, 15, 26, 0.78) 100%);
+  border-radius: 0;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-left: 4px solid color-mix(in srgb, var(--console-color, #00f0ff) 68%, transparent);
+  box-shadow: inset 14px 0 18px -12px var(--console-color-glow, rgba(0, 240, 255, 0.28));
   position: relative;
   cursor: pointer;
-  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
-  overflow: visible;
+  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, padding-left 0.14s ease;
+  overflow: hidden;
   /* Margen para que el auto-scroll (mando/rueda) no deje la carta activa
      escondida bajo la cabecera sticky (58px + aire). */
-  scroll-margin-top: 70px;
+  scroll-margin-top: 64px;
   scroll-margin-bottom: 14px;
-  scroll-margin-left: 14px;
-  scroll-margin-right: 14px;
 }
 
 .osu-game-card:hover {
-  background: linear-gradient(90deg, rgba(32, 40, 64, 0.96) 0%, rgba(22, 28, 46, 0.9) 55%, rgba(16, 20, 36, 0.8) 100%);
-  border-color: rgba(255, 255, 255, 0.22);
-  transform: translateX(-6px);
+  background: linear-gradient(90deg, rgba(28, 36, 58, 0.96) 0%, rgba(20, 26, 44, 0.92) 55%, rgba(15, 20, 34, 0.84) 100%);
+  border-left-color: var(--console-color, #00f0ff);
+  box-shadow: inset 18px 0 22px -12px var(--console-color-glow, rgba(0, 240, 255, 0.45));
+  padding-left: 4px;
 }
 
 /* ============================================================
-   ACTIVE SELECTION: JUTS OUT TO THE LEFT (osu! Hallmark)
+   ACTIVE SELECTION: Full-Width Highlighted Row
    ============================================================ */
 .osu-game-card.selected {
-  transform: translateX(-20px);
-  background: linear-gradient(90deg, rgba(42, 54, 86, 0.98) 0%, rgba(30, 38, 64, 0.94) 55%, rgba(20, 26, 46, 0.88) 100%);
-  border-color: #ffd700;
-  border-width: 1.5px;
-  border-right: none;
-  border-radius: 8px 0 0 8px;
-  box-shadow: -8px 0 22px rgba(255, 215, 0, 0.28), 0 8px 24px rgba(0, 0, 0, 0.65);
-  z-index: 10;
-}
-
-/* Espacio derecho de la carta seleccionada: llena el hueco con el color representativo de la consola */
-.osu-game-card::after {
-  content: "";
-  position: absolute;
-  top: -1.5px;
-  bottom: -1.5px;
-  right: -21px;
-  width: 21px;
-  background: var(--console-color, #00f0ff);
-  background: linear-gradient(180deg, var(--console-color, #00f0ff) 0%, color-mix(in srgb, var(--console-color, #00f0ff) 75%, #000) 100%);
-  border-top: 1.5px solid #ffd700;
-  border-bottom: 1.5px solid #ffd700;
-  border-right: 1.5px solid #ffd700;
-  border-radius: 0 8px 8px 0;
-  box-shadow: 4px 0 16px var(--console-color-glow, rgba(0, 240, 255, 0.45));
-  opacity: 0;
-  pointer-events: none;
-  z-index: 10;
-  transition: opacity 0.16s ease;
-}
-
-.osu-game-card.selected::after {
-  opacity: 1;
+  background: linear-gradient(90deg, rgba(38, 49, 78, 0.98) 0%, rgba(26, 34, 58, 0.95) 55%, rgba(18, 24, 42, 0.9) 100%);
+  border-left: 5px solid var(--console-color, #00f0ff);
+  border-top: 1px solid rgba(255, 215, 0, 0.55);
+  border-bottom: 1px solid rgba(255, 215, 0, 0.55);
+  box-shadow:
+    inset 0 0 26px rgba(255, 215, 0, 0.12),
+    inset 20px 0 24px -10px var(--console-color-glow, rgba(0, 240, 255, 0.55));
+  padding-left: 4px;
+  z-index: 4;
 }
 
 /* Left Disc / Pip Indicator */
@@ -1414,6 +1397,44 @@
 
 .osu-card-pip.active {
   box-shadow: 0 0 12px #ffd700;
+}
+
+.osu-card-pip.is-favorite {
+  border-color: transparent;
+  background: transparent;
+  color: #f43f5e;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.osu-pip-heart {
+  width: 18px;
+  height: 18px;
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 0 4px rgba(244, 63, 94, 0.4));
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), filter 0.16s ease, stroke 0.16s ease;
+}
+
+.osu-card-pip.is-favorite.active {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.osu-card-pip.is-favorite.active .osu-pip-heart {
+  width: 20px;
+  height: 20px;
+  color: #ef4444;
+  stroke: #ffd700;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  transform: scale(1.06);
+  filter:
+    drop-shadow(0 0 4px rgba(255, 215, 0, 0.95))
+    drop-shadow(0 0 10px rgba(255, 215, 0, 0.7))
+    drop-shadow(0 0 16px rgba(239, 68, 68, 0.5));
 }
 
 .osu-pip-inner {
@@ -1447,7 +1468,7 @@
 }
 
 .osu-card-title {
-  font-size: 22.5px;
+  font-size: clamp(14.5px, 1.25vw, 21.5px);
   font-weight: 700;
   color: #ffffff;
   white-space: nowrap;
@@ -2083,10 +2104,51 @@
 }
 
 
-/* Expand Hero to full width when RetroAchievements is unavailable for the platform */
+/* Expand Hero to full width when RetroAchievements is unavailable for the game */
+.osu-top-split-row.no-achievements {
+  gap: 0;
+}
+
 .osu-top-split-row.no-achievements .osu-top-col-hero {
-  flex: 1 1 100%;
+  flex: 0 0 100%;
   max-width: 100%;
+}
+
+.osu-top-split-row.no-achievements .osu-top-col-achievements {
+  flex: 0 0 0%;
+  max-width: 0;
+  opacity: 0;
+  transform: translateX(14px);
+  pointer-events: none;
+}
+
+/* Two-stage choreography: Hero narrows smoothly first, then Achievements fade/slide in */
+@media (prefers-reduced-motion: no-preference) {
+  .osu-top-split-row {
+    transition: gap 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .osu-top-col-hero {
+    transition:
+      flex-basis 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+      max-width 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .osu-top-col-achievements {
+    transition:
+      flex-basis 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+      max-width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.26s ease 0.18s,
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1) 0.18s;
+  }
+
+  .osu-top-split-row.no-achievements .osu-top-col-achievements {
+    transition:
+      flex-basis 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      max-width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.14s ease 0s,
+      transform 0.18s ease 0s;
+  }
 }
 
 /* Accordion chevron indicator on console group headers */
@@ -2236,4 +2298,93 @@
 .osu-saves-modal-body .save-cell {
   padding: 14px;
   gap: 10px;
+}
+
+/* ============================================================
+   RESPONSIVE BREAKPOINTS (Native 1.0 DPI across 1080p, laptops & windows)
+   ============================================================ */
+@media (max-width: 1520px) {
+  .osu-showcase-panel {
+    width: 66%;
+    flex: 0 0 66%;
+    padding: 10px 14px 10px 16px;
+    gap: 10px;
+  }
+
+  .osu-carousel-section {
+    flex: 0 0 34%;
+    width: 34%;
+    min-width: 300px;
+  }
+
+  .osu-group-header {
+    height: 52px;
+    min-height: 52px;
+    padding: 0 14px;
+  }
+
+  .osu-group-logo-img {
+    max-height: 32px;
+    max-width: 135px;
+  }
+
+  .osu-game-card {
+    height: 60px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .osu-showcase-panel {
+    width: 64%;
+    flex: 0 0 64%;
+    padding: 8px 10px 8px 12px;
+    gap: 8px;
+  }
+
+  .osu-carousel-section {
+    flex: 0 0 36%;
+    width: 36%;
+    min-width: 260px;
+  }
+
+  .osu-detail-top-card {
+    padding: 8px 10px;
+  }
+
+  .osu-group-header {
+    height: 48px;
+    min-height: 48px;
+    padding: 0 12px;
+  }
+
+  .osu-group-logo-img {
+    max-height: 28px;
+    max-width: 118px;
+  }
+
+  .osu-game-card {
+    height: 54px;
+  }
+
+  .osu-card-body {
+    padding: 0 10px;
+    max-width: 72%;
+  }
+
+  .osu-bottom-hints {
+    display: none;
+  }
+}
+
+@media (max-height: 820px) {
+  .osu-detail-top-card {
+    flex: 0 0 calc(38% - 5px);
+    height: calc(38% - 5px);
+    max-height: calc(38% - 5px);
+    padding: 8px 12px;
+  }
+
+  .osu-showcase-card {
+    gap: 8px;
+  }
 }

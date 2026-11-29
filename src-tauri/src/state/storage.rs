@@ -110,6 +110,7 @@ pub fn load_state() -> AppState {
         }
     };
     let mut migrated_legacy_profile = false;
+    let mut cleaned_default_profile = false;
     for profile in &mut state.settings.profiles {
         if profile.name == "Por defecto" {
             profile.name = "Perfil 1".into();
@@ -121,25 +122,47 @@ pub fn load_state() -> AppState {
         state.settings.current_profile = "Perfil 1".into();
         migrated_legacy_profile = true;
     }
+    // Limpiar automáticamente el antiguo "Perfil 1" vacío si el usuario ya tiene otro perfil creado
+    if state.settings.profiles.len() > 1 {
+        let base_data = get_data_dir();
+        let dir_has_files = |dir: &PathBuf| -> bool {
+            fs::read_dir(dir)
+                .map(|mut rd| rd.next().is_some())
+                .unwrap_or(false)
+        };
+        let perfil1_has_disk_data = dir_has_files(&base_data.join("saves").join("Perfil 1"))
+            || dir_has_files(&base_data.join("states").join("Perfil 1"));
+        if !perfil1_has_disk_data {
+            let before = state.settings.profiles.len();
+            state.settings.profiles.retain(|p| {
+                if p.name != "Perfil 1" {
+                    return true;
+                }
+                let is_empty_profile = p.favorites.is_empty()
+                    && p.last_played.is_empty()
+                    && p.play_time_secs.is_empty()
+                    && p.ra_username.is_none()
+                    && p.ra_api_key.is_none()
+                    && p.ra_token.is_none()
+                    && p.steamgriddb_api_key.is_none()
+                    && p.screenscraper_user.is_none();
+                !is_empty_profile
+            });
+            if state.settings.profiles.len() < before {
+                cleaned_default_profile = true;
+            }
+        }
+    }
     if state.settings.profiles.is_empty() {
-        state.settings.profiles.push(super::models::Profile {
-            name: "Perfil 1".into(),
-            favorites: std::collections::HashSet::new(),
-            last_played: std::collections::HashMap::new(),
-            play_time_secs: std::collections::HashMap::new(),
-            theme: super::models::default_theme(),
-            layout_style: super::models::default_layout_style(),
-            ra_username: None,
-            ra_api_key: None,
-            ra_token: None,
-            cheevos_hardcore: false,
-            steamgriddb_api_key: None,
-            screenscraper_user: None,
-            screenscraper_pass: None,
-            screenscraper_dev_id: None,
-            screenscraper_dev_pass: None,
-        });
-        state.settings.current_profile = "Perfil 1".into();
+        state.settings.current_profile = String::new();
+    } else if !state
+        .settings
+        .profiles
+        .iter()
+        .any(|p| p.name == state.settings.current_profile)
+    {
+        state.settings.current_profile = state.settings.profiles[0].name.clone();
+        cleaned_default_profile = true;
     }
     if migrated_legacy_profile {
         let base_data = get_data_dir();
@@ -153,6 +176,9 @@ pub fn load_state() -> AppState {
         if old_states.exists() && !new_states.exists() {
             let _ = fs::rename(old_states, new_states);
         }
+    }
+    if cleaned_default_profile {
+        save_state(&state);
     }
     if state.settings.graphics.audio_driver.is_empty()
         || state.settings.graphics.audio_driver == "wasapi"

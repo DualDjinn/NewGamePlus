@@ -39,7 +39,9 @@ fn main() {
     }
 
     // Migrar saves compartidos al perfil activo
-    migrate_legacy_saves(&profile_name, &get_retroarch_exe());
+    if !profile_name.is_empty() {
+        migrate_legacy_saves(&profile_name, &get_retroarch_exe());
+    }
 
     // Limpiar autosaves residuales al arrancar la aplicación
     crate::emulator::clear_stale_autos();
