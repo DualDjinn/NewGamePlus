@@ -222,7 +222,7 @@ pub fn scan_and_fetch_cores_inner(
                 let info = platforms::detect_platform(&rom_path)?;
                 let (resolved_name, local_cover) = if info.platform == "PS3" {
                     platforms::resolve_ps3_game_info(path)
-                } else if info.platform == "PC" {
+                } else if info.core_name == "pc" {
                     crate::scanner::pc::resolve_pc_game_info(path)
                 } else {
                     (
@@ -259,7 +259,7 @@ pub fn scan_and_fetch_cores_inner(
                         }
                         g.rom_mtime = current_mtime;
 
-                        let rom_name = if info.platform == "PS3" {
+                        let rom_name = if info.platform == "PS3" || info.core_name == "pc" {
                             game_name.clone()
                         } else {
                             Path::new(&g.rom_path)

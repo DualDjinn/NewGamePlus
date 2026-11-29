@@ -84,6 +84,144 @@ mod tests {
     }
 
     #[test]
+    fn native_console_recompilation_detection_and_scanning() {
+        let nfs = platforms::detect_platform(
+            r"F:\Roms\Xbox 360\Need for Speed - Carbon - Collector's Edition\nfsc.exe",
+        )
+        .expect("Debe detectar recompilación de Xbox 360");
+        assert_eq!(nfs.platform, "XBOX360");
+        assert_eq!(nfs.core_name, "pc");
+        assert!(platforms::is_standalone_emulator(nfs.core_name));
+
+        // ISOs sueltas o de datos dentro de Xbox 360 deben ignorarse (no caer a PS1 ni desempacarse)
+        assert!(
+            platforms::detect_platform(
+                r"F:\Roms\Xbox 360\Need for Speed - Carbon - Collector's Edition (USA).iso"
+            )
+            .is_none()
+        );
+        assert!(
+            platforms::detect_platform(
+                r"F:\Roms\Xbox 360\Sonic Unleashed\Sonic Unleashed.iso"
+            )
+            .is_none()
+        );
+
+        let n64_recomp =
+            platforms::detect_platform(r"F:\Roms\N64\Majora Recompiled\Zelda64Recompiled.exe")
+                .expect("Debe detectar recompilación de N64");
+        assert_eq!(n64_recomp.platform, "N64");
+        assert_eq!(n64_recomp.core_name, "pc");
+
+        // Verificar que process_pc_games detecta el .exe e ignora la .iso de datos adyacente
+        let base = std::env::temp_dir().join(format!("ngplus_recomp_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let game_dir = base
+            .join("Xbox 360")
+            .join("Need for Speed - Carbon - Collector's Edition");
+        std::fs::create_dir_all(&game_dir).unwrap();
+        let exe_path = game_dir.join("nfsc.exe");
+        let iso_path = game_dir.join("Need for Speed - Carbon - Collector's Edition (USA).iso");
+        let dll_path = game_dir.join("rexgpu-xenos.dll");
+        std::fs::write(&exe_path, b"").unwrap();
+        std::fs::write(&iso_path, b"").unwrap();
+        std::fs::write(&dll_path, b"").unwrap();
+
+        // Una subcarpeta normal de consola SIN .exe no debe ser ignorada
+        let ps1_dir = base.join("PS1").join("FF7");
+        std::fs::create_dir_all(&ps1_dir).unwrap();
+        let cue_path = ps1_dir.join("disc1.cue");
+        std::fs::write(&cue_path, b"").unwrap();
+
+        let (valid, ignored) = crate::scanner::pc::process_pc_games(&base);
+        assert!(valid.contains(&exe_path), "Debe incluir nfsc.exe");
+        assert!(
+            ignored.contains(&iso_path),
+            "Debe ignorar la ISO de datos del recompilado"
+        );
+        assert!(ignored.contains(&dll_path));
+        assert!(
+            !ignored.contains(&cue_path),
+            "No debe ignorar ROMs emulados en subcarpetas sin .exe"
+        );
+
+        let (title, _) = crate::scanner::pc::resolve_pc_game_info(&exe_path);
+        assert_eq!(title, "Need for Speed - Carbon - Collector's Edition");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn wii_vs_gamecube_detection() {
+        // 1. Formatos exclusivos de Wii
+        for rom in [
+            r"F:\Roms\Wii\Super Mario Galaxy.wbfs",
+            r"F:\Roms\Wii\WiiWare.wad",
+        ] {
+            let info = platforms::detect_platform(rom).expect("Debe detectar Wii");
+            assert_eq!(info.platform, "WII");
+            assert_eq!(info.core_name, "dolphin");
+        }
+
+        // 2. Fallback por ruta/nombre cuando el archivo no existe en disco
+        for rom in [
+            r"F:\Roms\Wii\Super Mario Galaxy.rvz",
+            r"F:\Roms\Dolphin\Mario Kart Wii (USA).rvz",
+            r"F:\Roms\Wii\Xenoblade Chronicles.iso",
+            r"F:\Roms\Wii\Metroid Prime 3.gcz",
+        ] {
+            let info = platforms::detect_platform(rom).expect("Debe detectar Wii por ruta");
+            assert_eq!(info.platform, "WII", "Esperaba WII para {}", rom);
+            assert_eq!(info.core_name, "dolphin");
+        }
+
+        // GameCube sin mención de Wii sigue siendo GAMECUBE
+        let gc = platforms::detect_platform(r"F:\Roms\GameCube\Luigi's Mansion.rvz").unwrap();
+        assert_eq!(gc.platform, "GAMECUBE");
+        assert_eq!(gc.core_name, "dolphin");
+
+        // 3. Inspección binaria real: RVZ de Wii vs RVZ de GameCube (aunque la carpeta no diga Wii)
+        let base = std::env::temp_dir().join(format!("ngplus_wii_detect_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+
+        let mut rvz_wii = vec![0u8; 0x80];
+        rvz_wii[0..4].copy_from_slice(b"RVZ\x01");
+        rvz_wii[0x48..0x4c].copy_from_slice(&2u32.to_be_bytes());
+        let rvz_wii_path = base.join("UnknownTitle.rvz");
+        std::fs::write(&rvz_wii_path, &rvz_wii).unwrap();
+        let info = platforms::detect_platform(rvz_wii_path.to_str().unwrap()).unwrap();
+        assert_eq!(info.platform, "WII");
+
+        let mut rvz_gc = vec![0u8; 0x80];
+        rvz_gc[0..4].copy_from_slice(b"RVZ\x01");
+        rvz_gc[0x48..0x4c].copy_from_slice(&1u32.to_be_bytes());
+        let rvz_gc_path = base.join("WiiLikeName.rvz");
+        std::fs::write(&rvz_gc_path, &rvz_gc).unwrap();
+        let info = platforms::detect_platform(rvz_gc_path.to_str().unwrap()).unwrap();
+        assert_eq!(info.platform, "GAMECUBE");
+
+        // 4. Inspección binaria ISO de Wii (magic 0x5D1C9EA3 en 0x18)
+        let mut iso_wii = vec![0u8; 0x40];
+        iso_wii[0x18..0x1c].copy_from_slice(&[0x5d, 0x1c, 0x9e, 0xa3]);
+        let iso_wii_path = base.join("RandomDisc.iso");
+        std::fs::write(&iso_wii_path, &iso_wii).unwrap();
+        let info = platforms::detect_platform(iso_wii_path.to_str().unwrap()).unwrap();
+        assert_eq!(info.platform, "WII");
+
+        // 5. Inspección binaria GCZ de Wii (sub_type == 1)
+        let mut gcz_wii = vec![0u8; 16];
+        gcz_wii[0..4].copy_from_slice(&[0x01, 0xc0, 0x0b, 0xb1]);
+        gcz_wii[4..8].copy_from_slice(&1u32.to_le_bytes());
+        let gcz_wii_path = base.join("Compressed.gcz");
+        std::fs::write(&gcz_wii_path, &gcz_wii).unwrap();
+        let info = platforms::detect_platform(gcz_wii_path.to_str().unwrap()).unwrap();
+        assert_eq!(info.platform, "WII");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn eden_requirements_detect_keys_and_firmware() {
         use crate::emulator::standalone::{
             eden_requirements_in, import_eden_firmware_in, import_eden_keys_in,

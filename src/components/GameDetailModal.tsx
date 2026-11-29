@@ -611,7 +611,13 @@ export default function GameDetailModal({
           <DetailBottomTabs
             bottomTab={bottomTab}
             setBottomTab={setBottomTab}
-            hasRACredentials={hasRACredentials}
+            hasRACredentials={
+              hasRACredentials &&
+              !["pc", "native", "windows"].includes((currentGame.core_name || "").toLowerCase()) &&
+              !["PC", "WINDOWS", "NATIVE", "SWITCH", "PS3", "WII", "3DS", "XBOX360"].includes(
+                (currentGame.platform || "").toUpperCase()
+              )
+            }
             saveSlots={saveSlots}
             onLoadSlot={handleColdLoad}
             onDeleteSlot={handleDeleteSlot}

@@ -1,6 +1,20 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { Game } from "../../types";
+import pkg from "../../../package.json";
 
 export interface SystemTabProps {
+  currentProfile: string;
+  profiles: string[];
+  handleSwitchProfile: (name: string) => void;
+  requestDeleteProfile: (name: string) => void;
+  handleRenameProfile?: (oldName: string, newName: string) => void;
+  newProfileName: string;
+  setNewProfileName: (name: string) => void;
+  handleCreateProfile: () => void;
+  games: Game[];
+  uniquePlatforms: string[];
+  folders: string[];
   errorLogs: string | null;
   copiedLog: boolean;
   handleToggleLogs: () => void;
@@ -9,6 +23,17 @@ export interface SystemTabProps {
 }
 
 export default function SystemTab({
+  currentProfile,
+  profiles,
+  handleSwitchProfile,
+  requestDeleteProfile,
+  handleRenameProfile,
+  newProfileName,
+  setNewProfileName,
+  handleCreateProfile,
+  games,
+  uniquePlatforms,
+  folders,
   errorLogs,
   copiedLog,
   handleToggleLogs,
@@ -16,12 +41,138 @@ export default function SystemTab({
   onOpenOnboarding,
 }: SystemTabProps) {
   const { t } = useTranslation();
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameValue, setRenameValue] = useState("");
+
+  const startRenaming = () => {
+    setRenameValue(currentProfile);
+    setIsRenaming(true);
+  };
+
+  const confirmRename = () => {
+    if (renameValue.trim() && renameValue.trim() !== currentProfile) {
+      handleRenameProfile?.(currentProfile, renameValue.trim());
+    }
+    setIsRenaming(false);
+  };
+
   return (
     <div className="settings-tab-panel">
       <div className="settings-panel-header">
         <h2>{t("settings.systemPanel.panelTitle")}</h2>
         <p>{t("settings.systemPanel.panelDesc")}</p>
       </div>
+
+      {/* Perfil Actual y Gestión (fusionado desde ProfilesTab) */}
+      <section className="settings-card" id="settings-profiles">
+        <h3>{t("settings.profiles.activeProfile")}</h3>
+        {isRenaming ? (
+          <div className="settings-profile-row">
+            <input
+              type="text"
+              className="settings-input"
+              aria-label={t("settings.profiles.renameProfilePh")}
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") confirmRename();
+                if (e.key === "Escape") setIsRenaming(false);
+              }}
+              autoFocus
+            />
+            <button type="button" className="settings-btn-add" onClick={confirmRename}>
+              {t("settings.profiles.saveName", "Guardar")}
+            </button>
+            <button
+              type="button"
+              className="settings-btn-secondary"
+              onClick={() => setIsRenaming(false)}
+            >
+              {t("settings.profiles.cancel", "Cancelar")}
+            </button>
+          </div>
+        ) : (
+          <div className="settings-profile-row">
+            <select
+              className="settings-profile-select"
+              aria-label={t("settings.profiles.activeProfile")}
+              value={currentProfile}
+              onChange={(e) => handleSwitchProfile(e.target.value)}
+            >
+              {profiles.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+            {handleRenameProfile && (
+              <button
+                type="button"
+                className="settings-btn-secondary"
+                onClick={startRenaming}
+                title={t("settings.profiles.renameProfile", "Renombrar Perfil")}
+              >
+                {t("settings.profiles.renameProfile", "Renombrar")}
+              </button>
+            )}
+            {profiles.length > 1 && (
+              <button
+                type="button"
+                className="settings-btn-delete"
+                onClick={() => requestDeleteProfile(currentProfile)}
+                title={t("settings.profiles.deleteProfileTitle")}
+              >
+                {t("settings.profiles.deleteProfile")}
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="settings-divider" />
+
+        <h3>{t("settings.profiles.createProfile")}</h3>
+        <div className="settings-input-row" style={{ marginTop: "12px" }}>
+          <input
+            type="text"
+            aria-label={t("settings.profiles.newProfilePh")}
+            value={newProfileName}
+            onChange={(e) => setNewProfileName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleCreateProfile();
+            }}
+            placeholder={t("settings.profiles.newProfilePh")}
+            className="settings-input"
+          />
+          <button type="button" onClick={handleCreateProfile} className="settings-btn-add">
+            {t("settings.profiles.createBtn")}
+          </button>
+        </div>
+      </section>
+
+      {/* Estadísticas del Perfil */}
+      <section className="settings-card" id="settings-stats">
+        <h3>{t("settings.profiles.statsTitle")}</h3>
+        <div className="settings-stats-grid">
+          <div className="settings-stat-item">
+            <span className="settings-stat-val">{games.length}</span>
+            <span className="settings-stat-label">{t("settings.profiles.statGames")}</span>
+          </div>
+          <div className="settings-stat-item">
+            <span className="settings-stat-val">
+              {games.filter((g) => g.favorite).length}
+            </span>
+            <span className="settings-stat-label">{t("settings.profiles.statFavs")}</span>
+          </div>
+          <div className="settings-stat-item">
+            <span className="settings-stat-val">{uniquePlatforms.length}</span>
+            <span className="settings-stat-label">{t("settings.profiles.statConsoles")}</span>
+          </div>
+          <div className="settings-stat-item">
+            <span className="settings-stat-val">{folders.length}</span>
+            <span className="settings-stat-label">{t("settings.profiles.statDirs")}</span>
+          </div>
+        </div>
+      </section>
 
       {/* Asistente de Bienvenida */}
       <section className="settings-card" id="settings-onboarding">
@@ -48,19 +199,30 @@ export default function SystemTab({
         <div className="settings-about-box">
           <div className="settings-about-header">
             <span className="settings-about-logo">NewGame+</span>
-            <span className="settings-badge">v0.1.0</span>
+            <span className="settings-badge">v{pkg.version}</span>
           </div>
           <p className="settings-gpl">
-            NewGame+ {t("settings.systemPanel.aboutPowered")} <strong>Tauri</strong>, <strong>React</strong> {t("settings.systemPanel.aboutAnd")}{" "}
-            <strong>Rust</strong>.
+            NewGame+ {t("settings.systemPanel.aboutPowered")} <strong>Tauri</strong>,{" "}
+            <strong>React</strong> {t("settings.systemPanel.aboutAnd")} <strong>Rust</strong>.
           </p>
           <p className="settings-gpl">
-            {t("settings.systemPanel.aboutUses")} <a href="https://www.retroarch.com/" target="_blank" rel="noreferrer">RetroArch</a> {t("settings.systemPanel.aboutAnd")}{" "}
-            <a href="https://www.libretro.com/" target="_blank" rel="noreferrer">libretro</a> {t("settings.systemPanel.aboutGpl")}
+            {t("settings.systemPanel.aboutUses")}{" "}
+            <a href="https://www.retroarch.com/" target="_blank" rel="noreferrer">
+              RetroArch
+            </a>{" "}
+            {t("settings.systemPanel.aboutAnd")}{" "}
+            <a href="https://www.libretro.com/" target="_blank" rel="noreferrer">
+              libretro
+            </a>{" "}
+            {t("settings.systemPanel.aboutGpl")}
           </p>
           <p className="settings-gpl">
             {t("settings.systemPanel.aboutCovers")}{" "}
-            <a href="https://github.com/libretro/libretro-thumbnails" target="_blank" rel="noreferrer">
+            <a
+              href="https://github.com/libretro/libretro-thumbnails"
+              target="_blank"
+              rel="noreferrer"
+            >
               libretro-thumbnails
             </a>{" "}
             {t("settings.systemPanel.aboutAnd")}{" "}
@@ -72,30 +234,33 @@ export default function SystemTab({
         </div>
       </section>
 
-      {/* Log de Errores */}
-      <section className="settings-card settings-card--wide" id="settings-logs">
-        <div className="settings-card-header">
+      {/* Log de Errores (colapsable) */}
+      <details className="settings-card settings-card--wide settings-advanced-details" id="settings-logs">
+        <summary className="settings-advanced-summary">
           <div>
             <h3>{t("settings.systemPanel.logsTitle")}</h3>
-            <p>{t("settings.systemPanel.logsDesc")}</p>
+            <p className="settings-option-desc">{t("settings.systemPanel.logsDesc")}</p>
           </div>
-          <div style={{ display: "flex", gap: "8px" }}>
+          <span className="settings-advanced-chip">{t("settings.advancedBadge", "Avanzado")}</span>
+        </summary>
+
+        <div className="settings-advanced-body">
+          <div className="settings-row">
             {errorLogs !== null && (
               <button type="button" className="settings-btn-secondary" onClick={handleCopyLogs}>
                 {copiedLog ? t("settings.systemPanel.copied") : t("settings.systemPanel.copyLog")}
               </button>
             )}
             <button type="button" className="settings-btn-secondary" onClick={handleToggleLogs}>
-              {errorLogs !== null ? t("settings.systemPanel.hide") : t("settings.systemPanel.viewLogs")}
+              {errorLogs !== null
+                ? t("settings.systemPanel.hide")
+                : t("settings.systemPanel.viewLogs")}
             </button>
           </div>
+
+          {errorLogs !== null && <pre className="settings-log-view">{errorLogs}</pre>}
         </div>
-
-        {errorLogs !== null && (
-          <pre className="settings-log-view">{errorLogs}</pre>
-        )}
-      </section>
-
+      </details>
     </div>
   );
 }

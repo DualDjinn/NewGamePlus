@@ -28,7 +28,7 @@ export default function DetailBottomTabs({
 }: DetailBottomTabsProps) {
   return (
     <div className="modal-row-achievements" style={{ display: "flex", flexDirection: "column" }}>
-      <div className="modal-row-tabs" style={{ display: "flex", gap: "8px", marginBottom: "8px" }}>
+      <div className="modal-row-tabs" style={{ display: "flex", gap: "8px", marginBottom: "8px", flexShrink: 0 }}>
         {hasRACredentials && (
           <button
             type="button"
@@ -81,11 +81,13 @@ export default function DetailBottomTabs({
             <span className="meta-loading">Cargando logros de RetroAchievements...</span>
           </div>
         ) : achievements && achievements.total > 0 ? (
-          <AchievementList
-            progress={achievements}
-            onRefresh={onRefreshAchievements}
-            refreshing={achievementsLoading}
-          />
+          <div style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex" }}>
+            <AchievementList
+              progress={achievements}
+              onRefresh={onRefreshAchievements}
+              refreshing={achievementsLoading}
+            />
+          </div>
         ) : (
           <div className="no-achievements-notice">
             <div className="no-achievements-icon-wrap">

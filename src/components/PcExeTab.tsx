@@ -9,7 +9,8 @@ export default function PcExeTab() {
   const [games, setGames] = useState<Game[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const load = () => getGames().then((g) => setGames(g.filter((x) => x.platform === "PC")));
+  const load = () =>
+    getGames().then((g) => setGames(g.filter((x) => x.platform === "PC" || x.core_name === "pc")));
   useEffect(() => { load(); }, []);
 
   async function handleChange(game: Game) {

@@ -90,6 +90,7 @@ function HeroBanner({
                     alt=""
                     className="hero-bg-img"
                     loading={isActive ? "eager" : "lazy"}
+                    fetchPriority={isActive ? "high" : "low"}
                     decoding="async"
                   />
                 )}
@@ -113,6 +114,7 @@ function HeroBanner({
                         src={getCoverUrl(g.logo_path)}
                         alt={g.display_name || g.name}
                         className="hero-logo-img"
+                        decoding="async"
                       />
                     </div>
                   ) : (
@@ -166,6 +168,7 @@ function HeroBanner({
                       src={getCoverUrl(currentGame.logo_path)}
                       alt={currentGame.display_name || currentGame.name}
                       className="hero-logo-img"
+                      decoding="async"
                     />
                   </div>
                 ) : (

@@ -13,6 +13,10 @@ import {
   getRACredentials,
   getGameAchievements,
   refreshGameAchievements,
+  listSlots,
+  loadSlot,
+  deleteSlot,
+  type SaveSlot,
 } from "../lib/tauri";
 import { playWheelTick } from "../lib/bootSound";
 import { PLATFORM_COLORS, getPlatformDisplayName, getPlatformLogo } from "../lib/platforms";
@@ -27,6 +31,7 @@ import FixMatchModal from "./FixMatchModal";
 import HeroPickerModal from "./HeroPickerModal";
 import LogoPickerModal from "./LogoPickerModal";
 import NetplayModal from "./NetplayModal";
+import SlotList from "./SlotList";
 import "./ArcadeWheelLayout.css";
 
 interface Props {
@@ -96,6 +101,8 @@ export default function ArcadeWheelLayout({
   const [showLogoPickerModal, setShowLogoPickerModal] = useState(false);
   const [showNetplayModal, setShowNetplayModal] = useState(false);
   const [netplayCoreName, setNetplayCoreName] = useState("");
+  const [saveSlots, setSaveSlots] = useState<SaveSlot[]>([]);
+  const [showSaveSlotsModal, setShowSaveSlotsModal] = useState(false);
 
   const [hasRACredentials, setHasRACredentials] = useState(false);
   const [achievements, setAchievements] = useState<GameAchievementProgress | null>(null);
@@ -104,11 +111,12 @@ export default function ArcadeWheelLayout({
   // Video Gameplay State
   const [videoSrc, setVideoSrc] = useState<string | null>(null);
   const [isVideoMuted, setIsVideoMuted] = useState<boolean>(() => {
-    return localStorage.getItem("gameflix_preview_video_muted") === "true";
+    return localStorage.getItem("gameflix_preview_video_muted") !== "false";
   });
   const [videoVolume, setVideoVolume] = useState<number>(() => {
     const val = localStorage.getItem("gameflix_preview_video_volume");
-    return val !== null ? parseFloat(val) : 0.7;
+    const parsed = val !== null ? parseFloat(val) : 0.5;
+    return isNaN(parsed) ? 0.5 : Math.max(0, Math.min(1, parsed));
   });
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -355,6 +363,63 @@ export default function ArcadeWheelLayout({
       }
     }
   }, [activeGame]);
+
+  // Fetch Save Slots for active game (so Load button only appears when saves exist)
+  const refreshSaveSlots = useCallback(async (gameId: string) => {
+    try {
+      const slots = await listSlots(gameId);
+      setSaveSlots(slots);
+    } catch {
+      setSaveSlots([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    setShowSaveSlotsModal(false);
+    if (!activeGame?.id) {
+      setSaveSlots([]);
+      return;
+    }
+    refreshSaveSlots(activeGame.id);
+  }, [activeGame?.id, refreshSaveSlots]);
+
+  useEffect(() => {
+    const onGameClosed = () => {
+      if (activeGame?.id) refreshSaveSlots(activeGame.id);
+    };
+    window.addEventListener("game-closed", onGameClosed);
+    return () => window.removeEventListener("game-closed", onGameClosed);
+  }, [activeGame?.id, refreshSaveSlots]);
+
+  const handleLoadSaveSlot = useCallback(
+    async (file: string) => {
+      if (!activeGame) return;
+      try {
+        const res = await loadSlot(activeGame.id, file);
+        if (res === "staged") {
+          setShowSaveSlotsModal(false);
+          await launchGame(activeGame.rom_path);
+        }
+      } catch (err) {
+        console.error("Cold load failed:", err);
+        window.dispatchEvent(new CustomEvent("app-error", { detail: String(err) }));
+      }
+    },
+    [activeGame]
+  );
+
+  const handleDeleteSaveSlot = useCallback(
+    async (file: string) => {
+      if (!activeGame) return;
+      try {
+        await deleteSlot(activeGame.id, file);
+        await refreshSaveSlots(activeGame.id);
+      } catch (err) {
+        console.error("Delete slot failed:", err);
+      }
+    },
+    [activeGame, refreshSaveSlots]
+  );
 
   // Check for local video snap whenever active game changes
   useEffect(() => {
@@ -690,12 +755,20 @@ export default function ArcadeWheelLayout({
   // Global Keyboard Navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const isInputFocused =
-        document.activeElement instanceof HTMLInputElement ||
-        document.activeElement instanceof HTMLTextAreaElement;
+      // Yield all keyboard shortcuts when the social drawer or any social modal is open
+      if (document.querySelector(".social-drawer, .social-modal-overlay")) {
+        return;
+      }
 
-      // If user is typing inside search input, allow normal typing
-      if (isInputFocused) {
+      const activeEl = document.activeElement;
+      const isWheelSearchFocused = searchInputRef.current !== null && activeEl === searchInputRef.current;
+      const isAnyInputFocused =
+        activeEl instanceof HTMLInputElement ||
+        activeEl instanceof HTMLTextAreaElement ||
+        activeEl instanceof HTMLSelectElement;
+
+      // If user is typing inside the wheel's own search input, allow normal typing
+      if (isWheelSearchFocused) {
         if (e.key === "ArrowDown" || e.key === "Enter") {
           e.preventDefault();
           searchInputRef.current?.blur();
@@ -706,7 +779,19 @@ export default function ArcadeWheelLayout({
         return;
       }
 
+      // Never intercept keys from any other input/textarea/select
+      if (isAnyInputFocused) {
+        return;
+      }
+
       // If edit options menu or modals are open, they handle their own dedicated shortcuts
+      if (showSaveSlotsModal) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setShowSaveSlotsModal(false);
+        }
+        return;
+      }
       if (
         isEditMenuOpen ||
         showFixMatchModal ||
@@ -904,6 +989,24 @@ export default function ArcadeWheelLayout({
     ? PLATFORM_COLORS[activeGame.platform] || "#00f0ff"
     : "#00f0ff";
 
+  // Platform capability flags for Netplay & RetroAchievements
+  const activePlatformUpper = (activeGame?.platform || "").toUpperCase();
+  const activeCoreLower = (activeGame?.core_name || "").toLowerCase();
+  const isNativeExecutable = ["pc", "native", "windows"].includes(activeCoreLower);
+  const supportsNetplay =
+    Boolean(activeGame?.core_name) &&
+    !isNativeExecutable &&
+    !["3DS", "SWITCH", "PS2", "PS3", "GAMECUBE", "WII", "XBOX360", "PC", "WINDOWS", "NATIVE"].includes(
+      activePlatformUpper
+    );
+  const supportsRA =
+    !isNativeExecutable &&
+    !["PC", "WINDOWS", "NATIVE", "SWITCH", "PS3", "WII", "3DS", "XBOX360"].includes(
+      activePlatformUpper
+    );
+  const showAchievementsCol = hasRACredentials && supportsRA;
+  const isConsoleCursorMode = !openConsole && deferredSearchQuery.trim().length === 0;
+
   return (
     <div className="osu-arcade-layout">
       {/* Fullscreen Atmospheric Background Hero */}
@@ -924,61 +1027,36 @@ export default function ArcadeWheelLayout({
         <section className="osu-showcase-panel">
           {activeGame ? (
             <div className="osu-showcase-card">
-              {/* TOP SECTION: Full Detail Card (Tools + Hero + Meta + Achievements + Play) */}
+              {/* TOP SECTION: Full Detail Card (Hero + Meta + Achievements + Play) */}
               <div className="osu-detail-top-card">
-                {/* Row 1: Platform Badge & Action Tool Buttons */}
-                <div className="osu-detail-tools-row">
-                  <div
-                    className="osu-platform-badge"
-                    style={{
-                      borderColor: `${activeBrandColor}88`,
-                      backgroundColor: `${activeBrandColor}22`,
-                      color: activeBrandColor,
-                    }}
-                  >
-                    <ConsoleIcon platform={activeGame.platform} size={15} />
-                    <span>{getPlatformDisplayName(activeGame.platform)}</span>
-                  </div>
-
-                  <div className="osu-detail-tools-actions">
-                    <button
-                      type="button"
-                      className="osu-tool-btn osu-btn-edit-main"
-                      onClick={() => setIsEditMenuOpen(true)}
-                      title="Opciones de edición del juego (Tecla E)"
-                    >
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 20h9" />
-                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                      </svg>
-                      <span>{t("common.edit", "Editar")}</span>
-                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="6 9 12 15 18 9" />
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Split Row: Left (65% Hero + Meta + Play) & Right (35% RetroAchievements) */}
-                <div className="osu-top-split-row">
+                {/* Split Row: Left (Hero + Meta + Play) & Right (RetroAchievements when supported) */}
+                <div className={`osu-top-split-row ${!showAchievementsCol ? "no-achievements" : ""}`}>
                   <WheelMetadataCard
                     activeGame={activeGame}
                     metadata={metadata}
                     globalBg={globalBg}
                     formattedPlaytime={formattedPlaytime}
+                    activeBrandColor={activeBrandColor}
                     onPlayGame={() => handlePlayGame()}
                     onToggleFavorite={() => handleToggleFav()}
-                    onNetplay={handleNetplay}
+                    onNetplay={supportsNetplay ? handleNetplay : undefined}
+                    onOpenEditMenu={() => setIsEditMenuOpen(true)}
+                    saveSlotsCount={saveSlots.length}
+                    onOpenSaveSlots={
+                      saveSlots.length > 0 ? () => setShowSaveSlotsModal(true) : undefined
+                    }
                   />
 
-                  <div className="osu-top-col-achievements">
-                    <WheelAchievementsCard
-                      hasRACredentials={hasRACredentials}
-                      achievementsLoading={achievementsLoading}
-                      achievements={achievements}
-                      onRefresh={handleRefreshAchievements}
-                    />
-                  </div>
+                  {showAchievementsCol && (
+                    <div className="osu-top-col-achievements">
+                      <WheelAchievementsCard
+                        hasRACredentials={hasRACredentials}
+                        achievementsLoading={achievementsLoading}
+                        achievements={achievements}
+                        onRefresh={handleRefreshAchievements}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -990,6 +1068,7 @@ export default function ArcadeWheelLayout({
                 videoRef={videoRef}
                 isVideoMuted={isVideoMuted}
                 videoVolume={videoVolume}
+                onToggleMute={() => setIsVideoMuted((v) => !v)}
               />
             </div>
           ) : (
@@ -1099,6 +1178,7 @@ export default function ArcadeWheelLayout({
                               alt={platName}
                               className="osu-group-logo-img"
                               loading="lazy"
+                              decoding="async"
                             />
                           </div>
                         ) : (
@@ -1117,6 +1197,14 @@ export default function ArcadeWheelLayout({
                           <span className="osu-group-count-sub">
                             {platformGames.length === 1 ? t("common.game", "juego") : t("common.games", "juegos")}
                           </span>
+                        </span>
+                        <span
+                          className={`osu-group-chevron ${isExpanded ? "expanded" : ""}`}
+                          aria-hidden="true"
+                        >
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="9 18 15 12 9 6" />
+                          </svg>
                         </span>
                       </div>
                     </div>
@@ -1173,7 +1261,11 @@ export default function ArcadeWheelLayout({
                                     {game.display_name || game.name}
                                   </span>
                                   {game.favorite && (
-                                    <span className="osu-card-fav-star">★</span>
+                                    <span className="osu-card-fav-star" aria-label={t("hero.favorite")}>
+                                      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                                        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                                      </svg>
+                                    </span>
                                   )}
                                 </div>
                               </div>
@@ -1243,9 +1335,15 @@ export default function ArcadeWheelLayout({
 
         {/* Right Actions: Key Hints */}
         <div className="osu-bottom-hints">
-          <span>▲▼ {t("arcade.hintWheelGames", "Navegar")}</span>
+          <span>
+            ▲▼ {isConsoleCursorMode ? t("arcade.hintWheelConsoles", "Consolas") : t("arcade.hintWheelGames", "Navegar")}
+          </span>
           <span>◄► {t("arcade.hintWheelConsoles", "Consolas")}</span>
-          <span>{t("arcade.hintPlay", "[A/Enter] Jugar")}</span>
+          <span>
+            {isConsoleCursorMode
+              ? t("arcade.hintOpenConsole", "[Enter] Abrir consola")
+              : t("arcade.hintPlay", "[A/Enter] Jugar")}
+          </span>
           <span>{t("arcade.hintFav", "[Y/F] Favorito")}</span>
         </div>
       </footer>
@@ -1315,6 +1413,46 @@ export default function ArcadeWheelLayout({
           game={activeGame}
           coreName={netplayCoreName}
         />
+      )}
+
+      {/* Save Slots Modal (only opened when game has saved states) */}
+      {showSaveSlotsModal && activeGame && (
+        <div
+          className="osu-edit-modal-backdrop"
+          onClick={() => setShowSaveSlotsModal(false)}
+        >
+          <div
+            className="osu-edit-modal-card osu-saves-modal-card"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("gameDetail.savedGames", "Partidas Guardadas")}
+          >
+            <div className="osu-edit-modal-header">
+              <div className="osu-edit-modal-title-wrap">
+                <h3 className="osu-edit-modal-title">
+                  {t("gameDetail.savedGames", "Partidas Guardadas")} —{" "}
+                  {activeGame.display_name || metadata?.display_name || activeGame.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                className="osu-edit-modal-close"
+                onClick={() => setShowSaveSlotsModal(false)}
+                title={t("wheelEdit.closeEsc")}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="osu-saves-modal-body">
+              <SlotList
+                slots={saveSlots}
+                onLoad={handleLoadSaveSlot}
+                onDelete={handleDeleteSaveSlot}
+              />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

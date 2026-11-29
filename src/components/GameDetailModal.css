@@ -106,11 +106,10 @@
   box-sizing: border-box;
 }
 
-/* Fila 1 (70%): Vitrina de carátula */
+/* Fila 1: Vitrina de carátula */
 .modal-left-row-cover {
   width: 100%;
-  height: 70%;
-  flex: 70;
+  flex: 1;
   min-height: 0;
   display: flex;
   align-items: center;
@@ -118,18 +117,18 @@
   background: transparent;
   border: none;
   box-shadow: none;
-  padding: 0;
+  padding: 6px 8px 18px 8px;
   overflow: hidden;
   box-sizing: border-box;
 }
 
 .modal-poster-img {
-  width: 100%;
-  height: 100%;
+  width: auto;
+  height: auto;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-  border-radius: 0;
+  border-radius: 8px;
   border: none;
   background: transparent;
   box-shadow: none;
@@ -176,13 +175,11 @@
 /* Fila 2 (10%): Favorito y Tiempo jugado (proporción 60:40) */
 .modal-left-row-subactions {
   width: 100%;
-  height: 10%;
-  flex: 10;
-  min-height: 0;
+  flex: 0 0 auto;
   display: flex;
-  align-items: flex-end; /* Bajado al fondo */
+  align-items: center;
   margin-top: auto;
-  margin-bottom: -10px; /* Acercado aún más al botón JUGAR */
+  margin-bottom: 10px;
   gap: 10px;
   box-sizing: border-box;
 }
@@ -203,65 +200,80 @@
 /* Fila 3 (20%): Botón JUGAR centrado en su posición original */
 .modal-left-row-play {
   width: 100%;
-  height: 20%;
-  flex: 20;
-  min-height: 0;
+  flex: 0 0 auto;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 10px;
   box-sizing: border-box;
 }
 
 .modal-btn-play {
-  width: 100%;
-  padding: 13px 18px;
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
   background: linear-gradient(135deg, var(--accent), var(--accent-hover));
   color: #0b0c10;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 800;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.5px;
   border: none;
-  box-shadow: 0 6px 24px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  border-radius: 10px;
+  box-shadow: 0 6px 20px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
 .modal-btn-play:hover {
-  transform: translateY(-2px) scale(1.03);
-  box-shadow: 0 8px 32px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 28px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.3);
   filter: brightness(1.08);
 }
 
 .modal-btn-play.focused {
-  outline: 3px solid #fff;
+  outline: 2px solid #fff;
   outline-offset: 2px;
 }
 
 .modal-btn-netplay {
-  width: 100%;
-  padding: 10px 14px;
-  margin-top: 8px;
-  background: linear-gradient(135deg, #3b82f6, #2563eb);
-  color: #fff;
-  font-size: 13px;
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  margin-top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+  background: rgba(var(--accent-rgb, 59, 130, 246), 0.14);
+  color: #e2e8f0;
+  font-size: 12.5px;
   font-weight: 700;
-  letter-spacing: 0.5px;
-  border: none;
-  box-shadow: 0 4px 16px rgba(59, 130, 246, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  letter-spacing: 0.4px;
+  border: 1px solid rgba(var(--accent-rgb, 59, 130, 246), 0.38);
+  box-shadow: none;
   border-radius: 10px;
 }
 
 .modal-btn-netplay:hover {
-  transform: translateY(-1px) scale(1.02);
-  box-shadow: 0 6px 20px rgba(59, 130, 246, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.25);
-  filter: brightness(1.1);
+  transform: translateY(-1px);
+  background: rgba(var(--accent-rgb, 59, 130, 246), 0.24);
+  border-color: var(--accent);
+  color: #ffffff;
 }
 
 .modal-btn-netplay.focused {
-  outline: 3px solid #60a5fa;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .modal-btn-fav {
-  flex: 6;
+  flex: 1;
   min-width: 0;
   padding: 9px 12px;
   background: rgba(255, 255, 255, 0.05);
@@ -302,7 +314,7 @@
 }
 
 .modal-playtime-chip {
-  flex: 4;
+  flex: 1;
   min-width: 0;
   display: inline-flex;
   align-items: center;
@@ -1444,18 +1456,21 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
 .save-slot-title {
   font-size: 0.88rem;
   font-weight: 700;
   color: #f1f5f9;
+  white-space: nowrap;
 }
 
 .save-size {
   font-size: 0.75rem;
   color: #94a3b8;
   font-family: monospace;
+  white-space: nowrap;
 }
 
 .save-thumb-wrapper {
@@ -1523,7 +1538,7 @@
   background: linear-gradient(135deg, #3b82f6, #2563eb);
   color: white;
   border: none;
-  padding: 6px 10px;
+  padding: 7px 12px;
   border-radius: 7px;
   font-size: 0.8rem;
   font-weight: 700;
@@ -1531,7 +1546,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
+  white-space: nowrap;
   transition: all 0.15s ease;
 }
 

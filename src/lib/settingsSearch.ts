@@ -13,9 +13,6 @@ export interface SettingsSearchOption {
   graphicsConsole?: GraphicsConsole;
 }
 
-// Raw catalog: titles/categories/descriptions are translation keys resolved
-// with t() at render/search time so the settings search follows the UI language.
-// `title` is a language-neutral brand fallback used only when titleKey is absent.
 interface RawSettingsSearchOption {
   id: string;
   tab: SettingsTab;
@@ -52,6 +49,16 @@ const RAW_OPTIONS: RawSettingsSearchOption[] = [
     targetId: "settings-emulation-volume",
   },
   {
+    id: "sound-preview-video",
+    tab: "sound",
+    titleKey: "settings.sound.mutePreviewVideo",
+    categoryKey: "settings.tabs.sound",
+    icon: "🎬",
+    descKey: "settings.sound.mutePreviewVideoDesc",
+    keywords: ["video", "preview", "snap", "gameplay", "silenciar", "mute", "volumen", "arcade", "ruleta"],
+    targetId: "settings-preview-video-sound",
+  },
+  {
     id: "sound-output-device",
     tab: "sound",
     titleKey: "settings.sound.outTitle",
@@ -68,7 +75,7 @@ const RAW_OPTIONS: RawSettingsSearchOption[] = [
     categoryKey: "settings.tabs.sound",
     icon: "🎛️",
     descKey: "settings.sound.driverApiDesc",
-    keywords: ["driver", "latencia", "audio", "xaudio", "wasapi", "directsound", "buffer", "ms", "sonido", "api"],
+    keywords: ["driver", "latencia", "audio", "xaudio", "wasapi", "directsound", "buffer", "ms", "sonido", "api", "avanzado"],
     targetId: "settings-audio-driver",
   },
   {
@@ -120,7 +127,7 @@ const RAW_OPTIONS: RawSettingsSearchOption[] = [
     categoryKey: "settings.tabs.appearance",
     icon: "📑",
     descKey: "settings.appearance.layoutDesc",
-    keywords: ["layout", "diseño", "estilo", "clasico", "inmersivo", "cards", "panoramico", "edge to edge", "interfaz", "disposicion", "design"],
+    keywords: ["layout", "diseño", "estilo", "clasico", "inmersivo", "cards", "panoramico", "edge to edge", "interfaz", "disposicion", "design", "hyperspin"],
     targetId: "settings-layout",
   },
   {
@@ -166,13 +173,53 @@ const RAW_OPTIONS: RawSettingsSearchOption[] = [
     targetId: "settings-rom-folders",
   },
   {
+    id: "library-video-folders",
+    tab: "library",
+    titleKey: "settings.librarySection.videoFolders",
+    categoryKey: "settings.tabs.library",
+    icon: "🎞️",
+    descKey: "settings.librarySection.videoFoldersSubtitle",
+    keywords: ["videos", "snaps", "mp4", "gameplay", "carpetas videos", "previews", "ruleta"],
+    targetId: "settings-video-folders",
+  },
+  {
+    id: "library-batch-screenscraper",
+    tab: "library",
+    titleKey: "settings.librarySection.batchScrapeTitle",
+    categoryKey: "settings.tabs.library",
+    icon: "⬇️",
+    descKey: "settings.librarySection.batchScrapeSubtitle",
+    keywords: ["screenscraper", "descarga masiva", "batch", "videos", "gameplays", "logos", "scrapear"],
+    targetId: "settings-batch-screenscraper",
+  },
+  {
+    id: "library-batch-steamgrid",
+    tab: "library",
+    titleKey: "settings.librarySection.batchSteamGridTitle",
+    categoryKey: "settings.tabs.library",
+    icon: "🖼️",
+    descKey: "settings.librarySection.batchSteamGridSubtitle",
+    keywords: ["steamgriddb", "descarga masiva", "batch", "heroes", "logos", "banners", "caratulas", "scrapear"],
+    targetId: "settings-batch-steamgrid",
+  },
+  {
+    id: "library-pcexe",
+    tab: "library",
+    titleKey: "settings.tabs.pcexe",
+    categoryKey: "settings.tabs.library",
+    icon: "💻",
+    descKey: "settings.emulators.pcexe.hint",
+    keywords: ["pc", "exe", "ejecutables", "windows", "lnk", "bat", "asociar", "manual"],
+    targetId: "settings-pcexe",
+  },
+  {
     id: "library-bios-folders",
     tab: "library",
     titleKey: "settings.librarySection.biosTitle",
     categoryKey: "settings.tabs.library",
     icon: "💾",
     descKey: "settings.librarySection.biosDesc",
-    keywords: ["bios", "system", "firmware", "playstation", "ps1", "ps2", "scph", "archivos bios", "retroarch system"],
+    keywords: ["bios", "system", "firmware", "playstation", "ps1", "ps2", "scph", "archivos bios", "retroarch system", "avanzado"],
     targetId: "settings-bios-folders",
   },
   {
@@ -207,6 +254,28 @@ const RAW_OPTIONS: RawSettingsSearchOption[] = [
     keywords: ["graficos", "filtros", "suavizado", "bilineal", "pixel perfect", "escalado", "aspect ratio", "relacion aspecto", "4:3", "16:9", "graphics"],
     targetId: "settings-graphics-global",
     graphicsConsole: "global",
+  },
+  {
+    id: "graphics-eden",
+    tab: "graphics",
+    titleKey: "settings.graphics.edenTitle",
+    categoryKey: "settings.tabs.graphics",
+    icon: "🎮",
+    descKey: "settings.graphics.edenDesc",
+    keywords: ["switch", "nintendo switch", "eden", "vulkan", "docked", "fsr", "resolucion", "vsync"],
+    targetId: "settings-graphics-eden",
+    graphicsConsole: "eden",
+  },
+  {
+    id: "graphics-rpcs3",
+    tab: "graphics",
+    titleKey: "settings.graphics.rpcs3Title",
+    categoryKey: "settings.tabs.graphics",
+    icon: "🎮",
+    descKey: "settings.graphics.rpcs3Desc",
+    keywords: ["ps3", "playstation 3", "rpcs3", "vulkan", "resolucion", "fps", "anisotropico", "vsync"],
+    targetId: "settings-graphics-rpcs3",
+    graphicsConsole: "rpcs3",
   },
   {
     id: "graphics-citra",
@@ -286,7 +355,7 @@ const RAW_OPTIONS: RawSettingsSearchOption[] = [
     graphicsConsole: "nds",
   },
 
-  // --- EMULACIÓN ---
+  // --- EMULACIÓN Y CONTROLES ---
   {
     id: "emulation-gamepads",
     tab: "emulation",
@@ -294,8 +363,38 @@ const RAW_OPTIONS: RawSettingsSearchOption[] = [
     categoryKey: "settings.tabs.emulation",
     icon: "🎮",
     descKey: "settings.emulation.padHint",
-    keywords: ["mando", "gamepad", "joystick", "control", "conectados", "xbox", "playstation", "bluetooth", "usb", "controller"],
+    keywords: ["mando", "gamepad", "joystick", "control", "conectados", "xbox", "playstation", "bluetooth", "usb", "controller", "mapeo", "retropad", "botones"],
     targetId: "settings-gamepads",
+  },
+  {
+    id: "emulators-updates",
+    tab: "emulation",
+    titleKey: "settings.tabs.emulators",
+    categoryKey: "settings.tabs.emulation",
+    icon: "🔄",
+    descKey: "settings.emulators.subtitle",
+    keywords: ["actualizar", "update", "emuladores", "retroarch", "rpcs3", "azahar", "sunshine", "eden", "version", "nueva version"],
+    targetId: "settings-emulators-list",
+  },
+  {
+    id: "emulators-cores",
+    tab: "emulation",
+    titleKey: "settings.emulators.updateCores",
+    categoryKey: "settings.tabs.emulation",
+    icon: "⚙️",
+    descKey: "settings.emulators.subtitle",
+    keywords: ["cores", "libretro", "actualizar cores", "nucleo", "nightly", "buildbot"],
+    targetId: "settings-emulators-cores",
+  },
+  {
+    id: "emulation-eden",
+    tab: "emulation",
+    titleKey: "settings.emulators.edenDlc.title",
+    categoryKey: "settings.tabs.emulation",
+    icon: "🔑",
+    descKey: "settings.emulators.edenDlc.subtitle",
+    keywords: ["eden", "switch", "nintendo switch", "prod.keys", "keys", "firmware", "dlc", "updates", "nand", "nsp", "xci"],
+    targetId: "settings-emulators-eden-dlc",
   },
   {
     id: "emulation-platform-cores",
@@ -329,30 +428,48 @@ const RAW_OPTIONS: RawSettingsSearchOption[] = [
     keywords: ["steamgriddb", "caratulas", "posters", "heroes", "banners", "api key", "scrapear", "imagenes hd", "covers"],
     targetId: "settings-steamgriddb",
   },
+  {
+    id: "integrations-ss",
+    tab: "integrations",
+    titleKey: "settings.integrations.ssTitle",
+    categoryKey: "settings.tabs.integrations",
+    icon: "🎬",
+    descKey: "settings.integrations.ssDesc",
+    keywords: ["screenscraper", "videos", "gameplay", "snaps", "logos", "dev id", "cuenta", "credenciales"],
+    targetId: "settings-screenscraper",
+  },
 
-  // --- PERFILES ---
+  // --- PERFILES Y SISTEMA ---
   {
     id: "profiles-manage",
-    tab: "profiles",
+    tab: "system",
     titleKey: "settings.profiles.panelTitle",
-    categoryKey: "settings.tabs.profiles",
+    categoryKey: "settings.tabs.system",
     icon: "👤",
     descKey: "settings.profiles.panelDesc",
-    keywords: ["perfil", "perfiles", "usuario", "crear perfil", "cambiar perfil", "eliminar perfil", "cuenta", "profile"],
+    keywords: ["perfil", "perfiles", "usuario", "crear perfil", "cambiar perfil", "renombrar", "eliminar perfil", "cuenta", "profile"],
     targetId: "settings-profiles",
   },
   {
     id: "profiles-stats",
-    tab: "profiles",
+    tab: "system",
     titleKey: "settings.profiles.statsTitle",
-    categoryKey: "settings.tabs.profiles",
+    categoryKey: "settings.tabs.system",
     icon: "📊",
     descKey: "settings.profiles.panelDesc",
     keywords: ["estadisticas", "total juegos", "favoritos", "consolas", "carpetas", "resumen", "stats"],
     targetId: "settings-stats",
   },
-
-  // --- SISTEMA ---
+  {
+    id: "system-onboarding",
+    tab: "system",
+    titleKey: "settings.systemPanel.onboardTitle",
+    categoryKey: "settings.tabs.system",
+    icon: "🧭",
+    descKey: "settings.systemPanel.onboardDesc",
+    keywords: ["asistente", "bienvenida", "onboarding", "guia", "wizard", "primeros pasos"],
+    targetId: "settings-onboarding",
+  },
   {
     id: "system-logs",
     tab: "system",
@@ -360,7 +477,7 @@ const RAW_OPTIONS: RawSettingsSearchOption[] = [
     categoryKey: "settings.tabs.system",
     icon: "🛠️",
     descKey: "settings.systemPanel.logsDesc",
-    keywords: ["logs", "errores", "registro", "consola", "diagnostico", "copiar log", "fallo", "errors"],
+    keywords: ["logs", "errores", "registro", "consola", "diagnostico", "copiar log", "fallo", "errors", "avanzado"],
     targetId: "settings-logs",
   },
   {
@@ -372,28 +489,6 @@ const RAW_OPTIONS: RawSettingsSearchOption[] = [
     descKey: "settings.systemPanel.panelDesc",
     keywords: ["acerca de", "version", "licencia", "gpl", "retroarch", "tauri", "react", "creditos", "about"],
     targetId: "settings-about",
-  },
-
-  // --- EMULADORES ---
-  {
-    id: "emulators-updates",
-    tab: "emulators",
-    titleKey: "settings.tabs.emulators",
-    categoryKey: "settings.tabs.emulators",
-    icon: "🎮",
-    descKey: "settings.emulators.subtitle",
-    keywords: ["actualizar", "update", "emuladores", "retroarch", "rpcs3", "azahar", "sunshine", "version", "nueva version"],
-    targetId: "settings-emulators-list",
-  },
-  {
-    id: "emulators-cores",
-    tab: "emulators",
-    titleKey: "settings.emulators.updateCores",
-    categoryKey: "settings.tabs.emulators",
-    icon: "🎮",
-    descKey: "settings.emulators.subtitle",
-    keywords: ["cores", "libretro", "actualizar cores", "nucleo", "nightly", "buildbot"],
-    targetId: "settings-emulators-cores",
   },
 ];
 
@@ -420,7 +515,6 @@ export function resolveSettingsOptions(t?: TFn): SettingsSearchOption[] {
   }));
 }
 
-// Backward-compat: default (Spanish) catalog for callers without i18n.
 export const SETTINGS_OPTIONS: SettingsSearchOption[] = resolveSettingsOptions(undefined);
 
 function normalize(str: string): string {
@@ -444,7 +538,6 @@ export function searchSettingsOptions(query: string, t?: TFn): SettingsSearchOpt
 
     let score = 0;
 
-    // Exact title match gets highest priority
     if (titleNorm === q) {
       score += 100;
     } else if (titleNorm.startsWith(q)) {
@@ -453,14 +546,12 @@ export function searchSettingsOptions(query: string, t?: TFn): SettingsSearchOpt
       score += 40;
     }
 
-    // Category match
     if (catNorm.startsWith(q)) {
       score += 35;
     } else if (catNorm.includes(q)) {
       score += 25;
     }
 
-    // Keywords match
     for (const kw of option.keywords) {
       const kwNorm = normalize(kw);
       if (kwNorm === q) {
@@ -475,7 +566,6 @@ export function searchSettingsOptions(query: string, t?: TFn): SettingsSearchOpt
       }
     }
 
-    // Description match
     if (descNorm.includes(q)) {
       score += 10;
     }

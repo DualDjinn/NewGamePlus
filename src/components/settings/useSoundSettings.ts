@@ -115,13 +115,17 @@ export function useSoundSettings({ onRemoveFolderRequest }: UseSoundSettingsProp
   function handlePreviewVideoMutedChange(muted: boolean) {
     setPreviewVideoMuted(muted);
     localStorage.setItem("gameflix_preview_video_muted", muted ? "true" : "false");
-    window.dispatchEvent(new CustomEvent("preview-video-muted-changed", { detail: muted }));
+    window.dispatchEvent(
+      new CustomEvent("preview-audio-settings-changed", { detail: { muted } })
+    );
   }
 
   function handlePreviewVideoVolumeChange(val: number) {
     setPreviewVideoVolume(val);
     localStorage.setItem("gameflix_preview_video_volume", val.toString());
-    window.dispatchEvent(new CustomEvent("preview-video-volume-changed", { detail: val }));
+    window.dispatchEvent(
+      new CustomEvent("preview-audio-settings-changed", { detail: { volume: val } })
+    );
   }
 
   async function handleAddMusicFolder() {

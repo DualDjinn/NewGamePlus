@@ -366,6 +366,55 @@ export async function saveGraphicsSettings(graphics: GraphicsSettings): Promise<
   return invoke<void>("save_graphics_settings", { graphics });
 }
 
+export interface Rpcs3Graphics {
+  available: boolean;
+  config_path: string;
+  renderer: string;
+  resolution_scale: string;
+  anisotropic_filter: string;
+  frame_limit: string;
+  vsync: boolean;
+}
+
+export interface EdenGraphics {
+  available: boolean;
+  config_path: string;
+  backend: string;
+  resolution_setup: string;
+  scaling_filter: string;
+  anti_aliasing: string;
+  aspect_ratio: string;
+  use_vsync: string;
+  docked_mode: boolean;
+}
+
+export interface AzaharGraphics {
+  available: boolean;
+  config_path: string;
+  graphics_api: string;
+  resolution_factor: string;
+  texture_filter_name: string;
+  layout_option: string;
+  linear_filter: boolean;
+  vsync: boolean;
+}
+
+export interface StandaloneGraphicsSettings {
+  rpcs3: Rpcs3Graphics;
+  eden: EdenGraphics;
+  azahar: AzaharGraphics;
+}
+
+export async function getStandaloneGraphics(): Promise<StandaloneGraphicsSettings> {
+  return invoke<StandaloneGraphicsSettings>("get_standalone_graphics");
+}
+
+export async function saveStandaloneGraphics(
+  settings: StandaloneGraphicsSettings
+): Promise<void> {
+  return invoke<void>("save_standalone_graphics", { settings });
+}
+
 export async function getAudioOutputDevices(): Promise<string[]> {
   return invoke<string[]>("get_audio_output_devices");
 }
@@ -454,6 +503,10 @@ export async function associatePcExe(gameId: string, exePath: string): Promise<G
 
 export async function clearPcExe(gameId: string): Promise<Game> {
   return invoke<Game>("clear_pc_exe", { gameId });
+}
+
+export async function addManualPcGame(exePath: string, name?: string): Promise<Game> {
+  return invoke<Game>("add_manual_pc_game", { exePath, name: name ?? null });
 }
 
 export type { CastNetworkInfo, LanDevice, SunshineStatus } from "./api";

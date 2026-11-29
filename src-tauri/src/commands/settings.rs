@@ -141,6 +141,18 @@ pub fn save_graphics_settings(graphics: GraphicsSettings) -> Result<(), String> 
 }
 
 #[tauri::command]
+pub fn get_standalone_graphics() -> Result<crate::emulator::StandaloneGraphicsSettings, String> {
+    Ok(crate::emulator::get_standalone_graphics())
+}
+
+#[tauri::command]
+pub fn save_standalone_graphics(
+    settings: crate::emulator::StandaloneGraphicsSettings,
+) -> Result<(), String> {
+    crate::emulator::save_standalone_graphics(&settings)
+}
+
+#[tauri::command]
 pub fn get_audio_output_devices() -> Result<Vec<String>, String> {
     #[cfg(target_os = "windows")]
     {

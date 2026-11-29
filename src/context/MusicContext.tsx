@@ -64,13 +64,14 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
   const fadeIn = (audio: HTMLAudioElement, targetVol: number, durationMs: number = 800) => {
     clearFade();
     const gen = ++fadeGenRef.current;
-    if (isMuted || targetVol <= 0) {
+    const effectiveTarget = isMutedRef.current ? 0 : Math.max(0, Math.min(1, targetVol));
+    if (isMutedRef.current || effectiveTarget <= 0) {
       audio.volume = 0;
       audio.play().catch(() => {});
       return;
     }
 
-    const startVol = Math.max(0.01, targetVol * 0.25);
+    const startVol = Math.min(effectiveTarget, Math.max(0.005, effectiveTarget * 0.25));
     audio.volume = startVol;
     const playPromise = audio.play();
     if (playPromise !== undefined) {
@@ -80,7 +81,6 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
           setIsPlaying(true);
           const steps = 16;
           const stepTime = durationMs / steps;
-          const volStep = (targetVol - startVol) / steps;
           let currentStep = 0;
 
           fadeIntervalRef.current = window.setInterval(() => {
@@ -89,19 +89,22 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
               return;
             }
             currentStep++;
-            const nextVol = Math.min(targetVol, startVol + volStep * currentStep);
-            if (audio) audio.volume = nextVol;
+            // Always respect the latest user volume & mute state
+            const liveTarget = isMutedRef.current ? 0 : volumeRef.current;
+            const progress = Math.min(1, currentStep / steps);
+            const nextVol = Math.min(liveTarget, startVol + (liveTarget - startVol) * progress);
+            if (audio) audio.volume = Math.max(0, Math.min(1, nextVol));
 
             if (currentStep >= steps) {
               clearFade();
-              if (audio) audio.volume = targetVol;
+              if (audio) audio.volume = liveTarget;
             }
           }, stepTime);
         })
         .catch(() => {
           if (fadeGenRef.current === gen) {
             setIsPlaying(false);
-            audio.volume = targetVol;
+            audio.volume = isMutedRef.current ? 0 : volumeRef.current;
           }
         });
     }
@@ -136,7 +139,7 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
         clearFade();
         if (audio) {
           audio.pause();
-          audio.volume = isMuted ? 0 : volume;
+          audio.volume = isMutedRef.current ? 0 : volumeRef.current;
         }
         setIsPlaying(false);
         onComplete?.();
@@ -183,9 +186,12 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
       const customEvent = e as CustomEvent<number>;
       if (typeof customEvent.detail === "number") {
         const val = Math.max(0, Math.min(1, customEvent.detail));
+        volumeRef.current = val;
         setVolume(val);
-        if (audioRef.current && fadeIntervalRef.current === null) {
-          audioRef.current.volume = isMuted ? 0 : val;
+        clearFade();
+        ++fadeGenRef.current;
+        if (audioRef.current) {
+          audioRef.current.volume = isMutedRef.current ? 0 : val;
         }
       }
     }
@@ -193,7 +199,7 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
     return () => {
       window.removeEventListener("music-volume-changed", handleVolumeSync);
     };
-  }, [isMuted]);
+  }, []);
 
   const currentTrack: MusicTrack = tracks[currentIndex] || tracks[0] || MUSIC_TRACKS[0];
 
@@ -241,34 +247,47 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
     const audio = audioRef.current;
     if (!audio || !currentTrack) return;
 
+    let cancelled = false;
+    const handleFirstInteraction = () => {
+      window.removeEventListener("click", handleFirstInteraction);
+      window.removeEventListener("keydown", handleFirstInteraction);
+      if (cancelled || userInteractedRef.current || !audioRef.current) return;
+      userInteractedRef.current = true;
+      fadeIn(audioRef.current, isMutedRef.current ? 0 : volumeRef.current, 800);
+    };
+
     const targetSrc = getTrackAudioSrc(currentTrack);
+    clearFade();
+    ++fadeGenRef.current;
     audio.src = targetSrc;
     audio.load();
-    audio.volume = isMuted ? 0 : volume;
+    // Start at 0 before play() so there is never an abrupt volume spike before fadeIn
+    audio.volume = 0;
 
     const playPromise = audio.play();
     if (playPromise !== undefined) {
       playPromise
         .then(() => {
+          if (cancelled) return;
+          userInteractedRef.current = true;
           setIsPlaying(true);
-          fadeIn(audio, isMuted ? 0 : volume, 800);
+          fadeIn(audio, isMutedRef.current ? 0 : volumeRef.current, 800);
         })
         .catch(() => {
+          if (cancelled) return;
           setIsPlaying(false);
-          const handleFirstInteraction = () => {
-            if (!userInteractedRef.current && audioRef.current) {
-              userInteractedRef.current = true;
-              audioRef.current.volume = isMuted ? 0 : volume;
-              fadeIn(audioRef.current, isMuted ? 0 : volume, 800);
-            }
-            window.removeEventListener("click", handleFirstInteraction);
-            window.removeEventListener("keydown", handleFirstInteraction);
-          };
-
-          window.addEventListener("click", handleFirstInteraction);
-          window.addEventListener("keydown", handleFirstInteraction);
+          if (!userInteractedRef.current) {
+            window.addEventListener("click", handleFirstInteraction);
+            window.addEventListener("keydown", handleFirstInteraction);
+          }
         });
     }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("click", handleFirstInteraction);
+      window.removeEventListener("keydown", handleFirstInteraction);
+    };
   }, [currentTrack?.id]);
 
   useEffect(() => {

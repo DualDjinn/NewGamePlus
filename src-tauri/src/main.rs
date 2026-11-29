@@ -206,6 +206,7 @@ fn main() {
             commands::set_cheevos_hardcore,
             commands::get_game_achievements,
             commands::refresh_game_achievements,
+            commands::get_cached_achievements_summary,
             commands::save_steamgriddb_key,
             commands::get_steamgriddb_key,
             commands::clear_steamgriddb_key,
@@ -221,6 +222,8 @@ fn main() {
             commands::cancel_batch_scrape_steamgrid,
             commands::get_graphics_settings,
             commands::save_graphics_settings,
+            commands::get_standalone_graphics,
+            commands::save_standalone_graphics,
             commands::get_audio_output_devices,
             commands::get_music_tracks,
             commands::open_music_folder,
@@ -234,6 +237,7 @@ fn main() {
             commands::update_game_title,
             commands::associate_pc_exe,
             commands::clear_pc_exe,
+            commands::add_manual_pc_game,
             commands::get_cast_network_info,
             commands::open_wireless_display,
             commands::discover_lan_devices,
@@ -270,7 +274,8 @@ fn main() {
             commands::get_video_folders,
             commands::scan_local_videos,
             commands::scrape_library_videos,
-            commands::cancel_scrape_library_videos
+            commands::cancel_scrape_library_videos,
+            commands::oauth_listen_and_open
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

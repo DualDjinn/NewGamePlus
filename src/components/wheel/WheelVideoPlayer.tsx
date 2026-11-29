@@ -10,6 +10,7 @@ interface WheelVideoPlayerProps {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   isVideoMuted: boolean;
   videoVolume: number;
+  onToggleMute?: () => void;
 }
 
 export function WheelVideoPlayer({
@@ -19,6 +20,7 @@ export function WheelVideoPlayer({
   videoRef,
   isVideoMuted,
   videoVolume,
+  onToggleMute,
 }: WheelVideoPlayerProps) {
   const { t } = useTranslation();
   const [logoSrc, setLogoSrc] = useState<string>("");
@@ -191,6 +193,41 @@ export function WheelVideoPlayer({
           <span className="osu-rec-dot" />{" "}
           {videoSrc ? t("arcade.previewBadgeVideo", "VIDEO SNAP") : t("arcade.previewBadgeCover", "PORTADA")}
         </div>
+
+        {videoSrc && onToggleMute && (
+          <button
+            type="button"
+            className={`osu-video-mute-btn ${isVideoMuted ? "muted" : ""}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleMute();
+            }}
+            title={
+              isVideoMuted
+                ? t("arcade.unmuteVideo", "Activar sonido del video (Tecla M)")
+                : t("arcade.muteVideo", "Silenciar video (Tecla M)")
+            }
+            aria-label={
+              isVideoMuted
+                ? t("arcade.unmuteVideo", "Activar sonido del video")
+                : t("arcade.muteVideo", "Silenciar video")
+            }
+          >
+            {isVideoMuted ? (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+              </svg>
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+            )}
+          </button>
+        )}
       </div>
     </div>
   );

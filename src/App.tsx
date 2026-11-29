@@ -20,9 +20,8 @@ import AppHeader from "./components/AppHeader";
 import ControllerHUD from "./components/ControllerHUD";
 import SplashScreen from "./components/SplashScreen";
 import ScanProgressHUD from "./components/ScanProgressHUD";
-import ScanCompleteModal from "./components/ScanCompleteModal";
 
-// Lazy-loaded heavy components for optimal startup performance
+// Lazy-loaded heavy components & secondary views for optimal startup performance
 const Settings = lazy(() => import("./components/Settings"));
 const GameDetailModal = lazy(() => import("./components/GameDetailModal"));
 const CastModal = lazy(() => import("./components/CastModal"));
@@ -30,8 +29,17 @@ const OnboardingModal = lazy(() => import("./components/OnboardingModal"));
 const CreateUserModal = lazy(() => import("./components/CreateUserModal"));
 const InGameOverlayModal = lazy(() => import("./components/InGameOverlayModal"));
 const EdenKeysModal = lazy(() => import("./components/EdenKeysModal"));
-import { HomeView, LibraryView, GenresView } from "./views";
+const ScanCompleteModal = lazy(() => import("./components/ScanCompleteModal"));
+const LibraryView = lazy(() => import("./views/LibraryView"));
+const GenresView = lazy(() => import("./views/GenresView"));
+import HomeView from "./views/HomeView";
 import { MusicProvider } from "./context/MusicContext";
+import { SocialProvider } from "./context/SocialContext";
+import SocialDrawer from "./components/social/SocialDrawer";
+import SocialToast from "./components/social/SocialToast";
+import SocialAuthModal from "./components/social/SocialAuthModal";
+import SocialPrivacyModal from "./components/social/SocialPrivacyModal";
+import FriendProfileModal from "./components/social/FriendProfileModal";
 import { useGamepad } from "./hooks/useGamepad";
 import { useLibraryGames } from "./hooks/useLibraryGames";
 import { useGenreCatalog } from "./hooks/useGenreCatalog";
@@ -126,7 +134,7 @@ function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("library");
-  const [settingsGraphicsConsole, setSettingsGraphicsConsole] = useState<GraphicsConsole>("citra");
+  const [settingsGraphicsConsole, setSettingsGraphicsConsole] = useState<GraphicsConsole>("global");
   const [settingsSearchQuery, setSettingsSearchQuery] = useState("");
   const [settingsSearchDropdownOpen, setSettingsSearchDropdownOpen] = useState(false);
   const settingsSearchInputRef = useRef<HTMLInputElement>(null);
@@ -349,6 +357,9 @@ function App() {
       setTimeout(() => {
         const el = document.getElementById(item.targetId!);
         if (el) {
+          if (el instanceof HTMLDetailsElement) {
+            el.open = true;
+          }
           el.scrollIntoView({ behavior: "smooth", block: "center" });
           el.classList.remove("settings-card-highlight-pulse");
           void el.offsetWidth;
@@ -558,9 +569,7 @@ function App() {
     "graphics",
     "sound",
     "emulation",
-    "emulators",
     "integrations",
-    "profiles",
     "system",
   ];
 
@@ -725,6 +734,7 @@ function App() {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (isGameRunning || inGamePauseOpen || selectedGame) return;
+      if (document.querySelector(".social-drawer, .social-modal-overlay")) return;
 
       const target = e.target as HTMLElement | null;
       if (
@@ -796,7 +806,8 @@ function App() {
 
   return (
     <MusicProvider games={games}>
-      <div
+      <SocialProvider games={games}>
+        <div
         className={`app ${kioskMode ? "kiosk" : ""} ${
           sidebarCollapsed || layoutStyle === "immersive" || layoutStyle === "arcade" ? "sidebar-collapsed" : ""
         }`}
@@ -928,17 +939,19 @@ function App() {
             )}
 
             {loaded === true && section === "library" && (
-              <LibraryView
-                availableCompanies={availableCompanies}
-                selectedCompany={selectedCompany}
-                setSelectedCompany={setSelectedCompany}
-                librarySections={librarySections}
-                libraryGames={libraryGames}
-                onSelectGame={setSelectedGame}
-                onFavoriteChanged={handleFavoriteChanged}
-                showNavFocus={showNavFocus}
-                flatFocusIdx={flatFocusIdx}
-              />
+              <Suspense fallback={null}>
+                <LibraryView
+                  availableCompanies={availableCompanies}
+                  selectedCompany={selectedCompany}
+                  setSelectedCompany={setSelectedCompany}
+                  librarySections={librarySections}
+                  libraryGames={libraryGames}
+                  onSelectGame={setSelectedGame}
+                  onFavoriteChanged={handleFavoriteChanged}
+                  showNavFocus={showNavFocus}
+                  flatFocusIdx={flatFocusIdx}
+                />
+              </Suspense>
             )}
 
             {loaded === true && section === "favorites" && (
@@ -978,20 +991,22 @@ function App() {
             )}
 
             {loaded === true && (section === "genres" || (section === "genre" && selectedGenre)) && (
-              <GenresView
-                section={section}
-                effectiveCompany={effectiveCompany}
-                genreList={genreList}
-                selectedGenre={selectedGenre}
-                activeGenreGames={activeGenreGames}
-                activeGenreSections={activeGenreSections}
-                onSelectGenre={handleSelectGenre}
-                onBackToGenres={() => setSection("genres")}
-                onSelectGame={setSelectedGame}
-                onFavoriteChanged={handleFavoriteChanged}
-                showNavFocus={showNavFocus}
-                flatFocusIdx={flatFocusIdx}
-              />
+              <Suspense fallback={null}>
+                <GenresView
+                  section={section}
+                  effectiveCompany={effectiveCompany}
+                  genreList={genreList}
+                  selectedGenre={selectedGenre}
+                  activeGenreGames={activeGenreGames}
+                  activeGenreSections={activeGenreSections}
+                  onSelectGenre={handleSelectGenre}
+                  onBackToGenres={() => setSection("genres")}
+                  onSelectGame={setSelectedGame}
+                  onFavoriteChanged={handleFavoriteChanged}
+                  showNavFocus={showNavFocus}
+                  flatFocusIdx={flatFocusIdx}
+                />
+              </Suspense>
             )}
           </main>
         </div>
@@ -1082,15 +1097,19 @@ function App() {
           )}
         </Suspense>
 
-        <ScanCompleteModal
-          isOpen={!!scanCompletedResult}
-          result={scanCompletedResult}
-          onClose={dismissScanCompleted}
-          onGoToLibrary={() => {
-            dismissScanCompleted();
-            setSection("home");
-          }}
-        />
+        {scanCompletedResult && (
+          <Suspense fallback={null}>
+            <ScanCompleteModal
+              isOpen={!!scanCompletedResult}
+              result={scanCompletedResult}
+              onClose={dismissScanCompleted}
+              onGoToLibrary={() => {
+                dismissScanCompleted();
+                setSection("home");
+              }}
+            />
+          </Suspense>
+        )}
 
         <ScanProgressHUD
           scanning={scanning}
@@ -1104,6 +1123,12 @@ function App() {
           selectedGameId={activeModal?.type === "game_detail" ? activeModal.game.id : null}
         />
 
+        <SocialDrawer />
+        <SocialToast />
+        <SocialAuthModal />
+        <SocialPrivacyModal />
+        <FriendProfileModal localGames={games} />
+
         {showSplash && (
           <SplashScreen
             soundEnabled={splashSoundEnabled}
@@ -1112,6 +1137,7 @@ function App() {
           />
         )}
       </div>
+      </SocialProvider>
     </MusicProvider>
   );
 }

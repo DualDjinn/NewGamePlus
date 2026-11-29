@@ -84,6 +84,10 @@ const FIELDS: ButtonField[] = [
   { key: "l_stick_y_plus", labelKey: "mapping.fieldLyPlus", badge: "LY+", category: "stick", capture: "axis" },
 ];
 
+const GROUPS = ["actions", "dpad", "sticks", "triggers", "menu"] as const;
+type Group = typeof GROUPS[number];
+const fieldGroup = (field: ButtonField): Group => field.category === "stick" ? "sticks" : field.category;
+const WIZARD_FIELDS = GROUPS.flatMap(group => FIELDS.filter(field => fieldGroup(field) === group));
 const AXIS_THRESHOLD = 0.5;
 
 function fieldValueLabel(field: ButtonField, mapping: ControllerMapping, t: TFunction): string {
@@ -155,6 +159,15 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
     }
   });
 
+  const [group, setGroup] = useState<Group>("actions");
+  const [selectedKey, setSelectedKey] = useState<GamepadKey>("btn_a");
+  const [wizardIndex, setWizardIndex] = useState<number | null>(null);
+  const [profileMenu, setProfileMenu] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [standardPad, setStandardPad] = useState(false);
+  const baseline = useRef("");
+  const modalRef = useRef<HTMLDivElement>(null);
   const [isCreatingProfile, setIsCreatingProfile] = useState(false);
   const [newProfileName, setNewProfileName] = useState("");
   const activeProfileName = playerProfiles[selectedPlayer] || "Estándar (Xbox)";
@@ -167,6 +180,25 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
   const [toast, setToast] = useState<string | null>(null);
   const pollRef = useRef<number | null>(null);
 
+  const snapshot = JSON.stringify({ mappings: { ...playerMappings, [selectedPlayer]: mapping }, profiles: playerProfiles, custom: customProfiles });
+  const dirty = loaded && snapshot !== baseline.current;
+  const requestClose = () => { if (saving) return; if (dirty) setConfirmClose(true); else onClose(); };
+  const cancelCapture = () => { setListeningKey(null); setWizardIndex(null); };
+  const selectField = (key: GamepadKey) => {
+    if (!loaded || saving) return;
+    const field = FIELDS.find(f => f.key === key)!;
+    setSelectedKey(key); setGroup(fieldGroup(field)); setListeningKey(key);
+  };
+  const changeGroup = (next: Group) => {
+    cancelCapture(); setGroup(next);
+    setSelectedKey(FIELDS.find(f => fieldGroup(f) === next)!.key);
+  };
+  const advanceWizard = () => {
+    if (wizardIndex === null) { setListeningKey(null); return; }
+    const next = wizardIndex + 1;
+    if (next >= WIZARD_FIELDS.length) { cancelCapture(); return; }
+    setWizardIndex(next); selectField(WIZARD_FIELDS[next].key);
+  };
   const isRetroPlatform = Boolean(
     currentPlatform &&
       ["snes", "super nintendo", "nes", "gba", "gbc", "gb", "game boy", "genesis", "megadrive", "arcade", "mame", "fbneo"].some((p) =>
@@ -177,6 +209,8 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
   useEffect(() => {
     if (!isOpen) return;
 
+    let cancelled = false;
+    setLoaded(false); setListeningKey(null); setWizardIndex(null); setConfirmClose(false); setProfileMenu(false); setIsCreatingProfile(false);
     // Load initial mapping from backend and local storage player profiles
     getControllerMapping()
       .then((cfg) => {
@@ -197,19 +231,33 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
         if (cfg) {
           initialMap[1] = { ...DEFAULT_MAPPING, ...cfg };
         }
+        if (cancelled) return;
+        for (const player of [1, 2, 3, 4]) initialMap[player] = { ...DEFAULT_MAPPING, ...initialMap[player] };
+        const profiles = JSON.parse(localStorage.getItem("gameflix_player_active_profiles") || "null") || {1:"Estándar (Xbox)",2:"Estándar (Xbox)",3:"Estándar (Xbox)",4:"Estándar (Xbox)"};
+        const custom = JSON.parse(localStorage.getItem("gameflix_custom_controller_profiles") || "{}");
+        setPlayerProfiles(profiles); setCustomProfiles(custom);
+        baseline.current = JSON.stringify({ mappings: initialMap, profiles, custom });
+        setLoaded(true);
         setPlayerMappings(initialMap);
         setMapping(initialMap[selectedPlayer] || DEFAULT_MAPPING);
       })
-      .catch((err) => console.error("Error loading controller mapping:", err));
+      .catch((err) => { console.error("Error loading controller mapping:", err); if (!cancelled) setToast(t("mapping.loadError")); });
 
+    return () => { cancelled = true; };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     // Detect connected gamepads
     const checkGamepads = () => {
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       const currentPad = pads[selectedPlayer - 1] || pads.find((p) => p !== null);
       if (currentPad) {
         setGamepadName(currentPad.id);
+        setStandardPad(currentPad.mapping === "standard");
       } else {
         setGamepadName(null);
+        cancelCapture();
       }
     };
 
@@ -225,7 +273,7 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
 
   // Gamepad polling loop when listening for a button press or stick deflection
   useEffect(() => {
-    if (!listeningKey || !listeningField) {
+    if (!isOpen || !listeningKey || !listeningField) {
       if (pollRef.current) cancelAnimationFrame(pollRef.current);
       return;
     }
@@ -237,6 +285,7 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       const pad = pads[selectedPlayer - 1] || pads.find((p) => p !== null);
 
+      if (!pad) { cancelCapture(); return; }
       if (pad) {
         if (captureMode === "axis") {
           let anyDeflected = false;
@@ -251,7 +300,7 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
                   ...prev,
                   [listeningKey]: newCode,
                 }));
-                setListeningKey(null);
+                advanceWizard();
                 return;
               }
             }
@@ -268,7 +317,7 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
                   ...prev,
                   [listeningKey]: b.toString(),
                 }));
-                setListeningKey(null);
+                advanceWizard();
                 return;
               }
             }
@@ -285,7 +334,7 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
     return () => {
       if (pollRef.current) cancelAnimationFrame(pollRef.current);
     };
-  }, [listeningKey, listeningField, selectedPlayer]);
+  }, [isOpen, listeningKey, listeningField, selectedPlayer, wizardIndex]);
 
   // Live Input Visualizer loop (illuminates buttons on the SVG when pressed physically)
   useEffect(() => {
@@ -350,19 +399,64 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault(); e.stopPropagation();
+        if (confirmClose) { setConfirmClose(false); return; }
         if (listeningKey) {
           e.stopPropagation();
-          setListeningKey(null);
+          cancelCapture();
         } else {
-          onClose();
+          requestClose();
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isOpen, listeningKey, onClose]);
+  }, [isOpen, listeningKey, onClose, dirty, saving, confirmClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const controls = () => Array.from(modalRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled), summary, [tabindex="0"]') || []).filter(el => el.getClientRects().length > 0);
+    const trap = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+      const elements = controls(); if (!elements.length) return;
+      const index = elements.indexOf(document.activeElement as HTMLElement);
+      if ((event.shiftKey && index <= 0) || (!event.shiftKey && index === elements.length - 1)) { event.preventDefault(); elements[event.shiftKey ? elements.length - 1 : 0].focus(); }
+    };
+    window.addEventListener("keydown", trap);
+    let frame = 0, armed = false;
+    const poll = () => {
+      const pads = navigator.getGamepads?.() || [];
+      const pad = pads[selectedPlayer - 1] || pads.find(Boolean);
+      if (pad) {
+        const active = pad.buttons.some(b => b.pressed) || pad.axes.some(a => Math.abs(a) > AXIS_THRESHOLD);
+        if (!listeningKey && armed && active) {
+          const elements = controls(); const index = elements.indexOf(document.activeElement as HTMLElement);
+          const direction = pad.buttons[12]?.pressed || pad.buttons[14]?.pressed || pad.axes[1] < -AXIS_THRESHOLD || pad.axes[0] < -AXIS_THRESHOLD ? -1 : pad.buttons[13]?.pressed || pad.buttons[15]?.pressed || pad.axes[1] > AXIS_THRESHOLD || pad.axes[0] > AXIS_THRESHOLD ? 1 : 0;
+          if (direction && elements.length) elements[(index + direction + elements.length) % elements.length].focus();
+          else if (pad.buttons[0]?.pressed) {
+            const focused = document.activeElement;
+            if (focused instanceof HTMLSelectElement) handleApplyProfile(focused.options[(focused.selectedIndex + 1) % focused.options.length].value);
+            else focused?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+          }
+          else if (pad.buttons[1]?.pressed) requestClose();
+        }
+        armed = !active;
+      }
+      frame = requestAnimationFrame(poll);
+    };
+    frame = requestAnimationFrame(poll);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener("keydown", trap); };
+  }, [isOpen, selectedPlayer, listeningKey, dirty, saving, mapping, customProfiles, playerProfiles]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    modalRef.current?.querySelector<HTMLElement>("button")?.focus();
+    return () => previous?.focus();
+  }, [isOpen]);
 
   const handlePlayerChange = (playerNum: number) => {
+    cancelCapture();
     const updatedMap = {
       ...playerMappings,
       [selectedPlayer]: mapping,
@@ -373,28 +467,31 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
   };
 
   const handleApplyProfile = (profileName: string) => {
+    if (profileName === activeProfileName) return;
+    if (customProfiles[activeProfileName]) {
+      setCustomProfiles(prev => ({ ...prev, [activeProfileName]: { ...mapping } }));
+    }
     const targetMap = allProfiles[profileName];
     if (!targetMap) return;
     setMapping(targetMap);
     setPlayerMappings((prev) => ({ ...prev, [selectedPlayer]: targetMap }));
     setPlayerProfiles((prev) => {
       const updated = { ...prev, [selectedPlayer]: profileName };
-      localStorage.setItem("gameflix_player_active_profiles", JSON.stringify(updated));
       return updated;
     });
-    setToast(`Perfil "${profileName}" asignado a Jugador ${selectedPlayer}`);
+    setToast(t("mapping.profileApplied", { name: profileName, player: selectedPlayer }));
     setTimeout(() => setToast(null), 2500);
   };
 
   const handleCreateProfileSubmit = () => {
     const trimmed = newProfileName.trim();
     if (!trimmed) {
-      setToast("Ingresa un nombre para el perfil");
+      setToast(t("mapping.nameRequired"));
       setTimeout(() => setToast(null), 2000);
       return;
     }
     if (BUILTIN_PROFILES[trimmed]) {
-      setToast("Ese nombre corresponde a un perfil predeterminado");
+      setToast(t("mapping.reservedName"));
       setTimeout(() => setToast(null), 2000);
       return;
     }
@@ -403,23 +500,21 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
       [trimmed]: { ...mapping },
     };
     setCustomProfiles(updatedCustom);
-    localStorage.setItem("gameflix_custom_controller_profiles", JSON.stringify(updatedCustom));
 
     setPlayerProfiles((prev) => {
       const updated = { ...prev, [selectedPlayer]: trimmed };
-      localStorage.setItem("gameflix_player_active_profiles", JSON.stringify(updated));
       return updated;
     });
 
     setIsCreatingProfile(false);
     setNewProfileName("");
-    setToast(`Perfil "${trimmed}" creado y asignado a Jugador ${selectedPlayer}`);
+    setToast(t("mapping.profileCreated", { name: trimmed, player: selectedPlayer }));
     setTimeout(() => setToast(null), 2500);
   };
 
   const handleSaveCurrentToProfile = () => {
     if (!customProfiles[activeProfileName]) {
-      setToast("Los perfiles predeterminados no se pueden sobrescribir. Usa '+ Nuevo Perfil'");
+      setToast(t("mapping.reservedName"));
       setTimeout(() => setToast(null), 2500);
       return;
     }
@@ -428,8 +523,7 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
       [activeProfileName]: { ...mapping },
     };
     setCustomProfiles(updatedCustom);
-    localStorage.setItem("gameflix_custom_controller_profiles", JSON.stringify(updatedCustom));
-    setToast(`Cambios guardados en el perfil "${activeProfileName}"`);
+    setToast(t("mapping.profileUpdated", { name: activeProfileName }));
     setTimeout(() => setToast(null), 2500);
   };
 
@@ -438,7 +532,6 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
     const updatedCustom = { ...customProfiles };
     delete updatedCustom[profileName];
     setCustomProfiles(updatedCustom);
-    localStorage.setItem("gameflix_custom_controller_profiles", JSON.stringify(updatedCustom));
 
     setPlayerProfiles((prev) => {
       const nextProfiles = { ...prev };
@@ -447,7 +540,6 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
           nextProfiles[p] = "Estándar (Xbox)";
         }
       }
-      localStorage.setItem("gameflix_player_active_profiles", JSON.stringify(nextProfiles));
       return nextProfiles;
     });
 
@@ -456,7 +548,7 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
       setMapping(fallback);
       setPlayerMappings((prev) => ({ ...prev, [selectedPlayer]: fallback }));
     }
-    setToast(`Perfil "${profileName}" eliminado`);
+    setToast(t("mapping.profileDeleted", { name: profileName }));
     setTimeout(() => setToast(null), 2500);
   };
 
@@ -467,8 +559,13 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
         ...playerMappings,
         [selectedPlayer]: mapping,
       };
+      await saveControllerMapping(updatedMap[1]);
       setPlayerMappings(updatedMap);
       localStorage.setItem("gameflix_player_mappings", JSON.stringify(updatedMap));
+      localStorage.setItem("gameflix_player_active_profiles", JSON.stringify(playerProfiles));
+      const savedCustom = customProfiles[activeProfileName] ? { ...customProfiles, [activeProfileName]: { ...mapping } } : customProfiles;
+      localStorage.setItem("gameflix_custom_controller_profiles", JSON.stringify(savedCustom));
+      baseline.current = JSON.stringify({ mappings: updatedMap, profiles: playerProfiles, custom: savedCustom });
 
       // If active profile is custom, also persist mapping to that custom profile
       if (customProfiles[activeProfileName]) {
@@ -477,11 +574,9 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
           [activeProfileName]: { ...mapping },
         };
         setCustomProfiles(updatedCustom);
-        localStorage.setItem("gameflix_custom_controller_profiles", JSON.stringify(updatedCustom));
       }
 
-      // Persist Player 1 to backend (RetroArch config)
-      await saveControllerMapping(updatedMap[1]);
+
       setToast(t("mapping.savedOk"));
       setTimeout(() => setToast(null), 2500);
       onSaved?.();
@@ -495,10 +590,10 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
   };
 
   const handleReset = () => {
+    cancelCapture();
     setMapping(DEFAULT_MAPPING);
     setPlayerProfiles((prev) => {
       const updated = { ...prev, [selectedPlayer]: "Estándar (Xbox)" };
-      localStorage.setItem("gameflix_player_active_profiles", JSON.stringify(updated));
       return updated;
     });
     setToast(t("mapping.resetOk"));
@@ -513,7 +608,7 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
     return (
       <div
         key={field.key}
-        className={`ctrl-field-row ${isLiveActive ? "live-active" : ""}`}
+        className={`ctrl-field-row ${selectedKey === field.key ? "selected" : ""} ${isLiveActive ? "live-active" : ""}`}
         title={t(field.labelKey)}
       >
         <div className="ctrl-field-info">
@@ -525,14 +620,17 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
         <button
           type="button"
           className={`ctrl-bind-btn ${listeningKey === field.key ? "listening" : ""} ${isLiveActive ? "live-active" : ""}`}
-          onClick={() => setListeningKey(field.key)}
+          disabled={!loaded || saving || wizardIndex !== null}
+          onClick={() => selectField(field.key)}
           title={t("mapping.reassign", { label: t(field.labelKey) })}
         >
           {listeningKey === field.key
             ? field.capture === "axis"
               ? t("mapping.moveHint")
               : t("mapping.pressHint")
-            : fieldValueLabel(field, mapping, t)}
+            : standardPad && field.capture === "button" && !String(mapping[field.key]).startsWith("+") && !String(mapping[field.key]).startsWith("-")
+              ? t("mapping.physical." + mapping[field.key], { defaultValue: fieldValueLabel(field, mapping, t) })
+              : fieldValueLabel(field, mapping, t)}
         </button>
       </div>
     );
@@ -541,13 +639,13 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
   if (!isOpen) return null;
 
   return (
-    <div className="ctrl-map-backdrop" data-capture-gamepad="true" onClick={onClose}>
-      <div className="ctrl-map-modal ctrl-modal-expanded" data-capture-gamepad="true" onClick={(e) => e.stopPropagation()}>
+    <div className="ctrl-map-backdrop" data-capture-gamepad="true" onClick={requestClose}>
+      <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="ctrl-title" className="ctrl-map-modal ctrl-modal-expanded ctrl-redesign" data-capture-gamepad="true" onClick={(e) => e.stopPropagation()}>
         {/* Header with Player Selector, Profile / Preset Selector, and Device Tag */}
         <div className="ctrl-map-header">
           <div className="ctrl-header-main">
             <div className="ctrl-title-wrap">
-              <h2>{t("mapping.title")}</h2>
+              <h2 id="ctrl-title">{t("mapping.title")}</h2>
               <div className="ctrl-device-pill">
                 <span className={`ctrl-status-dot ${gamepadName ? "online" : "offline"}`} />
                 <span className="ctrl-device-name">
@@ -558,16 +656,17 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
 
             {/* Multi-Player Slots (1, 2, 3, 4) */}
             <div className="ctrl-player-group">
-              <span className="ctrl-player-label">Jugador:</span>
+              <span className="ctrl-player-label">{t("mapping.player")}:</span>
               <div className="ctrl-player-tabs">
                 {[1, 2, 3, 4].map((pNum) => (
                   <button
                     key={pNum}
                     type="button"
                     className={`ctrl-player-btn ${selectedPlayer === pNum ? "active" : ""}`}
+                    disabled={!loaded || saving || wizardIndex !== null}
                     onClick={() => handlePlayerChange(pNum)}
                   >
-                    Jugador {pNum}
+                    {t("mapping.player")} {pNum}
                   </button>
                 ))}
               </div>
@@ -575,15 +674,16 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
 
             {/* Named Controller Profiles (Presets / Perfiles de Control) */}
             <div className="ctrl-profile-group">
-              <span className="ctrl-profile-label">Perfil de Mando:</span>
+              <span className="ctrl-profile-label">{t("mapping.profile")}:</span>
               {!isCreatingProfile ? (
                 <div className="ctrl-profile-select-wrap">
                   <select
+                    aria-label={t("mapping.profile")} disabled={!loaded || saving || !!listeningKey}
                     className="ctrl-profile-select"
                     value={activeProfileName}
                     onChange={(e) => handleApplyProfile(e.target.value)}
                   >
-                    <optgroup label="Perfiles Predeterminados">
+                    <optgroup label={t("mapping.builtinProfiles")}>
                       {Object.keys(BUILTIN_PROFILES).map((pName) => (
                         <option key={pName} value={pName}>
                           {pName}
@@ -591,7 +691,7 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
                       ))}
                     </optgroup>
                     {Object.keys(customProfiles).length > 0 && (
-                      <optgroup label="Mis Perfiles Guardados">
+                      <optgroup label={t("mapping.customProfiles")}>
                         {Object.keys(customProfiles).map((pName) => (
                           <option key={pName} value={pName}>
                             {pName}
@@ -601,24 +701,21 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
                     )}
                   </select>
 
-                  <button
+                  <div className="ctrl-profile-menu-wrap"><button type="button" className="ctrl-secondary" aria-label={t("mapping.profileActions")} aria-expanded={profileMenu} disabled={!loaded || saving || !!listeningKey} onClick={() => setProfileMenu(!profileMenu)}>•••</button>
+                  {profileMenu && <div className="ctrl-profile-menu">                  <button
                     type="button"
                     className="ctrl-profile-btn ctrl-profile-add-btn"
-                    onClick={() => setIsCreatingProfile(true)}
-                    title="Crear un nuevo perfil de mando a partir del mapeo actual"
-                  >
-                    + Nuevo Perfil
-                  </button>
+                    onClick={() => { setIsCreatingProfile(true); setProfileMenu(false); }}
+                    title={t("mapping.newProfile")}
+                  >{t("mapping.newProfile")}</button>
 
                   {customProfiles[activeProfileName] && (
                     <button
                       type="button"
                       className="ctrl-profile-btn ctrl-profile-save-btn"
                       onClick={handleSaveCurrentToProfile}
-                      title={`Guardar los botones actuales en el perfil "${activeProfileName}"`}
-                    >
-                      Guardar en Perfil
-                    </button>
+                      title={t("mapping.updateProfile")}
+                    >{t("mapping.updateProfile")}</button>
                   )}
 
                   {customProfiles[activeProfileName] && (
@@ -626,18 +723,16 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
                       type="button"
                       className="ctrl-profile-btn ctrl-profile-del-btn"
                       onClick={() => handleDeleteProfile(activeProfileName)}
-                      title={`Eliminar el perfil "${activeProfileName}"`}
-                    >
-                      Eliminar
-                    </button>
-                  )}
+                      title={t("mapping.deleteProfile")}
+                    >{t("mapping.deleteProfile")}</button>
+                  )}</div>}</div>
                 </div>
               ) : (
                 <div className="ctrl-profile-create-inline">
                   <input
                     type="text"
                     className="ctrl-profile-input"
-                    placeholder="Nombre del perfil (ej: Pelea, Carreras, Mario Kart)..."
+                    placeholder={t("mapping.profileName")}
                     value={newProfileName}
                     onChange={(e) => setNewProfileName(e.target.value)}
                     onKeyDown={(e) => {
@@ -653,9 +748,7 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
                     type="button"
                     className="ctrl-profile-btn ctrl-profile-confirm-btn"
                     onClick={handleCreateProfileSubmit}
-                  >
-                    Crear y Asignar
-                  </button>
+                  >{t("mapping.createProfile")}</button>
                   <button
                     type="button"
                     className="ctrl-profile-btn ctrl-profile-cancel-btn"
@@ -663,81 +756,45 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
                       setIsCreatingProfile(false);
                       setNewProfileName("");
                     }}
-                  >
-                    Cancelar
-                  </button>
+                  >{t("mapping.cancel")}</button>
                 </div>
               )}
             </div>
           </div>
 
-          <button type="button" className="ctrl-map-close-btn" onClick={onClose} aria-label={t("mapping.close")}>
+          <button type="button" className="ctrl-map-close-btn" onClick={requestClose} aria-label={t("mapping.close")}>
             ✕
           </button>
         </div>
 
         {toast && <div className="ctrl-map-toast">{toast}</div>}
 
-        {/* 3-Column Spatial Body (Ryujinx Style) */}
-        <div className="ctrl-map-body ctrl-map-ryu-body">
-          {/* LEFT COLUMN: Left Hand (Triggers, Left Stick, D-Pad) */}
-          <div className="ctrl-ryu-col ctrl-ryu-col-left">
-            <div className="ctrl-section">
-              <h3 className="ctrl-section-title">Gatillos Izq. (ZL / L)</h3>
-              <div className="ctrl-fields-list">
-                {renderFieldRow("btn_l2")}
-                {renderFieldRow("btn_l")}
-              </div>
+        <div className="ctrl-workspace">
+          <section className={`ctrl-diagram ${listeningKey ? "is-capturing" : ""}`} aria-label={t("mapping.svgDiagram")}>
+            <GamepadSvg mapping={mapping} highlightedKey={selectedKey} livePressedKeys={livePressedKeys} onSelectKey={wizardIndex === null ? selectField : undefined} analogDpadMode={mapping.analog_dpad_mode} />
+            <p>{t("mapping.diagramHint")}</p>
+            <button type="button" className="ctrl-secondary" disabled={!loaded || !!listeningKey} onClick={() => { setWizardIndex(0); selectField(WIZARD_FIELDS[0].key); }}>{t("mapping.configureAll")}</button>
+            <span className="ctrl-muted">{t("mapping.wizardHint")}</span>
+          </section>
+          <section className="ctrl-editor">
+            <div className="ctrl-group-tabs" role="tablist" aria-label={t("mapping.groupsLabel")}>
+              {GROUPS.map(g => <button type="button" key={g} id={`ctrl-tab-${g}`} role="tab" aria-selected={group === g} aria-controls="ctrl-fields" disabled={wizardIndex !== null} onClick={() => { changeGroup(g); }} onKeyDown={e => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const next = GROUPS[(GROUPS.indexOf(g) + (e.key === "ArrowRight" ? 1 : 4)) % 5]; changeGroup(next); document.getElementById(`ctrl-tab-${next}`)?.focus(); } }}>{t(`mapping.groups.${g}`)}</button>)}
             </div>
-
-            <div className="ctrl-section">
-              <h3 className="ctrl-section-title">{t("mapping.secStick")}</h3>
-              <div className="ctrl-fields-list">
-                {renderFieldRow("btn_l3")}
-                {renderFieldRow("l_stick_x_minus")}
-                {renderFieldRow("l_stick_x_plus")}
-                {renderFieldRow("l_stick_y_minus")}
-                {renderFieldRow("l_stick_y_plus")}
-              </div>
+            <div id="ctrl-fields" role="tabpanel" aria-labelledby={`ctrl-tab-${group}`}>
+              <h3>{t(`mapping.groups.${group}`)}</h3>
+              <p className="ctrl-muted">{t("mapping.editHint")}</p>
+              <div className="ctrl-column-labels"><span>{t("mapping.destination")}</span><span>{t("mapping.physicalInput")}</span></div>
+              <div className="ctrl-fields-list">{FIELDS.filter(f => fieldGroup(f) === group).map(f => renderFieldRow(f.key))}</div>
             </div>
-
-            <div className="ctrl-section">
-              <h3 className="ctrl-section-title">{t("mapping.secDpad")}</h3>
-              <div className="ctrl-fields-list">
-                {renderFieldRow("dpad_up")}
-                {renderFieldRow("dpad_down")}
-                {renderFieldRow("dpad_left")}
-                {renderFieldRow("dpad_right")}
-              </div>
-            </div>
-          </div>
-
-          {/* CENTER COLUMN: Dual-View Controller Diagram & Clean Toggles */}
-          <div className="ctrl-ryu-col ctrl-ryu-col-center">
-            <GamepadSvg
-              mapping={mapping}
-              highlightedKey={listeningKey}
-              livePressedKeys={livePressedKeys}
-              onSelectKey={(k) => setListeningKey(k)}
-              analogDpadMode={mapping.analog_dpad_mode}
-            />
-
-            {listeningKey && listeningField && (
-              <div className="ctrl-listening-banner animate-pulse">
-                <span>
-                  Reasignando {listeningField.capture === "axis" ? "Eje" : "Botón"}: <strong>{listeningField.badge}</strong>
-                </span>
-                <button
-                  type="button"
-                  className="ctrl-cancel-listen-btn"
-                  onClick={() => setListeningKey(null)}
-                >
-                  {t("mapping.cancelEsc")}
-                </button>
-              </div>
-            )}
-
-            {/* Movement Mode (Cruceta vs Stick Izq.) - Clean 2-tile selector */}
+            {listeningField ? <div className="ctrl-capture" role="status">
+              <strong>{t("mapping.reassign", { label: listeningField.badge })}</strong>
+              {wizardIndex !== null && <span>{wizardIndex + 1} / {WIZARD_FIELDS.length}</span>}
+              <p>{t(listeningField.capture === "axis" ? "mapping.moveHint" : "mapping.pressHint")}</p>
+              {wizardIndex !== null && <button type="button" className="ctrl-secondary" onClick={advanceWizard}>{t("mapping.skip")}</button>}
+              <button type="button" className="ctrl-secondary" onClick={cancelCapture}>{t("mapping.cancelCapture")}</button>
+            </div> : <p className="ctrl-muted ctrl-editor-hint">{t("mapping.selectHint")}</p>}
+          </section>
+          <details className="ctrl-extra"><summary>{t("mapping.extraOptions")}</summary><div className="ctrl-extra-content">            {/* Movement Mode (Cruceta vs Stick Izq.) - Clean 2-tile selector */}
             <div className="ctrl-movement-card">
               <div className="ctrl-movement-header">
                 <div className="ctrl-map-preset-info">
@@ -749,7 +806,7 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
               {currentPlatform && (
                 <div className="ctrl-platform-tip">
                   <div className="ctrl-platform-tip-text">
-                    <span className="ctrl-tip-prefix">Consola:</span>
+                    <span className="ctrl-tip-prefix">{t("mapping.console")}:</span>
                     <span>
                       <strong>{currentPlatform}</strong>.
                       {isRetroPlatform && mapping.analog_dpad_mode !== "1"
@@ -760,6 +817,7 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
                   {isRetroPlatform && mapping.analog_dpad_mode !== "1" && (
                     <button
                       type="button"
+                      disabled={!loaded || saving || !!listeningKey}
                       className="ctrl-platform-quick-btn"
                       onClick={() => setMapping((prev) => ({ ...prev, analog_dpad_mode: "1" }))}
                     >
@@ -772,6 +830,7 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
               <div className="ctrl-analog-modes-container ctrl-analog-2modes">
                 <button
                   type="button"
+                  disabled={!loaded || saving || !!listeningKey}
                   className={`ctrl-analog-tile ${mapping.analog_dpad_mode === "0" ? "active" : ""}`}
                   onClick={() => setMapping((prev) => ({ ...prev, analog_dpad_mode: "0" }))}
                 >
@@ -803,59 +862,29 @@ export default function ControllerMappingModal({ isOpen, onClose, onSaved, curre
               <label className="ctrl-switch-wrapper">
                 <input
                   type="checkbox"
+                  disabled={!loaded || saving || !!listeningKey}
                   checked={mapping.swap_ab_xy}
                   onChange={(e) => setMapping((prev) => ({ ...prev, swap_ab_xy: e.target.checked }))}
                 />
                 <span className="ctrl-switch-slider" />
               </label>
-            </div>
-          </div>
-
-          {/* RIGHT COLUMN: Right Hand (Triggers, Face Buttons, Right Stick, Menus) */}
-          <div className="ctrl-ryu-col ctrl-ryu-col-right">
-            <div className="ctrl-section">
-              <h3 className="ctrl-section-title">Gatillos Der. (ZR / R)</h3>
-              <div className="ctrl-fields-list">
-                {renderFieldRow("btn_r2")}
-                {renderFieldRow("btn_r")}
-              </div>
-            </div>
-
-            <div className="ctrl-section">
-              <h3 className="ctrl-section-title">{t("mapping.secActions")}</h3>
-              <div className="ctrl-fields-list">
-                {renderFieldRow("btn_x")}
-                {renderFieldRow("btn_y")}
-                {renderFieldRow("btn_b")}
-                {renderFieldRow("btn_a")}
-              </div>
-            </div>
-
-            <div className="ctrl-section">
-              <h3 className="ctrl-section-title">{t("mapping.secMenu")}</h3>
-              <div className="ctrl-fields-list">
-                {renderFieldRow("btn_r3")}
-                {renderFieldRow("btn_select")}
-                {renderFieldRow("btn_start")}
-              </div>
-            </div>
-          </div>
+            </div></div></details>
         </div>
 
-        {/* Footer */}
-        <div className="ctrl-map-footer">
-          <button type="button" className="ctrl-btn-secondary" onClick={handleReset}>
+        {confirmClose && <div className="ctrl-discard" role="alert"><span>{t("mapping.discardQuestion")}</span><button type="button" className="ctrl-secondary" onClick={() => setConfirmClose(false)}>{t("mapping.keepEditing")}</button><button type="button" className="ctrl-secondary" onClick={onClose}>{t("mapping.discard")}</button></div>}
+        <div className="ctrl-map-footer"><span className="ctrl-dirty" role="status">{dirty ? t("mapping.unsaved") : t("mapping.savedState")}</span>
+          <button type="button" className="ctrl-btn-secondary" disabled={!loaded || saving || !!listeningKey} onClick={handleReset}>
             {t("mapping.resetDefault")}
           </button>
           <div className="ctrl-footer-right">
-            <button type="button" className="ctrl-btn-cancel" onClick={onClose}>
-              {t("mapping.close")}
+            <button type="button" className="ctrl-btn-cancel" onClick={requestClose}>
+              {t("mapping.cancel")}
             </button>
             <button
               type="button"
               className="ctrl-btn-primary"
               onClick={handleSave}
-              disabled={saving}
+              disabled={saving || !loaded || !!listeningKey}
             >
               {saving ? t("mapping.saving") : t("mapping.saveMapping")}
             </button>

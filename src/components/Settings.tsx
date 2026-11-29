@@ -13,26 +13,26 @@ import {
   saveMusicFolders,
   getGraphicsSettings,
   saveGraphicsSettings,
+  getStandaloneGraphics,
+  saveStandaloneGraphics,
   onEmulatorUpdates,
   type GraphicsSettings,
+  type StandaloneGraphicsSettings,
 } from "../lib/tauri";
 import type { SortKey, Game, SettingsTab, GraphicsConsole, LayoutStyle } from "../types";
-import EmulatorsTab from "./EmulatorsTab";
-import PcExeTab from "./PcExeTab";
 import ConfirmModal from "./ConfirmModal";
-import LibraryTab from "./settings/LibraryTab";
+import LibraryTab, { type LibrarySubTab } from "./settings/LibraryTab";
 import AppearanceTab from "./settings/AppearanceTab";
 import GraphicsTab from "./settings/GraphicsTab";
 import SoundTab from "./settings/SoundTab";
 import EmulationTab from "./settings/EmulationTab";
 import IntegrationsTab from "./settings/IntegrationsTab";
-import ProfilesTab from "./settings/ProfilesTab";
 import SystemTab from "./settings/SystemTab";
 import { useIntegrationsSettings } from "./settings/useIntegrationsSettings";
 import { useSoundSettings } from "./settings/useSoundSettings";
 import { useLibraryTabSettings } from "./settings/useLibraryTabSettings";
 import { useSystemSettings } from "./settings/useSystemSettings";
-import { FolderIcon, PaletteIcon, ImageIcon, VolumeIcon, GamepadIcon, CpuIcon, GlobeIcon, UserIcon, WrenchIcon } from "./icons";
+import { FolderIcon, PaletteIcon, ImageIcon, VolumeIcon, GamepadIcon, GlobeIcon, WrenchIcon } from "./icons";
 import "./Settings.css";
 
 interface Props {
@@ -110,12 +110,13 @@ export default function Settings({
     onActiveTabChange?.(tab);
   };
 
-  const [internalGraphicsConsole, setInternalGraphicsConsole] = useState<GraphicsConsole>("citra");
+  const [internalGraphicsConsole, setInternalGraphicsConsole] = useState<GraphicsConsole>("global");
   const activeGraphicsConsole = propActiveGraphicsConsole ?? internalGraphicsConsole;
   const setActiveGraphicsConsole = (c: GraphicsConsole) => {
     setInternalGraphicsConsole(c);
     onActiveGraphicsConsoleChange?.(c);
   };
+  const [librarySubTab, setLibrarySubTab] = useState<LibrarySubTab>("general");
 
   const [newProfileName, setNewProfileName] = useState("");
   const [savedToast, setSavedToast] = useState(false);
@@ -141,6 +142,9 @@ export default function Settings({
     aspect_ratio: "auto",
     core_options: {},
   });
+
+  const [standaloneGraphics, setStandaloneGraphics] =
+    useState<StandaloneGraphicsSettings | null>(null);
 
   const [connectedGamepads, setConnectedGamepads] = useState<string[]>([]);
   const [emulatorUpdatesCount, setEmulatorUpdatesCount] = useState(0);
@@ -200,6 +204,11 @@ export default function Settings({
         if (g) setGraphics(g);
       })
       .catch(console.error);
+    getStandaloneGraphics()
+      .then((sg) => {
+        if (sg) setStandaloneGraphics(sg);
+      })
+      .catch(console.error);
   }, []);
 
   useEffect(() => {
@@ -253,6 +262,27 @@ export default function Settings({
     setGraphics(next);
     saveGraphicsSettings(next).catch(console.error);
     triggerSaveToast();
+  }
+
+  function updateStandaloneGraphic<
+    E extends keyof StandaloneGraphicsSettings,
+    K extends keyof StandaloneGraphicsSettings[E]
+  >(emulator: E, key: K, value: StandaloneGraphicsSettings[E][K]) {
+    if (!standaloneGraphics) return;
+    const next: StandaloneGraphicsSettings = {
+      ...standaloneGraphics,
+      [emulator]: {
+        ...standaloneGraphics[emulator],
+        [key]: value,
+      },
+    };
+    setStandaloneGraphics(next);
+    saveStandaloneGraphics(next)
+      .then(() => triggerSaveToast())
+      .catch((err) => {
+        console.error("Failed to save standalone graphics:", err);
+        window.dispatchEvent(new CustomEvent("app-error", { detail: String(err) }));
+      });
   }
 
   async function addFolder() {
@@ -435,10 +465,11 @@ export default function Settings({
           <h2>{t("settings.title")}</h2>
         </div>
 
-        <nav className="settings-nav">
+        <nav className="settings-nav" aria-label={t("settings.title")}>
           <button
             type="button"
             className={`settings-nav-item ${activeTab === "library" ? "active" : ""}`}
+            aria-current={activeTab === "library" ? "page" : undefined}
             onClick={() => setActiveTab("library")}
           >
             <span className="settings-nav-icon"><FolderIcon /></span>
@@ -448,6 +479,7 @@ export default function Settings({
           <button
             type="button"
             className={`settings-nav-item ${activeTab === "appearance" ? "active" : ""}`}
+            aria-current={activeTab === "appearance" ? "page" : undefined}
             onClick={() => setActiveTab("appearance")}
           >
             <span className="settings-nav-icon"><PaletteIcon /></span>
@@ -457,6 +489,7 @@ export default function Settings({
           <button
             type="button"
             className={`settings-nav-item ${activeTab === "graphics" ? "active" : ""}`}
+            aria-current={activeTab === "graphics" ? "page" : undefined}
             onClick={() => setActiveTab("graphics")}
           >
             <span className="settings-nav-icon"><ImageIcon /></span>
@@ -466,6 +499,7 @@ export default function Settings({
           <button
             type="button"
             className={`settings-nav-item ${activeTab === "sound" ? "active" : ""}`}
+            aria-current={activeTab === "sound" ? "page" : undefined}
             onClick={() => setActiveTab("sound")}
           >
             <span className="settings-nav-icon"><VolumeIcon /></span>
@@ -475,51 +509,31 @@ export default function Settings({
           <button
             type="button"
             className={`settings-nav-item ${activeTab === "emulation" ? "active" : ""}`}
+            aria-current={activeTab === "emulation" ? "page" : undefined}
             onClick={() => setActiveTab("emulation")}
           >
             <span className="settings-nav-icon"><GamepadIcon /></span>
             <span className="settings-nav-text">{t("settings.tabs.emulation")}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`settings-nav-item ${activeTab === "emulators" ? "active" : ""}`}
-            onClick={() => setActiveTab("emulators")}
-          >
-            <span className="settings-nav-icon"><CpuIcon /></span>
-            <span className="settings-nav-text">{t("settings.tabs.emulators")}</span>
             {emulatorUpdatesCount > 0 && <span className="settings-pill-dot" />}
-          </button>
-
-          <button
-            className={`settings-nav-item ${activeTab === "pcexe" ? "active" : ""}`}
-            onClick={() => setActiveTab("pcexe")}
-          >
-            <span className="settings-nav-text">{t("settings.tabs.pcexe")}</span>
           </button>
 
           <button
             type="button"
             className={`settings-nav-item ${activeTab === "integrations" ? "active" : ""}`}
+            aria-current={activeTab === "integrations" ? "page" : undefined}
             onClick={() => setActiveTab("integrations")}
           >
             <span className="settings-nav-icon"><GlobeIcon /></span>
             <span className="settings-nav-text">{t("settings.tabs.integrations")}</span>
-            {(integrations.raLinkedUser || integrations.sgdbLinked) && <span className="settings-pill-dot" />}
-          </button>
-
-          <button
-            type="button"
-            className={`settings-nav-item ${activeTab === "profiles" ? "active" : ""}`}
-            onClick={() => setActiveTab("profiles")}
-          >
-            <span className="settings-nav-icon"><UserIcon /></span>
-            <span className="settings-nav-text">{t("settings.tabs.profiles")}</span>
+            {(integrations.raLinkedUser || integrations.sgdbLinked || integrations.ssLinked) && (
+              <span className="settings-pill-dot" />
+            )}
           </button>
 
           <button
             type="button"
             className={`settings-nav-item ${activeTab === "system" ? "active" : ""}`}
+            aria-current={activeTab === "system" ? "page" : undefined}
             onClick={() => setActiveTab("system")}
           >
             <span className="settings-nav-icon"><WrenchIcon /></span>
@@ -566,6 +580,8 @@ export default function Settings({
             onRegionPrefChange={librarySettings.handleRegionChange}
             onExport={librarySettings.handleExport}
             onImport={librarySettings.handleImport}
+            activeSubTab={librarySubTab}
+            onActiveSubTabChange={setLibrarySubTab}
           />
         )}
 
@@ -592,7 +608,9 @@ export default function Settings({
             setActiveGraphicsConsole={setActiveGraphicsConsole}
             updateGlobalGraphic={updateGlobalGraphic}
             updateCoreOption={updateCoreOption}
-            savedToast={savedToast}
+            ownedPlatforms={uniquePlatforms}
+            standaloneGraphics={standaloneGraphics}
+            updateStandaloneGraphic={updateStandaloneGraphic}
           />
         )}
 
@@ -615,7 +633,6 @@ export default function Settings({
             musicFeedback={sound.musicFeedback}
             handleScanMusic={sound.handleScanMusic}
             handleOpenMusicFolder={sound.handleOpenMusicFolder}
-            savedToast={savedToast}
             previewVideoMuted={sound.previewVideoMuted}
             handlePreviewVideoMutedChange={sound.handlePreviewVideoMutedChange}
             previewVideoVolume={sound.previewVideoVolume}
@@ -628,19 +645,36 @@ export default function Settings({
             connectedGamepads={connectedGamepads}
             uniquePlatforms={uniquePlatforms}
             platformCores={platformCores}
-            onPlatformCoreChange={onPlatformCoreChange}
+            onPlatformCoreChange={(platform, core) => {
+              onPlatformCoreChange(platform, core);
+              triggerSaveToast();
+            }}
             getDefaultCore={getDefaultCore}
           />
         )}
 
-        {activeTab === "emulators" && <EmulatorsTab />}
+        {activeTab === "integrations" && (
+          <IntegrationsTab
+            {...integrations}
+            onNavigateToBatchDownload={() => {
+              setLibrarySubTab("media");
+              setActiveTab("library");
+              setTimeout(() => {
+                const el = document.getElementById("settings-batch-screenscraper");
+                if (el) {
+                  el.scrollIntoView({ behavior: "smooth", block: "center" });
+                  el.classList.remove("settings-card-highlight-pulse");
+                  void el.offsetWidth;
+                  el.classList.add("settings-card-highlight-pulse");
+                  setTimeout(() => el.classList.remove("settings-card-highlight-pulse"), 2200);
+                }
+              }, 80);
+            }}
+          />
+        )}
 
-        {activeTab === "pcexe" && <PcExeTab />}
-
-        {activeTab === "integrations" && <IntegrationsTab {...integrations} />}
-
-        {activeTab === "profiles" && (
-          <ProfilesTab
+        {activeTab === "system" && (
+          <SystemTab
             currentProfile={currentProfile}
             profiles={profiles}
             handleSwitchProfile={handleSwitchProfile}
@@ -652,11 +686,6 @@ export default function Settings({
             games={games}
             uniquePlatforms={uniquePlatforms}
             folders={folders}
-          />
-        )}
-
-        {activeTab === "system" && (
-          <SystemTab
             errorLogs={systemSettings.errorLogs}
             copiedLog={systemSettings.copiedLog}
             handleToggleLogs={systemSettings.handleToggleLogs}

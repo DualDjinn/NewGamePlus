@@ -27,12 +27,16 @@ export const PLATFORM_COLORS: Record<string, string> = {
   LYNX: "#d4ac0d",
   WSWAN: "#2e86c1",
   COLECOVISION: "#6c3483",
+  XBOX360: "#107c10",
   PC: "#00a4ef",
 };
 
 export const PLATFORM_COMPANIES: Record<string, string> = {
   // PC / Windows
   PC: "PC",
+
+  // Xbox / Microsoft
+  XBOX360: "Xbox",
 
   // Nintendo
   NES: "Nintendo",
@@ -108,6 +112,7 @@ export const PLATFORM_NAMES: Record<string, string> = {
   LYNX: "Atari Lynx",
   WSWAN: "WonderSwan",
   COLECOVISION: "ColecoVision",
+  XBOX360: "Xbox 360",
   PC: "Juegos de PC",
 };
 
@@ -172,6 +177,11 @@ export const PLATFORM_LOGOS: Record<string, string> = {
   NEO_GEO: "/logos/NeoGeo/NeoGeo.png",
   NGP: "/logos/NeoGeo/NeoGeo.png",
   NEOGEOPOCKET: "/logos/NeoGeo/NeoGeo.png",
+
+  // Xbox / Microsoft
+  XBOX360: "/logos/Xbox/Xbox360.png",
+  XBOX_360: "/logos/Xbox/Xbox360.png",
+  X360: "/logos/Xbox/Xbox360.png",
 
   // PC / Windows
   PC: "/logos/PC/PC.png",

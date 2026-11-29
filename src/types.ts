@@ -120,9 +120,8 @@ export interface AppSettings {
 
 export type Section = "home" | "library" | "favorites" | "search" | "settings" | "genre" | "genres";
 
-export type SettingsTab = "library" | "appearance" | "graphics" | "sound" | "emulation" | "emulators" 
-| "integrations" | "profiles" | "system" | "pcexe";
-export type GraphicsConsole = "global" | "citra" | "pcsx2" | "dolphin" | "ppsspp" | "ps1" | "n64" | "nds";
+export type SettingsTab = "library" | "appearance" | "graphics" | "sound" | "emulation" | "integrations" | "system";
+export type GraphicsConsole = "global" | "rpcs3" | "eden" | "citra" | "pcsx2" | "dolphin" | "ppsspp" | "ps1" | "n64" | "nds";
 
 export type SortKey = "name" | "platform" | "last_played";
 

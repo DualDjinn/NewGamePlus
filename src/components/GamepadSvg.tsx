@@ -71,7 +71,7 @@ export const GamepadSvg: React.FC<Props> = ({
         viewBox="0 0 500 315"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        role="img"
+        role="group"
         aria-label={t("mapping.svgDiagram")}
       >
         <defs>
@@ -102,8 +102,8 @@ export const GamepadSvg: React.FC<Props> = ({
           </linearGradient>
 
           <linearGradient id="ngpTriggerActiveGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#38bdf8" />
-            <stop offset="100%" stopColor="#0284c7" />
+            <stop offset="0%" stopColor="var(--accent)" />
+            <stop offset="100%" stopColor="var(--accent)" />
           </linearGradient>
 
           {/* D-Pad Gradients */}
@@ -187,7 +187,7 @@ export const GamepadSvg: React.FC<Props> = ({
           {/* ── LEFT SHOULDER CLUSTER (ZL = Back/Top, L = Front/Bottom) ── */}
           <g
             className={`gp-interactive-btn ${isKeyActive("btn_l2") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("btn_l2")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "l2" })} data-selected={highlightedKey === "btn_l2"} data-live={livePressedKeys?.has("btn_l2")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("btn_l2"); } }} onClick={() => handleKeyClick("btn_l2")}
             cursor="pointer"
           >
             <rect
@@ -197,7 +197,7 @@ export const GamepadSvg: React.FC<Props> = ({
               height="24"
               rx="5"
               fill={isKeyActive("btn_l2") ? "url(#ngpTriggerActiveGrad)" : "url(#ngpTriggerDarkGrad)"}
-              stroke={isKeyActive("btn_l2") ? "#38bdf8" : "#1e293b"}
+              stroke={isKeyActive("btn_l2") ? "var(--accent)" : "#1e293b"}
               strokeWidth={isKeyActive("btn_l2") ? "2" : "1.2"}
               filter={isKeyActive("btn_l2") ? "url(#ngpActiveGlow)" : undefined}
             />
@@ -216,7 +216,7 @@ export const GamepadSvg: React.FC<Props> = ({
 
           <g
             className={`gp-interactive-btn ${isKeyActive("btn_l") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("btn_l")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "l" })} data-selected={highlightedKey === "btn_l"} data-live={livePressedKeys?.has("btn_l")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("btn_l"); } }} onClick={() => handleKeyClick("btn_l")}
             cursor="pointer"
           >
             <rect
@@ -226,7 +226,7 @@ export const GamepadSvg: React.FC<Props> = ({
               height="24"
               rx="4"
               fill={isKeyActive("btn_l") ? "url(#ngpTriggerActiveGrad)" : "url(#ngpTriggerDarkGrad)"}
-              stroke={isKeyActive("btn_l") ? "#38bdf8" : "#1e293b"}
+              stroke={isKeyActive("btn_l") ? "var(--accent)" : "#1e293b"}
               strokeWidth={isKeyActive("btn_l") ? "2" : "1.2"}
               filter={isKeyActive("btn_l") ? "url(#ngpActiveGlow)" : undefined}
             />
@@ -246,7 +246,7 @@ export const GamepadSvg: React.FC<Props> = ({
           {/* ── RIGHT SHOULDER CLUSTER (ZR = Back/Top, R = Front/Bottom) ── */}
           <g
             className={`gp-interactive-btn ${isKeyActive("btn_r2") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("btn_r2")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "r2" })} data-selected={highlightedKey === "btn_r2"} data-live={livePressedKeys?.has("btn_r2")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("btn_r2"); } }} onClick={() => handleKeyClick("btn_r2")}
             cursor="pointer"
           >
             <rect
@@ -256,7 +256,7 @@ export const GamepadSvg: React.FC<Props> = ({
               height="24"
               rx="5"
               fill={isKeyActive("btn_r2") ? "url(#ngpTriggerActiveGrad)" : "url(#ngpTriggerDarkGrad)"}
-              stroke={isKeyActive("btn_r2") ? "#38bdf8" : "#1e293b"}
+              stroke={isKeyActive("btn_r2") ? "var(--accent)" : "#1e293b"}
               strokeWidth={isKeyActive("btn_r2") ? "2" : "1.2"}
               filter={isKeyActive("btn_r2") ? "url(#ngpActiveGlow)" : undefined}
             />
@@ -275,7 +275,7 @@ export const GamepadSvg: React.FC<Props> = ({
 
           <g
             className={`gp-interactive-btn ${isKeyActive("btn_r") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("btn_r")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "r" })} data-selected={highlightedKey === "btn_r"} data-live={livePressedKeys?.has("btn_r")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("btn_r"); } }} onClick={() => handleKeyClick("btn_r")}
             cursor="pointer"
           >
             <rect
@@ -285,7 +285,7 @@ export const GamepadSvg: React.FC<Props> = ({
               height="24"
               rx="4"
               fill={isKeyActive("btn_r") ? "url(#ngpTriggerActiveGrad)" : "url(#ngpTriggerDarkGrad)"}
-              stroke={isKeyActive("btn_r") ? "#38bdf8" : "#1e293b"}
+              stroke={isKeyActive("btn_r") ? "var(--accent)" : "#1e293b"}
               strokeWidth={isKeyActive("btn_r") ? "2" : "1.2"}
               filter={isKeyActive("btn_r") ? "url(#ngpActiveGlow)" : undefined}
             />
@@ -311,13 +311,13 @@ export const GamepadSvg: React.FC<Props> = ({
           {/* Left Bumper (L) */}
           <g
             className={`gp-interactive-btn ${isKeyActive("btn_l") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("btn_l")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "l" })} data-selected={highlightedKey === "btn_l"} data-live={livePressedKeys?.has("btn_l")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("btn_l"); } }} onClick={() => handleKeyClick("btn_l")}
             cursor="pointer"
           >
             <path
               d="M 86 148 C 86 130, 98 120, 118 120 L 158 120 C 168 120, 172 126, 172 148 Z"
-              fill={isKeyActive("btn_l") ? "#0284c7" : "url(#ngpTriggerDarkGrad)"}
-              stroke={isKeyActive("btn_l") ? "#38bdf8" : "#475569"}
+              fill={isKeyActive("btn_l") ? "var(--accent)" : "url(#ngpTriggerDarkGrad)"}
+              stroke={isKeyActive("btn_l") ? "var(--accent)" : "#475569"}
               strokeWidth="1.2"
               filter={isKeyActive("btn_l") ? "url(#ngpActiveGlow)" : undefined}
             />
@@ -326,13 +326,13 @@ export const GamepadSvg: React.FC<Props> = ({
           {/* Right Bumper (R) */}
           <g
             className={`gp-interactive-btn ${isKeyActive("btn_r") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("btn_r")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "r" })} data-selected={highlightedKey === "btn_r"} data-live={livePressedKeys?.has("btn_r")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("btn_r"); } }} onClick={() => handleKeyClick("btn_r")}
             cursor="pointer"
           >
             <path
               d="M 414 148 C 414 130, 402 120, 382 120 L 342 120 C 332 120, 328 126, 328 148 Z"
-              fill={isKeyActive("btn_r") ? "#0284c7" : "url(#ngpTriggerDarkGrad)"}
-              stroke={isKeyActive("btn_r") ? "#38bdf8" : "#475569"}
+              fill={isKeyActive("btn_r") ? "var(--accent)" : "url(#ngpTriggerDarkGrad)"}
+              stroke={isKeyActive("btn_r") ? "var(--accent)" : "#475569"}
               strokeWidth="1.2"
               filter={isKeyActive("btn_r") ? "url(#ngpActiveGlow)" : undefined}
             />
@@ -363,12 +363,12 @@ export const GamepadSvg: React.FC<Props> = ({
 
           {/* ── MAIN SNES PILL BODY (COVERS BUMPERS AT TOP, STRAIGHT BASE AT BOTTOM) ── */}
           <path
-            d="M 130 130 
-               L 370 130 
-               C 405 130, 434 158, 434 193 
-               C 434 228, 405 256, 370 256 
-               L 130 256 
-               C 95 256, 66 228, 66 193 
+            d="M 130 130
+               L 370 130
+               C 405 130, 434 158, 434 193
+               C 434 228, 405 256, 370 256
+               L 130 256
+               C 95 256, 66 228, 66 193
                C 66 158, 95 130, 130 130 Z"
             fill="url(#ngpBodyGrad)"
             stroke="#9ca3af"
@@ -413,7 +413,7 @@ export const GamepadSvg: React.FC<Props> = ({
             fill="#475569"
             fontSize="10"
             fontWeight="900"
-            fontFamily="Impact, Arial Black, system-ui, sans-serif"
+            fontFamily="var(--font-title)"
             letterSpacing="0.08em"
             textAnchor="middle"
           >
@@ -436,7 +436,7 @@ export const GamepadSvg: React.FC<Props> = ({
           {/* D-Pad UP */}
           <g
             className={`gp-interactive-btn ${isKeyActive("dpad_up") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("dpad_up")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "dpad up" })} data-selected={highlightedKey === "dpad_up"} data-live={livePressedKeys?.has("dpad_up")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("dpad_up"); } }} onClick={() => handleKeyClick("dpad_up")}
             cursor="pointer"
           >
             <rect
@@ -445,7 +445,7 @@ export const GamepadSvg: React.FC<Props> = ({
               width="25"
               height="22.5"
               rx="2"
-              fill={isKeyActive("dpad_up") ? "#0284c7" : "transparent"}
+              fill={isKeyActive("dpad_up") ? "var(--accent)" : "transparent"}
               filter={isKeyActive("dpad_up") ? "url(#ngpActiveGlow)" : undefined}
             />
             <path d="M 135 165 L 128 174 H 142 Z" fill={isKeyActive("dpad_up") ? "#ffffff" : "#64748b"} />
@@ -454,7 +454,7 @@ export const GamepadSvg: React.FC<Props> = ({
           {/* D-Pad DOWN */}
           <g
             className={`gp-interactive-btn ${isKeyActive("dpad_down") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("dpad_down")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "dpad down" })} data-selected={highlightedKey === "dpad_down"} data-live={livePressedKeys?.has("dpad_down")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("dpad_down"); } }} onClick={() => handleKeyClick("dpad_down")}
             cursor="pointer"
           >
             <rect
@@ -463,7 +463,7 @@ export const GamepadSvg: React.FC<Props> = ({
               width="25"
               height="22.5"
               rx="2"
-              fill={isKeyActive("dpad_down") ? "#0284c7" : "transparent"}
+              fill={isKeyActive("dpad_down") ? "var(--accent)" : "transparent"}
               filter={isKeyActive("dpad_down") ? "url(#ngpActiveGlow)" : undefined}
             />
             <path d="M 135 221 L 128 212 H 142 Z" fill={isKeyActive("dpad_down") ? "#ffffff" : "#64748b"} />
@@ -472,7 +472,7 @@ export const GamepadSvg: React.FC<Props> = ({
           {/* D-Pad LEFT */}
           <g
             className={`gp-interactive-btn ${isKeyActive("dpad_left") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("dpad_left")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "dpad left" })} data-selected={highlightedKey === "dpad_left"} data-live={livePressedKeys?.has("dpad_left")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("dpad_left"); } }} onClick={() => handleKeyClick("dpad_left")}
             cursor="pointer"
           >
             <rect
@@ -481,7 +481,7 @@ export const GamepadSvg: React.FC<Props> = ({
               width="22.5"
               height="25"
               rx="2"
-              fill={isKeyActive("dpad_left") ? "#0284c7" : "transparent"}
+              fill={isKeyActive("dpad_left") ? "var(--accent)" : "transparent"}
               filter={isKeyActive("dpad_left") ? "url(#ngpActiveGlow)" : undefined}
             />
             <path d="M 107 193 L 116 186 V 200 Z" fill={isKeyActive("dpad_left") ? "#ffffff" : "#64748b"} />
@@ -490,7 +490,7 @@ export const GamepadSvg: React.FC<Props> = ({
           {/* D-Pad RIGHT */}
           <g
             className={`gp-interactive-btn ${isKeyActive("dpad_right") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("dpad_right")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "dpad right" })} data-selected={highlightedKey === "dpad_right"} data-live={livePressedKeys?.has("dpad_right")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("dpad_right"); } }} onClick={() => handleKeyClick("dpad_right")}
             cursor="pointer"
           >
             <rect
@@ -499,7 +499,7 @@ export const GamepadSvg: React.FC<Props> = ({
               width="22.5"
               height="25"
               rx="2"
-              fill={isKeyActive("dpad_right") ? "#0284c7" : "transparent"}
+              fill={isKeyActive("dpad_right") ? "var(--accent)" : "transparent"}
               filter={isKeyActive("dpad_right") ? "url(#ngpActiveGlow)" : undefined}
             />
             <path d="M 163 193 L 154 186 V 200 Z" fill={isKeyActive("dpad_right") ? "#ffffff" : "#64748b"} />
@@ -508,7 +508,7 @@ export const GamepadSvg: React.FC<Props> = ({
           {/* ── CENTER: SELECT & START PILLS ── */}
           <g
             className={`gp-interactive-btn ${isKeyActive("btn_select") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("btn_select")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "select" })} data-selected={highlightedKey === "btn_select"} data-live={livePressedKeys?.has("btn_select")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("btn_select"); } }} onClick={() => handleKeyClick("btn_select")}
             cursor="pointer"
           >
             <rect
@@ -518,8 +518,8 @@ export const GamepadSvg: React.FC<Props> = ({
               height="10"
               rx="5"
               transform="rotate(-30, 233, 193)"
-              fill={isKeyActive("btn_select") ? "#0284c7" : "url(#ngpPillGrad)"}
-              stroke={isKeyActive("btn_select") ? "#38bdf8" : "#0f172a"}
+              fill={isKeyActive("btn_select") ? "var(--accent)" : "url(#ngpPillGrad)"}
+              stroke={isKeyActive("btn_select") ? "var(--accent)" : "#0f172a"}
               strokeWidth="1.2"
               filter={isKeyActive("btn_select") ? "url(#ngpActiveGlow)" : undefined}
             />
@@ -539,7 +539,7 @@ export const GamepadSvg: React.FC<Props> = ({
 
           <g
             className={`gp-interactive-btn ${isKeyActive("btn_start") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("btn_start")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "start" })} data-selected={highlightedKey === "btn_start"} data-live={livePressedKeys?.has("btn_start")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("btn_start"); } }} onClick={() => handleKeyClick("btn_start")}
             cursor="pointer"
           >
             <rect
@@ -549,8 +549,8 @@ export const GamepadSvg: React.FC<Props> = ({
               height="10"
               rx="5"
               transform="rotate(-30, 267, 193)"
-              fill={isKeyActive("btn_start") ? "#0284c7" : "url(#ngpPillGrad)"}
-              stroke={isKeyActive("btn_start") ? "#38bdf8" : "#0f172a"}
+              fill={isKeyActive("btn_start") ? "var(--accent)" : "url(#ngpPillGrad)"}
+              stroke={isKeyActive("btn_start") ? "var(--accent)" : "#0f172a"}
               strokeWidth="1.2"
               filter={isKeyActive("btn_start") ? "url(#ngpActiveGlow)" : undefined}
             />
@@ -572,7 +572,7 @@ export const GamepadSvg: React.FC<Props> = ({
           {/* Left Analog Stick (L3) */}
           <g
             className={`gp-interactive-btn ${isLeftStickActive ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("btn_l3")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "l3" })} data-selected={highlightedKey === "btn_l3"} data-live={livePressedKeys?.has("btn_l3")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("btn_l3"); } }} onClick={() => handleKeyClick("btn_l3")}
             cursor="pointer"
           >
             <circle cx="190" cy="250" r="23" fill="#0f172a" stroke="#334155" strokeWidth="1.5" />
@@ -581,7 +581,7 @@ export const GamepadSvg: React.FC<Props> = ({
               cy="250"
               r="19"
               fill="url(#ngpStickRimGrad)"
-              stroke={isLeftStickActive ? "#38bdf8" : "#475569"}
+              stroke={isLeftStickActive ? "var(--accent)" : "#475569"}
               strokeWidth={isLeftStickActive ? "2.5" : "1.5"}
               filter={isLeftStickActive ? "url(#ngpActiveGlow)" : undefined}
             />
@@ -589,7 +589,7 @@ export const GamepadSvg: React.FC<Props> = ({
             <text
               x="190"
               y="253.5"
-              fill={isLeftStickActive ? "#38bdf8" : "#cbd5e1"}
+              fill={isLeftStickActive ? "var(--accent)" : "#cbd5e1"}
               fontSize="8"
               fontWeight="900"
               fontFamily="system-ui, -apple-system, sans-serif"
@@ -602,7 +602,7 @@ export const GamepadSvg: React.FC<Props> = ({
           {/* Right Analog Stick (R3) */}
           <g
             className={`gp-interactive-btn ${isRightStickActive ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("btn_r3")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "r3" })} data-selected={highlightedKey === "btn_r3"} data-live={livePressedKeys?.has("btn_r3")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("btn_r3"); } }} onClick={() => handleKeyClick("btn_r3")}
             cursor="pointer"
           >
             <circle cx="310" cy="250" r="23" fill="#0f172a" stroke="#334155" strokeWidth="1.5" />
@@ -611,7 +611,7 @@ export const GamepadSvg: React.FC<Props> = ({
               cy="250"
               r="19"
               fill="url(#ngpStickRimGrad)"
-              stroke={isRightStickActive ? "#38bdf8" : "#475569"}
+              stroke={isRightStickActive ? "var(--accent)" : "#475569"}
               strokeWidth={isRightStickActive ? "2.5" : "1.5"}
               filter={isRightStickActive ? "url(#ngpActiveGlow)" : undefined}
             />
@@ -619,7 +619,7 @@ export const GamepadSvg: React.FC<Props> = ({
             <text
               x="310"
               y="253.5"
-              fill={isRightStickActive ? "#38bdf8" : "#cbd5e1"}
+              fill={isRightStickActive ? "var(--accent)" : "#cbd5e1"}
               fontSize="8"
               fontWeight="900"
               fontFamily="system-ui, -apple-system, sans-serif"
@@ -659,7 +659,7 @@ export const GamepadSvg: React.FC<Props> = ({
           {/* Button X (Top - Royal Blue, diameter 19, radius 9.5) */}
           <g
             className={`gp-interactive-btn ${isKeyActive("btn_x") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("btn_x")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "x" })} data-selected={highlightedKey === "btn_x"} data-live={livePressedKeys?.has("btn_x")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("btn_x"); } }} onClick={() => handleKeyClick("btn_x")}
             cursor="pointer"
           >
             <circle
@@ -688,7 +688,7 @@ export const GamepadSvg: React.FC<Props> = ({
           {/* Button Y (Left - Emerald Green, diameter 19, radius 9.5) */}
           <g
             className={`gp-interactive-btn ${isKeyActive("btn_y") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("btn_y")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "y" })} data-selected={highlightedKey === "btn_y"} data-live={livePressedKeys?.has("btn_y")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("btn_y"); } }} onClick={() => handleKeyClick("btn_y")}
             cursor="pointer"
           >
             <circle
@@ -717,7 +717,7 @@ export const GamepadSvg: React.FC<Props> = ({
           {/* Button B (Bottom - Golden Yellow, diameter 19, radius 9.5) */}
           <g
             className={`gp-interactive-btn ${isKeyActive("btn_b") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("btn_b")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "b" })} data-selected={highlightedKey === "btn_b"} data-live={livePressedKeys?.has("btn_b")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("btn_b"); } }} onClick={() => handleKeyClick("btn_b")}
             cursor="pointer"
           >
             <circle
@@ -746,7 +746,7 @@ export const GamepadSvg: React.FC<Props> = ({
           {/* Button A (Right - Crimson Red, diameter 19, radius 9.5) */}
           <g
             className={`gp-interactive-btn ${isKeyActive("btn_a") ? "gp-active" : ""}`}
-            onClick={() => handleKeyClick("btn_a")}
+            role="button" tabIndex={0} aria-label={t("mapping.reassign", { label: "a" })} data-selected={highlightedKey === "btn_a"} data-live={livePressedKeys?.has("btn_a")} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleKeyClick("btn_a"); } }} onClick={() => handleKeyClick("btn_a")}
             cursor="pointer"
           >
             <circle

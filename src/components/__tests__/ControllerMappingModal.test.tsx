@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import ControllerMappingModal from "../ControllerMappingModal";
 import * as tauriLib from "../../lib/tauri";
 
@@ -29,6 +29,7 @@ vi.mock("../../lib/tauri", async () => {
 describe("ControllerMappingModal Component", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
   });
 
   it("renders nothing when isOpen is false", () => {
@@ -78,10 +79,10 @@ describe("ControllerMappingModal Component", () => {
     render(<ControllerMappingModal isOpen={true} onClose={vi.fn()} />);
     await waitFor(() => expect(tauriLib.getControllerMapping).toHaveBeenCalled());
 
-    expect(screen.getByText("Cruceta (D-pad)")).toBeInTheDocument();
-    expect(screen.getByText("Stick Izquierdo (ejes)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Cruceta" }));
     // Use the accessible button names from the mock mapping (Botón 12 = Cruceta Arriba, Eje +0 = Stick Izq. Eje X + (derecha))
     expect(screen.getByRole("button", { name: "Botón 12" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Sticks" }));
     expect(screen.getByRole("button", { name: "Eje +0" })).toBeInTheDocument();
   });
 
@@ -141,6 +142,7 @@ describe("ControllerMappingModal Component", () => {
     await waitFor(() => expect(tauriLib.getControllerMapping).toHaveBeenCalled());
 
     // Click "+ Nuevo Perfil"
+    fireEvent.click(screen.getByRole("button", { name: "Opciones de perfil" }));
     const addProfileBtn = screen.getByRole("button", { name: /\+ Nuevo Perfil/i });
     fireEvent.click(addProfileBtn);
 
@@ -159,5 +161,99 @@ describe("ControllerMappingModal Component", () => {
     const select = screen.getByRole("combobox") as HTMLSelectElement;
     expect(select.value).toBe("Lucha Arcade");
   });
+  it("groups fields and runs a skippable setup wizard", async () => {
+    render(<ControllerMappingModal isOpen onClose={vi.fn()} />);
+    await waitFor(() => expect(tauriLib.getControllerMapping).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("tab", { name: "Sticks" }));
+    expect(screen.getAllByText("L3").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Configurar todos" }));
+    expect(screen.getByText("1 / 20")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Omitir" }));
+    expect(screen.getByText("2 / 20")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar captura" }));
+    expect(screen.queryByText("2 / 20")).not.toBeInTheDocument();
+  });
+  it("does not reload backend when changing players", async () => {
+    render(<ControllerMappingModal isOpen onClose={vi.fn()} />);
+    await waitFor(() => expect(tauriLib.getControllerMapping).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Jugador 2" }));
+    expect(tauriLib.getControllerMapping).toHaveBeenCalledTimes(1);
+  });
+
+  it("stages profile changes and warns before discarding", async () => {
+    const onClose = vi.fn();
+    render(<ControllerMappingModal isOpen onClose={onClose} />);
+    await waitFor(() => expect(screen.getByRole("combobox")).toBeEnabled());
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Nintendo (Retro)" } });
+    expect(localStorage.getItem("gameflix_player_active_profiles")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Descartar cambios" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not persist local drafts when backend save fails", async () => {
+    vi.mocked(tauriLib.saveControllerMapping).mockRejectedValueOnce(new Error("offline"));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<ControllerMappingModal isOpen onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole("combobox")).toBeEnabled());
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Nintendo (Retro)" } });
+    fireEvent.click(screen.getByRole("button", { name: /Guardar Mapeo/i }));
+    await waitFor(() => expect(screen.getByText(/offline/)).toBeInTheDocument());
+    expect(localStorage.getItem("gameflix_player_mappings")).toBeNull();
+    error.mockRestore();
+  });
+
+  it("captures only after release, advances the wizard and cancels on disconnect", async () => {
+    const callbacks = new Map<number, FrameRequestCallback>(); let id = 0;
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation(cb => { callbacks.set(++id, cb); return id; });
+    const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(key => { callbacks.delete(key); });
+    const pad = { id: "Xbox", mapping: "standard", buttons: Array.from({length: 17}, () => ({pressed: false, value: 0})), axes: [0, 0] };
+    let connected = true;
+    const pads = vi.spyOn(navigator, "getGamepads").mockImplementation(() => connected ? [pad as unknown as Gamepad] : []);
+    const tick = () => act(() => { const frame = [...callbacks.values()]; callbacks.clear(); frame.forEach(cb => cb(0)); });
+    try {
+      render(<ControllerMappingModal isOpen onClose={vi.fn()} />);
+      await waitFor(() => expect(screen.getByRole("combobox")).toBeEnabled());
+      pad.buttons[0].pressed = true;
+      fireEvent.click(screen.getByRole("button", { name: "Configurar todos" }));
+      tick(); expect(screen.getByText("1 / 20")).toBeInTheDocument();
+      pad.buttons[0].pressed = false; tick();
+      pad.buttons[5].pressed = true; tick();
+      expect(screen.getByText("2 / 20")).toBeInTheDocument();
+      tick(); expect(screen.getByText("2 / 20")).toBeInTheDocument();
+      connected = false; tick();
+      expect(screen.queryByText("2 / 20")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /Guardar Mapeo/i }));
+      await waitFor(() => expect(tauriLib.saveControllerMapping).toHaveBeenCalledTimes(1));
+      expect(tauriLib.saveControllerMapping).toHaveBeenCalledWith(expect.objectContaining({btn_x: "5"}));
+    } finally { raf.mockRestore(); caf.mockRestore(); pads.mockRestore(); }
+  });
+
+  it("completes all wizard groups including signed axes", async () => {
+    const callbacks = new Map<number, FrameRequestCallback>(); let id = 0;
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation(cb => { callbacks.set(++id, cb); return id; });
+    const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(key => { callbacks.delete(key); });
+    const pad = {id: "Xbox", mapping: "standard", buttons: Array.from({length: 17}, () => ({pressed: false, value: 0})), axes: [0, 0]};
+    const pads = vi.spyOn(navigator, "getGamepads").mockReturnValue([pad as unknown as Gamepad]);
+    const tick = () => act(() => { const frame = [...callbacks.values()]; callbacks.clear(); frame.forEach(cb => cb(0)); });
+    try {
+      render(<ControllerMappingModal isOpen onClose={vi.fn()} />);
+      await waitFor(() => expect(screen.getByRole("combobox")).toBeEnabled());
+      fireEvent.click(screen.getByRole("button", {name: "Configurar todos"}));
+      for (let step = 0; step < 20; step++) {
+        expect(screen.getByText((step + 1) + " / 20")).toBeInTheDocument();
+        pad.buttons.forEach(button => { button.pressed = false; }); pad.axes = [0, 0]; tick();
+        if (step >= 10 && step <= 13) pad.axes[step < 12 ? 0 : 1] = step % 2 === 0 ? -0.9 : 0.9;
+        else pad.buttons[5].pressed = true;
+        tick();
+      }
+      expect(screen.queryByRole("button", {name: "Cancelar captura"})).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", {name: /Guardar Mapeo/i}));
+      await waitFor(() => expect(tauriLib.saveControllerMapping).toHaveBeenCalledTimes(1));
+      expect(tauriLib.saveControllerMapping).toHaveBeenCalledWith(expect.objectContaining({l_stick_x_minus: "-0",l_stick_x_plus: "+0",l_stick_y_minus: "-1",l_stick_y_plus: "+1",btn_start: "5"}));
+    } finally {raf.mockRestore();caf.mockRestore();pads.mockRestore();}
+  });
+
 });
 

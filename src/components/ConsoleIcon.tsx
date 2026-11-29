@@ -292,6 +292,28 @@ export const ConsoleIcon: React.FC<ConsoleIconProps> = ({
     );
   }
 
+  // Xbox / Xbox 360
+  if (p === "XBOX360" || p === "XBOX 360" || p.includes("XBOX")) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke={color}
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={className}
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="9.5" />
+        <path d="M6.8 6.5c2.2 1.8 4 4.2 5.2 6.8 1.2-2.6 3-5 5.2-6.8" />
+        <path d="M6.5 17.8c1.4-2.8 3.2-5 5.5-6.6 2.3 1.6 4.1 3.8 5.5 6.6" />
+      </svg>
+    );
+  }
+
   // PC / Windows
   if (p === "PC" || p.includes("WINDOWS") || p.includes("JUEGOS DE PC")) {
     return (

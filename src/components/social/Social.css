@@ -1,0 +1,907 @@
+/* ============================================================================
+   NewGame+ Social, 1-on-1 Chat Drawer, Friend Profiles & Privacy UI
+   ============================================================================ */
+
+/* Header Trigger Button */
+.social-header-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  min-width: 38px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: rgba(18, 22, 34, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  backdrop-filter: blur(12px);
+}
+
+.social-header-btn:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(26, 33, 52, 0.92);
+}
+
+.social-header-btn.active {
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.65);
+  background: rgba(16, 185, 129, 0.14);
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.28);
+}
+
+.social-header-online-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.8);
+}
+
+.social-header-online-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.social-header-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.55);
+  border: 2px solid #0b0f19;
+}
+
+/* ============================================================================
+   SLIDE-OVER DRAWER (Right column overlay, above bottom gamepad hint bar)
+   ============================================================================ */
+.social-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 190;
+  background: transparent;
+}
+
+.social-drawer {
+  position: fixed;
+  top: 72px;
+  right: 12px;
+  bottom: 62px;
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  z-index: 200;
+  background: rgba(13, 18, 30, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  box-shadow: -12px 16px 42px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: socialDrawerIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  color: #f1f5f9;
+}
+
+@keyframes socialDrawerIn {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.social-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(18, 24, 38, 0.72);
+  flex-shrink: 0;
+}
+
+.social-drawer-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.social-drawer-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.social-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.social-icon-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.social-drawer-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.social-drawer-subtitle {
+  font-size: 11px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.social-drawer-subtitle.playing {
+  color: #34d399;
+  font-weight: 600;
+}
+
+/* Avatar + Status Dot */
+.social-avatar-wrap {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+}
+
+.social-avatar-wrap.lg {
+  width: 64px;
+  height: 64px;
+}
+
+.social-avatar-img,
+.social-avatar-fallback {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+}
+
+.social-avatar-fallback {
+  background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+  color: #f8fafc;
+  font-weight: 800;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.social-avatar-wrap.lg .social-avatar-fallback {
+  font-size: 24px;
+}
+
+.social-status-dot {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid #0d121e;
+}
+
+.social-status-dot.online {
+  background: #10b981;
+}
+
+.social-status-dot.away {
+  background: #f59e0b;
+}
+
+.social-status-dot.offline {
+  background: #475569;
+}
+
+/* Search & Body */
+.social-drawer-search {
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  flex-shrink: 0;
+}
+
+.social-input {
+  width: 100%;
+  background: rgba(8, 12, 22, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9px;
+  padding: 8px 12px;
+  color: #f8fafc;
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.social-input:focus {
+  border-color: rgba(16, 185, 129, 0.65);
+}
+
+.social-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.social-section-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: #64748b;
+  padding: 8px 6px 4px;
+}
+
+/* Friend Row */
+.social-friend-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  border: 1px solid transparent;
+}
+
+.social-friend-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+.social-friend-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.social-friend-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.social-friend-sub {
+  font-size: 11px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.social-friend-sub.playing {
+  color: #34d399;
+}
+
+.social-unread-pill {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: #10b981;
+  color: #032219;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Request Row */
+.social-request-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.social-btn-sm {
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.social-btn-sm:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.social-btn-sm.primary {
+  background: #10b981;
+  border-color: #10b981;
+  color: #042117;
+}
+
+.social-btn-sm.primary:hover {
+  background: #34d399;
+}
+
+.social-btn-sm.danger {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+
+.social-btn-sm.danger:hover {
+  background: rgba(239, 68, 68, 0.25);
+}
+
+/* Chat Messages */
+.social-chat-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.social-msg-row {
+  display: flex;
+  flex-direction: column;
+  max-width: 84%;
+}
+
+.social-msg-row.outgoing {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.social-msg-row.incoming {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.social-msg-bubble {
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.42;
+  word-break: break-word;
+}
+
+.social-msg-row.incoming .social-msg-bubble {
+  background: #1b2436;
+  color: #f1f5f9;
+  border-bottom-left-radius: 4px;
+}
+
+.social-msg-row.outgoing .social-msg-bubble {
+  background: linear-gradient(135deg, #10b981 0%, #0d9488 100%);
+  color: #032219;
+  font-weight: 500;
+  border-bottom-right-radius: 4px;
+}
+
+.social-msg-time {
+  font-size: 10px;
+  margin-top: 3px;
+  color: #64748b;
+  padding: 0 4px;
+}
+
+/* Game Share & Netplay Card inside message */
+.social-msg-game-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 8px;
+  border-radius: 9px;
+  background: rgba(8, 12, 22, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.social-msg-game-cover {
+  width: 38px;
+  height: 50px;
+  border-radius: 5px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.social-msg-game-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.social-msg-game-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.social-msg-game-platform {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+/* Chat Input Footer */
+.social-chat-footer {
+  padding: 10px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(11, 15, 25, 0.9);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.social-send-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  border: none;
+  background: #10b981;
+  color: #032219;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.social-send-btn:hover:not(:disabled) {
+  background: #34d399;
+  transform: scale(1.04);
+}
+
+.social-send-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Empty / Logged-out state */
+.social-empty-box {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 28px 22px;
+  gap: 12px;
+  color: #94a3b8;
+}
+
+.social-empty-box h3 {
+  color: #f8fafc;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.social-empty-box p {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.social-primary-btn {
+  padding: 9px 18px;
+  border-radius: 9px;
+  border: none;
+  background: #10b981;
+  color: #032219;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.social-primary-btn:hover:not(:disabled) {
+  background: #34d399;
+}
+
+.social-primary-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.social-code-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  margin-bottom: 6px;
+}
+
+.social-code-value {
+  font-family: monospace;
+  font-size: 15px;
+  font-weight: 800;
+  color: #34d399;
+  letter-spacing: 1px;
+}
+
+/* ============================================================================
+   NON-INVASIVE TOP-RIGHT TOASTS (Never overlaps bottom gamepad hints)
+   ============================================================================ */
+.social-toast-stack {
+  position: fixed;
+  top: 74px;
+  right: 16px;
+  z-index: 260;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 310px;
+  pointer-events: none;
+}
+
+.social-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 22, 36, 0.96);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(16px);
+  cursor: pointer;
+  animation: socialDrawerIn 0.2s ease;
+}
+
+.social-toast-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.social-toast-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.social-toast-preview {
+  font-size: 11.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ============================================================================
+   MODALS (Auth, Privacy Settings, Friend Profile)
+   ============================================================================ */
+.social-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: rgba(4, 7, 14, 0.76);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.social-modal {
+  width: 440px;
+  max-width: 100%;
+  max-height: 86vh;
+  background: #0f1524;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #f1f5f9;
+}
+
+.social-modal.wide {
+  width: 760px;
+}
+
+.social-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.social-modal-header h2 {
+  font-size: 16px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.social-modal-body {
+  padding: 18px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.social-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.social-form-field label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.social-error-banner {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+  font-size: 12px;
+}
+
+.social-info-banner {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #6ee7b7;
+  font-size: 12px;
+}
+
+/* Privacy Switch Rows */
+.social-privacy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.social-privacy-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.social-privacy-row-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.social-privacy-row-desc {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.social-toggle {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 9999px;
+  border: none;
+  background: #334155;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.18s ease;
+}
+
+.social-toggle.on {
+  background: #10b981;
+}
+
+.social-toggle::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.18s ease;
+}
+
+.social-toggle.on::after {
+  transform: translateX(18px);
+}
+
+/* Friend Profile Modal */
+.friend-profile-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(15, 23, 42, 0.6) 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.friend-profile-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 20px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.friend-profile-tab {
+  padding: 8px 14px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s ease;
+}
+
+.friend-profile-tab.active {
+  color: #34d399;
+  border-bottom-color: #10b981;
+}
+
+.friend-library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.friend-game-tile {
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.friend-game-tile-cover {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  background: #141c2e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.friend-game-tile-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.friend-game-common-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(16, 185, 129, 0.92);
+  color: #032219;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.friend-game-tile-body {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.friend-game-tile-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.friend-game-tile-meta {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.friend-ach-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.friend-ach-bar-bg {
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  margin-top: 5px;
+}
+
+.friend-ach-bar-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #10b981 0%, #38bdf8 100%);
+}
+
+.friend-private-box {
+  padding: 36px 20px;
+  text-align: center;
+  color: #94a3b8;
+  font-size: 13px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+}

@@ -8,6 +8,8 @@ import { PLATFORM_COLORS } from "../lib/platforms";
 import { ConsoleIcon } from "./ConsoleIcon";
 import { VinylPlayer } from "./VinylPlayer";
 import { GearIcon, SearchIcon, CloseIcon, CastIcon, MaximizeIcon, MinimizeIcon } from "./icons";
+import { useSocial } from "../context/SocialContext";
+import "./social/Social.css";
 
 export interface AppHeaderProps {
   section: Section;
@@ -41,6 +43,36 @@ export interface AppHeaderProps {
 // ponytail: extraído de App.tsx sin cambios de lógica; solo recibe props.
 export default function AppHeader(props: AppHeaderProps) {
   const { t, i18n } = useTranslation();
+  const {
+    profile: socialProfile,
+    drawerOpen: socialDrawerOpen,
+    setDrawerOpen: setSocialDrawerOpen,
+    totalUnread: socialUnread,
+    onlineFriendsCount,
+  } = useSocial();
+
+  const socialTriggerBtn = (
+    <button
+      type="button"
+      className={`social-header-btn ${socialDrawerOpen ? "active" : ""}`}
+      onClick={() => setSocialDrawerOpen((v) => !v)}
+      title={socialProfile ? `Social · ${socialProfile.display_name}` : "Social y Chat 1 a 1"}
+      aria-label="Social y Chat"
+    >
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      </svg>
+      {socialProfile && onlineFriendsCount > 0 && (
+        <>
+          <span className="social-header-online-dot" />
+          <span className="social-header-online-count">{onlineFriendsCount}</span>
+        </>
+      )}
+      {socialUnread > 0 && (
+        <span className="social-header-badge">{socialUnread > 99 ? "99+" : socialUnread}</span>
+      )}
+    </button>
+  );
   const {
     section, setSection, layoutStyle, games,
     searchQuery, setSearchQuery, searchDropdownOpen, setSearchDropdownOpen,
@@ -260,9 +292,13 @@ export default function AppHeader(props: AppHeaderProps) {
 
       <div className="app-header-right">
         {layoutStyle === "immersive" || layoutStyle === "arcade" ? (
-          <VinylPlayer games={games} mode="navbar" />
+          <>
+            <VinylPlayer games={games} mode="navbar" />
+            {socialTriggerBtn}
+          </>
         ) : (
           <div className="app-header-actions">
+            {socialTriggerBtn}
             <button
               type="button"
               className="app-fullscreen-btn"

@@ -27,5 +27,6 @@ export const PLATFORM_CORES: Record<string, string[]> = {
   WSWAN: ["mednafen_wswan"],
   COLECOVISION: ["gearcoleco"],
   VB: ["mednafen_vb"],
+  XBOX360: ["pc"],
   PC: ["pc"],
 };

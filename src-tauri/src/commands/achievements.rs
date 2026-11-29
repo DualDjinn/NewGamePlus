@@ -220,3 +220,34 @@ pub async fn refresh_game_achievements(rom_path: String) -> Result<Option<RAGame
         .await
         .map_err(|e| format!("Tarea de actualización de logros falló: {}", e))?
 }
+
+#[tauri::command]
+pub fn get_cached_achievements_summary() -> Result<Vec<RAGameProgress>, String> {
+    let cache_dir = achievements::get_achievements_cache_dir();
+    let entries = match std::fs::read_dir(&cache_dir) {
+        Ok(e) => e,
+        Err(_) => return Ok(Vec::new()),
+    };
+
+    let mut results = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("json") {
+            continue;
+        }
+        let stem = match path.file_stem().and_then(|s| s.to_str()) {
+            Some(s) if s.chars().all(|c| c.is_ascii_digit()) => s,
+            _ => continue,
+        };
+        if stem.parse::<u32>().is_err() {
+            continue;
+        }
+        if let Ok(content) = std::fs::read_to_string(&path) {
+            if let Ok(progress) = serde_json::from_str::<RAGameProgress>(&content) {
+                results.push(progress);
+            }
+        }
+    }
+
+    Ok(results)
+}
