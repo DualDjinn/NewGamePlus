@@ -20,6 +20,7 @@ import type {
   FriendRequestEntry,
   FriendshipRow,
   GameSharePayload,
+  LiveGamePresence,
   LivePresenceState,
   NetplayInvitePayload,
   PrivacySettings,
@@ -118,13 +119,39 @@ export function SocialProvider({
   const activeChatRef = useRef(activeChatFriendId);
   const profilesByIdRef = useRef(profilesById);
   const gamesRef = useRef(games);
+  const profileRef = useRef(profile);
+  const activeGameRef = useRef<LiveGamePresence | null>(null);
+  const isIdleRef = useRef(false);
 
   drawerOpenRef.current = drawerOpen;
   activeChatRef.current = activeChatFriendId;
   profilesByIdRef.current = profilesById;
   gamesRef.current = games;
+  profileRef.current = profile;
 
-  const { activeGame, isIdle } = useLocalGamePresence();
+  const trackCurrentPresence = useCallback((overrideGame?: LiveGamePresence | null) => {
+    const channel = presenceChannelRef.current;
+    const currentProfile = profileRef.current;
+    if (!channel || !currentProfile) return;
+    const gameToTrack = overrideGame !== undefined ? overrideGame : activeGameRef.current;
+    const payload = buildPresencePayload(currentProfile, gameToTrack, isIdleRef.current);
+    if (payload) {
+      void channel.track(payload);
+    } else {
+      void channel.untrack();
+    }
+  }, []);
+
+  const { activeGame, isIdle } = useLocalGamePresence({
+    gamesRef,
+    onActiveGameChange: (nextGame) => {
+      activeGameRef.current = nextGame;
+      trackCurrentPresence(nextGame);
+    },
+  });
+
+  activeGameRef.current = activeGame;
+  isIdleRef.current = isIdle;
 
   const pushToast = useCallback((toast: Omit<SocialToastItem, "id">) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -449,7 +476,12 @@ export function SocialProvider({
       })
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
-          const payload = buildPresencePayload(profile, activeGame, isIdle);
+          const currentProfile = profileRef.current;
+          const payload = buildPresencePayload(
+            currentProfile,
+            activeGameRef.current,
+            isIdleRef.current,
+          );
           if (payload) {
             void channel.track(payload);
           } else {

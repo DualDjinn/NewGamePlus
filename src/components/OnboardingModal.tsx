@@ -6,6 +6,15 @@ import {
   saveRACredentials,
   setCheevosHardcore,
 } from "../lib/tauri";
+import {
+  CheckIcon,
+  FolderIcon,
+  GamepadIcon,
+  InfoIcon,
+  LightbulbIcon,
+  PaletteIcon,
+  TrophyIcon,
+} from "./icons";
 import "./OnboardingModal.css";
 
 interface OnboardingModalProps {
@@ -119,7 +128,7 @@ export default function OnboardingModal({
                   idx === currentStep ? "active" : idx < currentStep ? "completed" : ""
                 }`}
               >
-                {idx < currentStep ? "✓" : idx + 1}
+                {idx < currentStep ? <CheckIcon size={14} /> : idx + 1}
               </div>
               {idx < TOTAL_STEPS - 1 && (
                 <div
@@ -146,7 +155,7 @@ export default function OnboardingModal({
             <div className="onboarding-body">
               <div className="onboarding-features-list">
                 <div className="onboarding-feature-item">
-                  <span className="onboarding-feature-icon">📁</span>
+                  <span className="onboarding-feature-icon"><FolderIcon size={20} /></span>
                   <div>
                     <div className="onboarding-feature-title">{t("onboarding.featIndex")}</div>
                     <p className="onboarding-feature-desc">
@@ -156,7 +165,7 @@ export default function OnboardingModal({
                 </div>
 
                 <div className="onboarding-feature-item">
-                  <span className="onboarding-feature-icon">🎨</span>
+                  <span className="onboarding-feature-icon"><PaletteIcon size={20} /></span>
                   <div>
                     <div className="onboarding-feature-title">{t("onboarding.featPosters")}</div>
                     <p className="onboarding-feature-desc">
@@ -166,7 +175,7 @@ export default function OnboardingModal({
                 </div>
 
                 <div className="onboarding-feature-item">
-                  <span className="onboarding-feature-icon">🏆</span>
+                  <span className="onboarding-feature-icon"><TrophyIcon size={20} /></span>
                   <div>
                     <div className="onboarding-feature-title">{t("onboarding.featAchievements")}</div>
                     <p className="onboarding-feature-desc">
@@ -176,7 +185,7 @@ export default function OnboardingModal({
                 </div>
 
                 <div className="onboarding-feature-item">
-                  <span className="onboarding-feature-icon">🎮</span>
+                  <span className="onboarding-feature-icon"><GamepadIcon size={20} /></span>
                   <div>
                     <div className="onboarding-feature-title">{t("onboarding.featGamepad")}</div>
                     <p className="onboarding-feature-desc">
@@ -233,7 +242,7 @@ export default function OnboardingModal({
                 )}
 
                 <p style={{ fontSize: "0.82rem", color: "#94a3b8", margin: 0, lineHeight: 1.4 }}>
-                  💡 <strong>{t("onboarding.tip")}</strong> {t("onboarding.romTip")}
+                  <LightbulbIcon size={15} /> <strong>{t("onboarding.tip")}</strong> {t("onboarding.romTip")}
                 </p>
               </div>
             </div>
@@ -305,7 +314,7 @@ export default function OnboardingModal({
               </div>
 
               <p style={{ fontSize: "0.82rem", color: "#94a3b8", margin: 0 }}>
-                ℹ️ <em>{t("onboarding.optionalStep")}</em>
+                <InfoIcon size={15} /> <em>{t("onboarding.optionalStep")}</em>
               </p>
             </div>
           </>
@@ -400,7 +409,7 @@ export default function OnboardingModal({
               </div>
 
               <p style={{ fontSize: "0.82rem", color: "#94a3b8", margin: 0 }}>
-                ℹ️ <em>{t("onboarding.noAccountYet")}</em>
+                <InfoIcon size={15} /> <em>{t("onboarding.noAccountYet")}</em>
               </p>
             </div>
           </>

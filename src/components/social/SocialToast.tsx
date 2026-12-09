@@ -1,4 +1,5 @@
 import { useSocial } from "../../context/SocialContext";
+import { CloseIcon } from "../icons";
 import "./Social.css";
 
 export default function SocialToast() {
@@ -44,7 +45,7 @@ export default function SocialToast() {
               dismissToast(toast.id);
             }}
           >
-            ✕
+            <CloseIcon size={13} />
           </button>
         </div>
       ))}

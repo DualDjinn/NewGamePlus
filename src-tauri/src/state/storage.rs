@@ -111,6 +111,42 @@ pub fn load_state() -> AppState {
     };
     let mut migrated_legacy_profile = false;
     let mut cleaned_default_profile = false;
+    let mut backfilled_added_at = false;
+    let mut meta_conn: Option<rusqlite::Connection> = None;
+    for g in &mut state.games {
+        if g.added_at.is_none() {
+            let created = crate::scanner::roms::file_created_secs(Path::new(&g.rom_path))
+                .or(g.rom_mtime);
+            if created.is_some() {
+                g.added_at = created;
+                backfilled_added_at = true;
+            }
+        }
+        if let Some(y) = g.release_year {
+            if !crate::metadata::libretro::is_valid_year_for_platform(&g.platform, y) {
+                if meta_conn.is_none() {
+                    meta_conn = crate::metadata::libretro::get_metadata_connection();
+                }
+                let fixed_year = meta_conn.as_ref().and_then(|conn| {
+                    crate::metadata::libretro::query_game_metadata_comprehensive(
+                        conn,
+                        &g.name,
+                        &g.platform,
+                        Path::new(&g.rom_path),
+                    )
+                    .and_then(|m| m.release_year)
+                    .filter(|&ny| {
+                        crate::metadata::libretro::is_valid_year_for_platform(&g.platform, ny)
+                    })
+                });
+                g.release_year = fixed_year;
+                backfilled_added_at = true;
+            }
+        }
+    }
+    if backfilled_added_at {
+        save_state(&state);
+    }
     for profile in &mut state.settings.profiles {
         if profile.name == "Por defecto" {
             profile.name = "Perfil 1".into();

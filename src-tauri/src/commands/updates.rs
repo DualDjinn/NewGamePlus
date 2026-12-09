@@ -13,6 +13,11 @@ pub fn get_emulator_versions() -> Vec<EmulatorInfo> {
 pub fn check_emulator_updates(app: tauri::AppHandle) -> Result<Vec<EmulatorInfo>, String> {
     // Comando sync: corre en el pool de Tauri, el HTTP bloqueante no toca el runtime async.
     let infos = versions::check_all();
+    {
+        let mut state = lock_state();
+        state.settings.last_emulator_check_secs = versions::now_secs();
+        save_state(&state);
+    }
     let news: Vec<&EmulatorInfo> = infos.iter().filter(|i| i.update_available).collect();
     if !news.is_empty() {
         let _ = app.emit("emulator-updates-available", &infos);

@@ -3,6 +3,7 @@ import type { Game } from "../../types";
 import type { FriendProfileDetail } from "../../types/social";
 import { useSocial } from "../../context/SocialContext";
 import { buildGameKey } from "../../lib/socialSync";
+import { CloseIcon, LockIcon } from "../icons";
 import "./Social.css";
 
 function formatPlayTime(secs: number | null): string {
@@ -123,7 +124,7 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
                 className="social-icon-btn"
                 onClick={() => setViewingProfileId(null)}
               >
-                ✕
+                <CloseIcon size={14} />
               </button>
             </div>
             <div className="social-modal-body">
@@ -189,7 +190,7 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
                   onClick={() => setViewingProfileId(null)}
                   aria-label="Cerrar"
                 >
-                  ✕
+                  <CloseIcon size={14} />
                 </button>
               </div>
             </div>
@@ -224,7 +225,7 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
                   <div className="social-section-label">Jugados últimamente</div>
                   {!detail.privacy.recent_visible ? (
                     <div className="friend-private-box">
-                      🔒 Este usuario mantiene su actividad reciente en privado.
+                      <LockIcon size={15} className="social-inline-svg" /> Este usuario mantiene su actividad reciente en privado.
                     </div>
                   ) : !detail.recent_games || detail.recent_games.length === 0 ? (
                     <div className="friend-private-box">Sin actividad reciente registrada.</div>
@@ -287,7 +288,7 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
                 <>
                   {!detail.privacy.library_visible ? (
                     <div className="friend-private-box">
-                      🔒 Este usuario mantiene su librería de juegos en privado.
+                      <LockIcon size={15} className="social-inline-svg" /> Este usuario mantiene su librería de juegos en privado.
                     </div>
                   ) : (
                     <>
@@ -355,7 +356,7 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
                 <>
                   {!detail.privacy.achievements_visible ? (
                     <div className="friend-private-box">
-                      🔒 Este usuario mantiene sus logros de RetroAchievements en privado.
+                      <LockIcon size={15} className="social-inline-svg" /> Este usuario mantiene sus logros de RetroAchievements en privado.
                     </div>
                   ) : earnedAchievements.length === 0 ? (
                     <div className="friend-private-box">

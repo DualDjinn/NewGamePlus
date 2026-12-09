@@ -1,4 +1,4 @@
-# setup-eden.ps1 — Setup de Eden (Nintendo Switch Standalone) para NewGame+
+﻿# setup-eden.ps1 — Setup de Eden (Nintendo Switch Standalone) para NewGame+
 # Si existe F:\Emuladores\Switch (o F:\Emuladores\Eden), copia los binarios y configuración.
 # En caso contrario, intenta descargar la última build de Eden para Windows desde GitHub.
 # Las keys (prod.keys/title.keys) y el firmware NUNCA se commitean (ver .gitignore):
@@ -15,7 +15,7 @@ $LOCAL_CANDIDATES = @(
     "D:\Eden",
     "E:\Eden"
 )
-$DOWNLOADS_DIR = Join-Path $env:TEMP "gameflix-eden"
+$DOWNLOADS_DIR = Join-Path $env:TEMP "newgameplus-eden"
 
 function Write-Step($msg) { Write-Host "`n>>> $msg" -ForegroundColor Cyan }
 function Write-Ok($msg)   { Write-Host "    OK: $msg" -ForegroundColor Green }

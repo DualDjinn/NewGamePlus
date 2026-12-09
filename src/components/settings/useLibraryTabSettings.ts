@@ -36,7 +36,7 @@ export function useLibraryTabSettings({ onRemoveFolderRequest }: UseLibraryTabSe
   const [batchSteamGridProgress, setBatchSteamGridProgress] = useState<SteamGridBatchProgressEvent | null>(null);
 
   const [regionPref, setRegionPref] = useState(() => {
-    return localStorage.getItem("gameflix_region_pref") || "auto";
+    return localStorage.getItem("newgameplus_region_pref") || "auto";
   });
 
   const handleScanLocalVideos = useCallback(async () => {
@@ -191,7 +191,7 @@ export function useLibraryTabSettings({ onRemoveFolderRequest }: UseLibraryTabSe
 
   function handleRegionChange(r: string) {
     setRegionPref(r);
-    localStorage.setItem("gameflix_region_pref", r);
+    localStorage.setItem("newgameplus_region_pref", r);
   }
 
   async function handleExport() {
@@ -201,7 +201,7 @@ export function useLibraryTabSettings({ onRemoveFolderRequest }: UseLibraryTabSe
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "gameflix-backup.json";
+      a.download = "newgameplus-backup.json";
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {

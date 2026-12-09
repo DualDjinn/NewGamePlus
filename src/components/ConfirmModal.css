@@ -80,7 +80,7 @@
 
 .confirm-modal-title {
   margin: 0;
-  font-family: var(--font-heading, "Space Grotesk"), sans-serif;
+  font-family: var(--font-title);
   font-size: 20px;
   font-weight: 700;
   color: #fff;
@@ -89,7 +89,7 @@
 
 .confirm-modal-message {
   margin: 0;
-  font-family: var(--font-body, "Inter"), sans-serif;
+  font-family: var(--font-ui);
   font-size: 14px;
   line-height: 1.55;
   color: var(--text-light, #cbd5e1);
@@ -106,7 +106,7 @@
 }
 
 .confirm-modal-detail code {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 12.5px;
   color: var(--accent, #f5a623);
   word-break: break-all;
@@ -122,7 +122,7 @@
 .confirm-modal-btn {
   padding: 10px 20px;
   border-radius: 12px;
-  font-family: var(--font-body, "Inter"), sans-serif;
+  font-family: var(--font-ui);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;

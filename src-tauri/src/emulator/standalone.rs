@@ -303,14 +303,12 @@ pub fn eden_staging_dir() -> PathBuf {
 }
 
 fn count_files(dir: &Path) -> usize {
-    fs::read_dir(dir)
-        .map(|entries| {
-            entries
-                .flatten()
-                .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
-                .count()
-        })
-        .unwrap_or(0)
+    walkdir::WalkDir::new(dir)
+        .max_depth(3)
+        .into_iter()
+        .flatten()
+        .filter(|e| e.file_type().is_file())
+        .count()
 }
 
 pub fn eden_dlc_status_in(base: &Path, staging: &Path) -> EdenDlcStatus {
@@ -395,6 +393,7 @@ pub fn launch_standalone(
                     "RPCS3 no encontrado. Verifica la instalación o ejecuta setup-rpcs3.ps1".into(),
                 );
             }
+            super::standalone_controls::sync_standalone_controls_for("rpcs3");
             let mut cmd = Command::new(&exe);
             if let Some(parent) = exe.parent() {
                 cmd.current_dir(parent);
@@ -411,6 +410,7 @@ pub fn launch_standalone(
                         .into(),
                 );
             }
+            super::standalone_controls::sync_standalone_controls_for("azahar");
             let mut cmd = Command::new(&exe);
             if let Some(parent) = exe.parent() {
                 cmd.current_dir(parent);
@@ -427,6 +427,7 @@ pub fn launch_standalone(
                     "Eden no encontrado. Verifica la instalación o ejecuta setup-eden.ps1".into(),
                 );
             }
+            super::standalone_controls::sync_standalone_controls_for("eden");
             let mut cmd = Command::new(&exe);
             if let Some(parent) = exe.parent() {
                 cmd.current_dir(parent);

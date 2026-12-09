@@ -61,6 +61,21 @@ export const ConsoleIcon: React.FC<ConsoleIconProps> = ({
     );
   }
 
+  if (p === "PS4" || p.includes("PLAYSTATION 4")) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill={color}
+        className={className}
+        aria-hidden="true"
+      >
+        <path d="M14.5 4h3.2v10.5H20v3h-2.3V21h-3.2v-3.5H4v-2.6L14.5 4zm0 4.6L8.7 14.5h5.8V8.6z" />
+      </svg>
+    );
+  }
+
   if (p === "PSP" || p.includes("PORTABLE")) {
     return (
       <svg

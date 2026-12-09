@@ -38,6 +38,15 @@ pub fn file_mtime_secs(path: &Path) -> Option<u64> {
         .map(|d| d.as_secs())
 }
 
+/// Fecha real en que el archivo fue creado/copiado en disco (NTFS `created()`), con fallback a `modified()`.
+pub fn file_created_secs(path: &Path) -> Option<u64> {
+    std::fs::metadata(path)
+        .ok()
+        .and_then(|m| m.created().ok().or_else(|| m.modified().ok()))
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+}
+
 pub fn scan_and_fetch_cores_inner(
     app: tauri::AppHandle,
     folders: Vec<String>,
@@ -81,24 +90,51 @@ pub fn scan_and_fetch_cores_inner(
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| folder.clone());
 
+        let emit_scan_step = |step: usize, total_steps: usize, label: String| {
+            let _ = app.emit(
+                "scan-progress",
+                serde_json::json!({
+                    "phase": "scan",
+                    "current": step,
+                    "total": total_steps,
+                    "label": label,
+                }),
+            );
+        };
+
         let folder_path = Path::new(folder);
         let folder_roms: Vec<PathBuf> = if folder_path.exists() {
-            // Fase previa: buscar ISOs de PS3 para extraer a formato carpeta y eliminar el archivo .iso
+            // Fase previa 1: identificar juegos nativos de PC / recompilados primero
+            // para evitar recorrer sus miles de archivos internos en las fases siguientes.
+            emit_scan_step(
+                fi * 4 + 1,
+                (total_folders * 4).max(1),
+                format!("{} (juegos nativos y recompilados)", folder_name),
+            );
+            let (valid_pc_games, ignored_pc_files) =
+                crate::scanner::pc::process_pc_games(folder_path);
+
+            // Fase previa 2: buscar ISOs de PS3 para extraer a formato carpeta y eliminar el archivo .iso
+            emit_scan_step(
+                fi * 4 + 2,
+                (total_folders * 4).max(1),
+                format!("{} (verificando ISOs de PS3)", folder_name),
+            );
             let ps3_isos: Vec<PathBuf> = walkdir::WalkDir::new(folder_path)
                 .into_iter()
                 .filter_map(|e| e.ok())
                 .filter(|e| {
-                    if !e.path().is_file() {
+                    let p = e.path();
+                    if !p.is_file() || ignored_pc_files.contains(p) {
                         return false;
                     }
-                    let is_iso = e
-                        .path()
+                    let is_iso = p
                         .extension()
                         .is_some_and(|ext| ext.eq_ignore_ascii_case("iso"));
                     if !is_iso {
                         return false;
                     }
-                    platforms::detect_platform(&e.path().to_string_lossy())
+                    platforms::detect_platform(&p.to_string_lossy())
                         .is_some_and(|info| info.platform == "PS3")
                 })
                 .map(|e| e.path().to_path_buf())
@@ -133,10 +169,16 @@ pub fn scan_and_fetch_cores_inner(
                 }
             }
 
-            // Fase previa 2: buscar y unificar juegos multidisco mediante playlists .m3u
+            // Fase previa 3: buscar y unificar juegos multidisco mediante playlists .m3u
+            emit_scan_step(
+                fi * 4 + 3,
+                (total_folders * 4).max(1),
+                format!("{} (juegos multidisco)", folder_name),
+            );
             let mut ignored_multidisc: std::collections::HashSet<PathBuf> =
                 std::collections::HashSet::new();
             for entry in walkdir::WalkDir::new(folder_path)
+                .max_depth(3)
                 .into_iter()
                 .filter_map(|e| e.ok())
             {
@@ -146,34 +188,41 @@ pub fn scan_and_fetch_cores_inner(
                 }
             }
 
-            // Fase previa 3: identificar juegos nativos de PC y recopilar archivos secundarios a ignorar
-            let (_valid_pc_games, ignored_pc_files) =
-                crate::scanner::pc::process_pc_games(folder_path);
+            // Fase previa 4: recopilar todos los archivos de ROM válidos reportando progreso por subcarpeta
+            emit_scan_step(
+                fi * 4 + 4,
+                (total_folders * 4).max(1),
+                format!("{} (indexando ROMs)", folder_name),
+            );
 
-            walkdir::WalkDir::new(folder_path)
+            let mut roms: Vec<PathBuf> = valid_pc_games.into_iter().collect();
+            let mut seen_roms: std::collections::HashSet<PathBuf> =
+                roms.iter().cloned().collect();
+
+            for entry in walkdir::WalkDir::new(folder_path)
                 .into_iter()
                 .filter_map(|e| e.ok())
-                .filter(|e| e.path().is_file())
-                .filter(|e| !ignored_multidisc.contains(e.path()))
-                .filter(|e| !ignored_pc_files.contains(e.path()))
-                .filter(|e| platforms::detect_platform(&e.path().to_string_lossy()).is_some())
-                .map(|e| e.path().to_path_buf())
-                .collect()
+            {
+                let p = entry.path();
+                if !p.is_file()
+                    || seen_roms.contains(p)
+                    || ignored_multidisc.contains(p)
+                    || ignored_pc_files.contains(p)
+                {
+                    continue;
+                }
+                if platforms::detect_platform(&p.to_string_lossy()).is_some() {
+                    let pb = p.to_path_buf();
+                    seen_roms.insert(pb.clone());
+                    roms.push(pb);
+                }
+            }
+            roms
         } else {
             Vec::new()
         };
 
         let folder_count = folder_roms.len();
-
-        let _ = app.emit(
-            "scan-progress",
-            serde_json::json!({
-                "phase": "folders",
-                "current": fi + 1,
-                "total": total_folders,
-                "label": folder_name,
-            }),
-        );
 
         if folder_count == 0 {
             continue;
@@ -579,6 +628,12 @@ pub fn scan_and_fetch_cores_inner(
                             release_year: final_release_year,
                             region,
                             rom_mtime: file_mtime_secs(path),
+                            added_at: file_created_secs(path).or_else(|| {
+                                std::time::SystemTime::now()
+                                    .duration_since(std::time::UNIX_EPOCH)
+                                    .ok()
+                                    .map(|d| d.as_secs())
+                            }),
                             manual_exe: false,
                         })
                     }
@@ -639,6 +694,15 @@ pub fn scan_and_fetch_cores_inner(
     cores_needed.retain(|c| !downloaded.contains(c));
 
     // Escanear e incorporar juegos instalados de PC (Steam, Riot Games, Epic, etc.)
+    let _ = app.emit(
+        "scan-progress",
+        serde_json::json!({
+            "phase": "cores",
+            "current": 1,
+            "total": 2,
+            "label": "Juegos instalados de PC (Steam / Epic / Riot)",
+        }),
+    );
     let pc_games = crate::scanner::installed_pc::scan_all_installed_pc_games(
         &app,
         &thumb_dir,

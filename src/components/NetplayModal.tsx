@@ -1,6 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { listen } from "@tauri-apps/api/event";
 import type { Game } from "../types";
+import { useSocial } from "../context/SocialContext";
 import "./NetplayModal.css";
 
 interface NetplayModalProps {
@@ -19,10 +21,11 @@ export default function NetplayModal({
   onNetplayStarted,
 }: NetplayModalProps) {
   const { t } = useTranslation();
+  const { profile, friends, sendMessage } = useSocial();
   const [mode, setMode] = useState<"create" | "join">("create");
-  const [sessionId, setSessionId] = useState("");
   const [address, setAddress] = useState("");
-  const [port, setPort] = useState(59123);
+  const [shareAddress, setShareAddress] = useState("");
+  const [port, setPort] = useState(55435);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sessionInfo, setSessionInfo] = useState<{
@@ -30,9 +33,59 @@ export default function NetplayModal({
     sessionId: string;
     address: string;
     port: number;
+    romCrc32?: string | null;
   } | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
+  const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
+  const [invitedFriendIds, setInvitedFriendIds] = useState<Record<string, "sending" | "sent">>({});
+
+  const toggleSelectFriend = (friendId: string) => {
+    setSelectedFriendIds((prev) =>
+      prev.includes(friendId) ? prev.filter((id) => id !== friendId) : [...prev, friendId]
+    );
+  };
+
+  const sortedFriends = useMemo(() => {
+    return [...friends].sort((a, b) => {
+      const aOnline = a.presence?.status === "online" ? 0 : 1;
+      const bOnline = b.presence?.status === "online" ? 0 : 1;
+      if (aOnline !== bOnline) return aOnline - bOnline;
+      return a.profile.display_name.localeCompare(b.profile.display_name);
+    });
+  }, [friends]);
+
+  const effectiveAddress = (shareAddress.trim() || sessionInfo?.address || "").trim();
+
+  const handleInviteFriend = async (friendId: string) => {
+    if (!sessionInfo || !effectiveAddress) return;
+    setInvitedFriendIds((prev) => ({ ...prev, [friendId]: "sending" }));
+    const gameTitle = game.display_name || game.name;
+    const errMsg = await sendMessage(
+      friendId,
+      `¡Únete a mi partida de ${gameTitle}!`,
+      "netplay_invite",
+      {
+        game_title: gameTitle,
+        platform: game.platform,
+        core_name: coreName,
+        rom_crc32: sessionInfo.romCrc32 || undefined,
+        host_address: effectiveAddress,
+        port: sessionInfo.port,
+        room_code: sessionInfo.sessionId,
+      }
+    );
+    if (errMsg) {
+      setError(errMsg);
+      setInvitedFriendIds((prev) => {
+        const next = { ...prev };
+        delete next[friendId];
+        return next;
+      });
+    } else {
+      setInvitedFriendIds((prev) => ({ ...prev, [friendId]: "sent" }));
+    }
+  };
 
   const copyToClipboard = async (text: string, field?: string) => {
     try {
@@ -52,10 +105,9 @@ export default function NetplayModal({
   const handleCopyInvite = () => {
     if (!sessionInfo) return;
     const gameTitle = game?.display_name || game?.name || "";
-    const header = gameTitle ? `🎮 GameFlix Netplay - ${gameTitle}` : "🎮 GameFlix Netplay";
+    const header = gameTitle ? `🎮 NewGame+ Netplay - ${gameTitle}` : "🎮 NewGame+ Netplay";
     const inviteText = `${header}
-• ID de Sala: ${sessionInfo.sessionId}
-• IP: ${sessionInfo.address}
+• IP: ${effectiveAddress}
 • Puerto: ${sessionInfo.port}`;
     copyToClipboard(inviteText);
   };
@@ -63,14 +115,32 @@ export default function NetplayModal({
   useEffect(() => {
     if (isOpen) {
       setMode("create");
-      setSessionId("");
       setAddress("");
-      setPort(59123);
+      setShareAddress("");
+      setPort(55435);
       setError(null);
       setSessionInfo(null);
       setCopiedField(null);
       setCopiedAll(false);
+      setSelectedFriendIds([]);
+      setInvitedFriendIds({});
     }
+  }, [isOpen]);
+
+  // Reset active session UI automatically if RetroArch exits
+  useEffect(() => {
+    if (!isOpen) return;
+    let unlisten: (() => void) | undefined;
+    listen("netplay-session-ended", () => {
+      setSessionInfo(null);
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      unlisten?.();
+    };
   }, [isOpen]);
 
   const handleCreateRoom = async () => {
@@ -79,12 +149,48 @@ export default function NetplayModal({
     try {
       const { netplayCreateRoom } = await import("../lib/tauri");
       const session = await netplayCreateRoom(coreName, game.rom_path, port);
+      const finalAddress = shareAddress.trim() || session.address;
       setSessionInfo({
         isHost: true,
         sessionId: session.session_id,
         address: session.address,
         port: session.port,
+        romCrc32: session.rom_crc32 ?? null,
       });
+      setShareAddress(finalAddress);
+
+      // Enviar invitación automática por chat a los amigos seleccionados antes de abrir RetroArch
+      if (selectedFriendIds.length > 0 && finalAddress) {
+        const gameTitle = game.display_name || game.name;
+        const nextStatus: Record<string, "sending" | "sent"> = {};
+        for (const fid of selectedFriendIds) {
+          nextStatus[fid] = "sending";
+        }
+        setInvitedFriendIds((prev) => ({ ...prev, ...nextStatus }));
+
+        await Promise.all(
+          selectedFriendIds.map(async (fid) => {
+            const errMsg = await sendMessage(
+              fid,
+              `¡Únete a mi partida de ${gameTitle}!`,
+              "netplay_invite",
+              {
+                game_title: gameTitle,
+                platform: game.platform,
+                core_name: coreName,
+                rom_crc32: session.rom_crc32 || undefined,
+                host_address: finalAddress,
+                port: session.port,
+                room_code: session.session_id,
+              }
+            );
+            if (!errMsg) {
+              setInvitedFriendIds((prev) => ({ ...prev, [fid]: "sent" }));
+            }
+          })
+        );
+      }
+
       onNetplayStarted?.(true);
     } catch (e: unknown) {
       setError(t("netplay.errorLaunch", { error: String(e) }));
@@ -94,15 +200,21 @@ export default function NetplayModal({
   };
 
   const handleJoinRoom = async () => {
-    if (!address.trim() || !sessionId.trim()) {
-      setError("Por favor ingresa la dirección IP y el ID de la sala");
+    if (!address.trim()) {
+      setError("Por favor ingresa la dirección IP del anfitrión");
       return;
     }
     setIsLoading(true);
     setError(null);
     try {
       const { netplayJoinRoom } = await import("../lib/tauri");
-      const session = await netplayJoinRoom(coreName, game.rom_path, address, port, sessionId);
+      const session = await netplayJoinRoom(
+        coreName,
+        game.rom_path,
+        address.trim(),
+        port,
+        "direct"
+      );
       setSessionInfo({
         isHost: false,
         sessionId: session.session_id,
@@ -159,37 +271,6 @@ export default function NetplayModal({
             </div>
 
             <div className="netplay-info-grid">
-              <div className="info-item">
-                <label>{t("netplay.sessionId")}</label>
-                <div
-                  className="info-value-box"
-                  onClick={() => copyToClipboard(sessionInfo.sessionId, "sessionId")}
-                  title={t("netplay.copyValue", "Copiar")}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      copyToClipboard(sessionInfo.sessionId, "sessionId");
-                    }
-                  }}
-                >
-                  <code>{sessionInfo.sessionId}</code>
-                  <span className={`info-copy-btn ${copiedField === "sessionId" ? "copied" : ""}`}>
-                    {copiedField === "sessionId" ? (
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                        <polyline points="20 6 9 17 4 12" />
-                      </svg>
-                    ) : (
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                      </svg>
-                    )}
-                  </span>
-                </div>
-              </div>
-
               <div className="info-item">
                 <label>{t("netplay.address")}</label>
                 <div
@@ -254,7 +335,59 @@ export default function NetplayModal({
             </div>
 
             {sessionInfo.isHost && (
-              <p className="netplay-hint">{t("netplay.sessionCreated")}</p>
+              <>
+                <div className="form-group netplay-share-ip-group">
+                  <label htmlFor="netplay-share-ip">IP para compartir (LAN / Tailscale / Pública)</label>
+                  <input
+                    id="netplay-share-ip"
+                    type="text"
+                    value={shareAddress}
+                    onChange={(e) => setShareAddress(e.target.value)}
+                    placeholder={sessionInfo.address}
+                  />
+                </div>
+
+                {profile && sortedFriends.length > 0 && (
+                  <div className="netplay-invite-friends">
+                    <div className="netplay-invite-friends-title">Invitar a un amigo por chat</div>
+                    <div className="netplay-invite-friends-list">
+                      {sortedFriends.map((f) => {
+                        const st = invitedFriendIds[f.profile.id];
+                        const isOnline = f.presence?.status === "online";
+                        return (
+                          <div key={f.profile.id} className="netplay-invite-friend-row">
+                            <div className="netplay-invite-friend-info">
+                              <span
+                                className={`netplay-friend-dot ${isOnline ? "online" : "offline"}`}
+                                aria-hidden="true"
+                              />
+                              <span className="netplay-invite-friend-name">
+                                {f.profile.display_name}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className={`netplay-invite-send-btn ${st === "sent" ? "sent" : ""}`}
+                              disabled={st === "sending" || st === "sent" || !effectiveAddress}
+                              onClick={() => void handleInviteFriend(f.profile.id)}
+                            >
+                              {st === "sending"
+                                ? "Enviando..."
+                                : st === "sent"
+                                  ? "Enviado ✓"
+                                  : "Invitar"}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <p className="netplay-hint">
+                  RetroArch ya está corriendo como anfitrión. Envía la invitación por chat o comparte tu IP y puerto.
+                </p>
+              </>
             )}
 
             {!sessionInfo.isHost && (
@@ -335,16 +468,61 @@ export default function NetplayModal({
                     id="netplay-port"
                     type="number"
                     value={port}
-                    onChange={(e) => setPort(Math.max(1, Math.min(65535, parseInt(e.target.value) || 59123)))}
+                    onChange={(e) => setPort(Math.max(1, Math.min(65535, parseInt(e.target.value) || 55435)))}
                     min="1"
                     max="65535"
                     placeholder={t("netplay.portPlaceholder")}
                   />
                 </div>
                 <div className="form-group">
+                  <label htmlFor="netplay-pre-ip">IP a compartir (opcional: Tailscale / Radmin / Pública)</label>
+                  <input
+                    id="netplay-pre-ip"
+                    type="text"
+                    value={shareAddress}
+                    onChange={(e) => setShareAddress(e.target.value)}
+                    placeholder="Vacío = usar IP local automáticamente"
+                  />
+                </div>
+                <div className="form-group">
                   <label>{t("netplay.core")}</label>
                   <code>{coreName}</code>
                 </div>
+
+                {profile && sortedFriends.length > 0 && (
+                  <div className="netplay-invite-friends">
+                    <div className="netplay-invite-friends-title">
+                      Invitar amigos automáticamente al crear sala
+                    </div>
+                    <div className="netplay-invite-friends-list">
+                      {sortedFriends.map((f) => {
+                        const isSelected = selectedFriendIds.includes(f.profile.id);
+                        const isOnline = f.presence?.status === "online";
+                        return (
+                          <button
+                            key={f.profile.id}
+                            type="button"
+                            className={`netplay-invite-friend-row selectable ${isSelected ? "selected" : ""}`}
+                            onClick={() => toggleSelectFriend(f.profile.id)}
+                          >
+                            <div className="netplay-invite-friend-info">
+                              <span
+                                className={`netplay-friend-dot ${isOnline ? "online" : "offline"}`}
+                                aria-hidden="true"
+                              />
+                              <span className="netplay-invite-friend-name">
+                                {f.profile.display_name}
+                              </span>
+                            </div>
+                            <span className={`netplay-invite-send-btn ${isSelected ? "sent" : ""}`}>
+                              {isSelected ? "Seleccionado ✓" : "Elegir"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {error && <div className="netplay-error">{error}</div>}
 
@@ -365,7 +543,11 @@ export default function NetplayModal({
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                           <path d="M12 5v14M5 12h14" />
                         </svg>
-                        <span>{t("netplay.create")}</span>
+                        <span>
+                          {selectedFriendIds.length > 0
+                            ? `Crear Sala e Invitar (${selectedFriendIds.length})`
+                            : t("netplay.create")}
+                        </span>
                       </>
                     )}
                   </button>
@@ -395,22 +577,12 @@ export default function NetplayModal({
                   />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="netplay-session-id">{t("netplay.sessionId")}</label>
-                  <input
-                    id="netplay-session-id"
-                    type="text"
-                    value={sessionId}
-                    onChange={(e) => setSessionId(e.target.value)}
-                    placeholder={t("netplay.sessionIdPlaceholder")}
-                  />
-                </div>
-                <div className="form-group">
                   <label htmlFor="netplay-port-join">{t("netplay.port")}</label>
                   <input
                     id="netplay-port-join"
                     type="number"
                     value={port}
-                    onChange={(e) => setPort(Math.max(1, Math.min(65535, parseInt(e.target.value) || 59123)))}
+                    onChange={(e) => setPort(Math.max(1, Math.min(65535, parseInt(e.target.value) || 55435)))}
                     min="1"
                     max="65535"
                     placeholder={t("netplay.portPlaceholder")}

@@ -1,4 +1,4 @@
-# setup-retroarch.ps1 — Descarga solo RetroArch para gameFlix
+﻿# setup-retroarch.ps1 — Descarga solo RetroArch para NewGame+
 # Los cores se descargan automaticamente al escanear la biblioteca
 
 $ErrorActionPreference = "Stop"
@@ -8,7 +8,7 @@ $BASE_URL = "https://buildbot.libretro.com"
 $RETROARCH_URL = "$BASE_URL/stable/$RETROARCH_VERSION/windows/x86_64/RetroArch.7z"
 
 $BINARIES_DIR = Join-Path (Join-Path $PSScriptRoot "src-tauri") "binaries"
-$DOWNLOADS_DIR = Join-Path $env:TEMP "gameflix-deps"
+$DOWNLOADS_DIR = Join-Path $env:TEMP "newgameplus-deps"
 
 function Write-Step($msg) { Write-Host "`n>>> $msg" -ForegroundColor Cyan }
 function Write-Ok($msg)   { Write-Host "    OK: $msg" -ForegroundColor Green }
@@ -41,7 +41,7 @@ function Invoke-7zExtract($archive, $dest) {
 
 # --- Inicio ---
 Write-Host "`n========================================" -ForegroundColor Yellow
-Write-Host "  gameFlix - Setup RetroArch" -ForegroundColor Yellow
+Write-Host "  NewGame+ - Setup RetroArch" -ForegroundColor Yellow
 Write-Host "========================================" -ForegroundColor Yellow
 Write-Host "  Los cores se descargan al detectar ROMs"
 

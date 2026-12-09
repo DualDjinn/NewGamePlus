@@ -6,6 +6,7 @@ import { getFranchiseGames } from "../lib/franchises";
 import GameCard from "./GameCard";
 import "./HeroBanner.css";
 import { ConsoleIcon } from "./ConsoleIcon";
+import { HeartIcon, PlayIcon } from "./icons";
 
 interface Props {
   games: Game[];
@@ -106,7 +107,7 @@ function HeroBanner({
                     </span>
                     {g.genre && <span className="hero-genre-badge">{g.genre}</span>}
                     {g.release_year && <span className="hero-year-badge">{g.release_year}</span>}
-                    {g.favorite && <span className="hero-fav-badge">♥ {t("hero.favorite")}</span>}
+                    {g.favorite && <span className="hero-fav-badge"><HeartIcon size={12} filled /> {t("hero.favorite")}</span>}
                   </div>
                   {g.logo_path ? (
                     <div className="hero-logo-wrap" title={g.display_name || g.name}>
@@ -129,7 +130,7 @@ function HeroBanner({
                         handlePlay(g.rom_path);
                       }}
                     >
-                      ▶ {t("hero.playNow")}
+                      <PlayIcon size={14} /> {t("hero.playNow")}
                     </button>
                     <button
                       type="button"
@@ -160,7 +161,7 @@ function HeroBanner({
                   </span>
                   {currentGame.genre && <span className="hero-genre-badge">{currentGame.genre}</span>}
                   {currentGame.release_year && <span className="hero-year-badge">{currentGame.release_year}</span>}
-                  {currentGame.favorite && <span className="hero-fav-badge">♥ {t("hero.favorite")}</span>}
+                  {currentGame.favorite && <span className="hero-fav-badge"><HeartIcon size={12} filled /> {t("hero.favorite")}</span>}
                 </div>
                 {currentGame.logo_path ? (
                   <div className="hero-logo-wrap" title={currentGame.display_name || currentGame.name}>
@@ -180,7 +181,7 @@ function HeroBanner({
                     className="hero-btn hero-btn-play"
                     onClick={() => handlePlay(currentGame.rom_path)}
                   >
-                    ▶ {t("hero.playNow")}
+                    <PlayIcon size={14} /> {t("hero.playNow")}
                   </button>
                   <button
                     type="button"

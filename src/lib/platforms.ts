@@ -15,6 +15,7 @@ export const PLATFORM_COLORS: Record<string, string> = {
   PS1: "#003087",
   PS2: "#00439c",
   PS3: "#003791",
+  PS4: "#003791",
   PSP: "#003087",
   DREAMCAST: "#ff6600",
   SMS: "#1a5276",
@@ -27,6 +28,7 @@ export const PLATFORM_COLORS: Record<string, string> = {
   LYNX: "#d4ac0d",
   WSWAN: "#2e86c1",
   COLECOVISION: "#6c3483",
+  XBOX: "#107c10",
   XBOX360: "#107c10",
   PC: "#00a4ef",
 };
@@ -36,6 +38,7 @@ export const PLATFORM_COMPANIES: Record<string, string> = {
   PC: "PC",
 
   // Xbox / Microsoft
+  XBOX: "Xbox",
   XBOX360: "Xbox",
 
   // Nintendo
@@ -57,6 +60,7 @@ export const PLATFORM_COMPANIES: Record<string, string> = {
   PSP: "PlayStation",
   PS2: "PlayStation",
   PS3: "PlayStation",
+  PS4: "PlayStation",
 
   // Sega
   MEGA_DRIVE: "Sega",
@@ -97,6 +101,7 @@ export const PLATFORM_NAMES: Record<string, string> = {
   PS1: "PlayStation (PS1)",
   PS2: "PlayStation 2 (PS2)",
   PS3: "PlayStation 3 (PS3)",
+  PS4: "PlayStation 4 (PS4)",
   PSP: "PlayStation Portable (PSP)",
   DREAMCAST: "Sega Dreamcast",
   SATURN: "Sega Saturn",
@@ -112,6 +117,7 @@ export const PLATFORM_NAMES: Record<string, string> = {
   LYNX: "Atari Lynx",
   WSWAN: "WonderSwan",
   COLECOVISION: "ColecoVision",
+  XBOX: "Xbox",
   XBOX360: "Xbox 360",
   PC: "Juegos de PC",
 };
@@ -157,6 +163,8 @@ export const PLATFORM_LOGOS: Record<string, string> = {
   PLAYSTATION2: "/logos/Playstation/ps2.png",
   PS3: "/logos/Playstation/ps3.png",
   PLAYSTATION3: "/logos/Playstation/ps3.png",
+  PS4: "/logos/Playstation/ps4.png",
+  PLAYSTATION4: "/logos/Playstation/ps4.png",
   PSP: "/logos/Playstation/psp.png",
   PSVITA: "/logos/Playstation/psvita.png",
   VITA: "/logos/Playstation/psvita.png",
@@ -179,6 +187,10 @@ export const PLATFORM_LOGOS: Record<string, string> = {
   NEOGEOPOCKET: "/logos/NeoGeo/NeoGeo.png",
 
   // Xbox / Microsoft
+  XBOX: "/logos/Xbox/Xbox.png",
+  XBOXCLASSIC: "/logos/Xbox/Xbox.png",
+  XBOXORIGINAL: "/logos/Xbox/Xbox.png",
+  OGXBOX: "/logos/Xbox/Xbox.png",
   XBOX360: "/logos/Xbox/Xbox360.png",
   XBOX_360: "/logos/Xbox/Xbox360.png",
   X360: "/logos/Xbox/Xbox360.png",

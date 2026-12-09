@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import "./ConfirmModal.css";
+import { CheckCircleIcon, XCircleIcon } from "./icons";
 import {
   getEdenRequirements,
   importEdenKeysFrom,
@@ -104,8 +105,13 @@ export default function EdenKeysModal({ romPath, onClose, onPlay }: EdenKeysModa
   const row = (ok: boolean | undefined, label: string) => (
     <div className="settings-row-option" key={label}>
       <div>
-        <span className="settings-option-title">
-          {ok ? "✅ " : "❌ "}{label}
+        <span className="settings-option-title" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          {ok ? (
+            <CheckCircleIcon size={15} className="eden-icon-ok" />
+          ) : (
+            <XCircleIcon size={15} className="eden-icon-missing" />
+          )}
+          {label}
         </span>
         <p className="settings-option-desc">
           {ok ? t("settings.emulators.edenKeys.ready") : t("settings.emulators.edenKeys.missing")}

@@ -880,14 +880,24 @@ export default function GraphicsTab({
             <select
               className="settings-select"
               aria-label={t("settings.graphics.resolution")}
-              value={graphics.core_options["pcsx2_upscale_multiplier"] || "1"}
+              value={
+                ({
+                  "1": "1x Native (PS2)",
+                  "2": "2x Native (~720p)",
+                  "3": "3x Native (~1080p)",
+                  "4": "4x Native (~1440p/2K)",
+                  "6": "6x Native (~2160p/4K)",
+                }[graphics.core_options["pcsx2_upscale_multiplier"] || ""] ||
+                  graphics.core_options["pcsx2_upscale_multiplier"] ||
+                  "1x Native (PS2)")
+              }
               onChange={(e) => updateCoreOption("pcsx2_upscale_multiplier", e.target.value)}
             >
-              <option value="1">{t("settings.graphics.resNative")}</option>
-              <option value="2">2x (720p HD)</option>
-              <option value="3">3x (1080p Full HD)</option>
-              <option value="4">4x (1440p 2K)</option>
-              <option value="6">6x (4K Ultra HD)</option>
+              <option value="1x Native (PS2)">{t("settings.graphics.resNative")}</option>
+              <option value="2x Native (~720p)">2x (720p HD)</option>
+              <option value="3x Native (~1080p)">3x (1080p Full HD)</option>
+              <option value="4x Native (~1440p/2K)">4x (1440p 2K)</option>
+              <option value="6x Native (~2160p/4K)">6x (4K Ultra HD)</option>
             </select>
           </div>
 
@@ -901,14 +911,24 @@ export default function GraphicsTab({
             <select
               className="settings-select"
               aria-label={t("settings.graphics.aniso")}
-              value={graphics.core_options["pcsx2_anisotropic_filtering"] || "0"}
+              value={
+                ({
+                  "0": "disabled",
+                  "2": "2x",
+                  "4": "4x",
+                  "8": "8x",
+                  "16": "16x",
+                }[graphics.core_options["pcsx2_anisotropic_filtering"] || ""] ||
+                  graphics.core_options["pcsx2_anisotropic_filtering"] ||
+                  "disabled")
+              }
               onChange={(e) => updateCoreOption("pcsx2_anisotropic_filtering", e.target.value)}
             >
-              <option value="0">{t("settings.graphics.filterDisabled")}</option>
-              <option value="2">2x</option>
-              <option value="4">4x</option>
-              <option value="8">8x</option>
-              <option value="16">{t("settings.graphics.maxQuality")}</option>
+              <option value="disabled">{t("settings.graphics.filterDisabled")}</option>
+              <option value="2x">2x</option>
+              <option value="4x">4x</option>
+              <option value="8x">8x</option>
+              <option value="16x">{t("settings.graphics.maxQuality")}</option>
             </select>
           </div>
 
@@ -922,11 +942,15 @@ export default function GraphicsTab({
             <label className="settings-toggle">
               <input
                 type="checkbox"
-                checked={graphics.core_options["pcsx2_widescreen_patches"] === "enabled"}
+                checked={
+                  graphics.core_options["pcsx2_widescreen_hint"] !== undefined
+                    ? graphics.core_options["pcsx2_widescreen_hint"].startsWith("enabled")
+                    : graphics.core_options["pcsx2_widescreen_patches"] === "enabled"
+                }
                 onChange={(e) =>
                   updateCoreOption(
-                    "pcsx2_widescreen_patches",
-                    e.target.checked ? "enabled" : "disabled"
+                    "pcsx2_widescreen_hint",
+                    e.target.checked ? "enabled (16:9)" : "disabled"
                   )
                 }
                 aria-label={t("settings.graphics.widescreenPatches")}
@@ -955,13 +979,22 @@ export default function GraphicsTab({
             <select
               className="settings-select"
               aria-label={t("settings.graphics.efbScale")}
-              value={graphics.core_options["dolphin_efb_scale"] || "x1 (640x528)"}
+              value={
+                ({
+                  "x1 (640x528)": "1",
+                  "x2 (1280x1056)": "2",
+                  "x3 (1920x1584)": "3",
+                  "x4 (2560x2112)": "4",
+                }[graphics.core_options["dolphin_efb_scale"] || ""] ||
+                  graphics.core_options["dolphin_efb_scale"] ||
+                  "1")
+              }
               onChange={(e) => updateCoreOption("dolphin_efb_scale", e.target.value)}
             >
-              <option value="x1 (640x528)">1x (640x528 - Nativa 480p)</option>
-              <option value="x2 (1280x1056)">2x (1280x1056 - 720p HD)</option>
-              <option value="x3 (1920x1584)">3x (1920x1584 - 1080p FHD)</option>
-              <option value="x4 (2560x2112)">4x (2560x2112 - 1440p 2K)</option>
+              <option value="1">1x (640x528 - Nativa 480p)</option>
+              <option value="2">2x (1280x1056 - 720p HD)</option>
+              <option value="3">3x (1920x1584 - 1080p FHD)</option>
+              <option value="4">4x (2560x2112 - 1440p 2K)</option>
             </select>
           </div>
 
@@ -975,13 +1008,22 @@ export default function GraphicsTab({
             <select
               className="settings-select"
               aria-label={t("settings.graphics.msaa")}
-              value={graphics.core_options["dolphin_anti_aliasing"] || "None"}
+              value={
+                ({
+                  None: "0",
+                  "2x MSAA": "1",
+                  "4x MSAA": "2",
+                  "8x MSAA": "3",
+                }[graphics.core_options["dolphin_anti_aliasing"] || ""] ||
+                  graphics.core_options["dolphin_anti_aliasing"] ||
+                  "0")
+              }
               onChange={(e) => updateCoreOption("dolphin_anti_aliasing", e.target.value)}
             >
-              <option value="None">{t("settings.graphics.msaaNone")}</option>
-              <option value="2x MSAA">2x MSAA</option>
-              <option value="4x MSAA">4x MSAA</option>
-              <option value="8x MSAA">8x MSAA</option>
+              <option value="0">{t("settings.graphics.msaaNone")}</option>
+              <option value="1">2x MSAA</option>
+              <option value="2">4x MSAA</option>
+              <option value="3">8x MSAA</option>
             </select>
           </div>
 
@@ -1135,8 +1177,12 @@ export default function GraphicsTab({
             <select
               className="settings-select"
               aria-label={t("settings.graphics.renderResolution")}
-              value={graphics.core_options["mupen64plus-next-43screensize"] || "640x480"}
-              onChange={(e) => updateCoreOption("mupen64plus-next-43screensize", e.target.value)}
+              value={
+                graphics.core_options["mupen64plus-43screensize"] ||
+                graphics.core_options["mupen64plus-next-43screensize"] ||
+                "640x480"
+              }
+              onChange={(e) => updateCoreOption("mupen64plus-43screensize", e.target.value)}
             >
               <option value="640x480">{t("settings.graphics.resN64Native")}</option>
               <option value="960x720">960x720 (HD)</option>
@@ -1185,13 +1231,17 @@ export default function GraphicsTab({
             <select
               className="settings-select"
               aria-label={t("settings.graphics.ndsTouchMode")}
-              value={graphics.core_options["melonds_touch_mode"] || "Mouse"}
+              value={
+                graphics.core_options["melonds_touch_mode"] === "Disabled"
+                  ? "disabled"
+                  : graphics.core_options["melonds_touch_mode"] || "Mouse"
+              }
               onChange={(e) => updateCoreOption("melonds_touch_mode", e.target.value)}
             >
               <option value="Mouse">{t("settings.graphics.ndsTouchMouse")}</option>
               <option value="Joystick">{t("settings.graphics.ndsTouchJoystick")}</option>
               <option value="Touch">{t("settings.graphics.ndsTouchTouch")}</option>
-              <option value="Disabled">{t("settings.graphics.ndsTouchDisabled")}</option>
+              <option value="disabled">{t("settings.graphics.ndsTouchDisabled")}</option>
             </select>
           </div>
 

@@ -1,5 +1,5 @@
 ---
-name: NewGame+ (gameFlix V3)
+name: NewGame+
 description: Frontend cinematográfico de emulación retro con estética de streaming 10-foot UI
 colors:
   accent-gold: "#f59e0b"
@@ -73,7 +73,7 @@ components:
     height: "60vh"
 ---
 
-# Design System: NewGame+ (gameFlix V3)
+# Design System: NewGame+
 
 ## Overview
 NewGame+ es una interfaz de usuario cinematográfica para emulación retro ("10-foot UI"), diseñada para disfrutarse tanto en la sala de estar con un mando a distancia o en el escritorio con ratón y teclado. La estética evoca plataformas de streaming modernas (estilo Netflix/Disney+) combinada con la vibra arcade y retro-gaming, destacando por sus fondos oscuros de alto contraste, brillos de acento sutiles y transiciones fluidas a 60 FPS.

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { changeAppLanguage } from "../../i18n";
 import { LibraryIcon, MaximizeIcon, PlayIcon } from "../icons";
@@ -84,6 +85,23 @@ export default function AppearanceTab({
   onToggleKiosk,
 }: AppearanceTabProps) {
   const { t, i18n } = useTranslation();
+  const [bentoTone, setBentoTone] = useState<"dark" | "light">(() => {
+    try {
+      return localStorage.getItem("ngp_bento_tone") === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+
+  const handleBentoTone = (next: "dark" | "light") => {
+    setBentoTone(next);
+    try {
+      localStorage.setItem("ngp_bento_tone", next);
+    } catch {
+      // ignore
+    }
+    window.dispatchEvent(new Event("bento-tone-changed"));
+  };
 
   return (
     <div className="settings-tab-panel">
@@ -143,7 +161,57 @@ export default function AppearanceTab({
               </span>
             </div>
           </button>
+
+          <button
+            type="button"
+            className={`settings-theme-card ${layoutStyle === "bento" ? "active" : ""}`}
+            onClick={() => onLayoutStyleChange?.("bento")}
+          >
+            <div className="settings-theme-preview settings-layout-preview settings-layout-preview--bento">
+              <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                <rect x="2" y="2" width="14" height="10" rx="2.5" fill="currentColor" opacity="0.92" />
+                <rect x="18" y="2" width="8" height="10" rx="2.5" fill="currentColor" opacity="0.55" />
+                <rect x="2" y="14" width="9" height="12" rx="2.5" fill="currentColor" opacity="0.6" />
+                <rect x="13" y="14" width="13" height="12" rx="2.5" fill="currentColor" opacity="0.85" />
+              </svg>
+            </div>
+            <div className="settings-theme-info">
+              <span className="settings-theme-name">
+                {t("settings.appearance.layoutBento", "Bento Dashboard (Moderno)")}
+              </span>
+            </div>
+          </button>
         </div>
+
+        {layoutStyle === "bento" && (
+          <>
+            <div className="settings-divider" style={{ marginTop: "16px" }} />
+            <div className="settings-row-option" style={{ marginTop: "12px" }}>
+              <div>
+                <span className="settings-option-title">Modo de color (Bento Dashboard)</span>
+                <p className="settings-option-desc">
+                  Elegí entre el tema oscuro inmersivo o el modo claro suave para la vista Bento.
+                </p>
+              </div>
+              <div className="settings-sort-group">
+                <button
+                  type="button"
+                  className={`settings-sort-btn ${bentoTone === "dark" ? "active" : ""}`}
+                  onClick={() => handleBentoTone("dark")}
+                >
+                  Oscuro
+                </button>
+                <button
+                  type="button"
+                  className={`settings-sort-btn ${bentoTone === "light" ? "active" : ""}`}
+                  onClick={() => handleBentoTone("light")}
+                >
+                  Claro
+                </button>
+              </div>
+            </div>
+          </>
+        )}
       </section>
 
       {/* Selector de Temas */}

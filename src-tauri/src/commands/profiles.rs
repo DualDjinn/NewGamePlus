@@ -26,6 +26,7 @@ pub fn create_profile(name: String) -> Result<(), String> {
         favorites: HashSet::new(),
         last_played: HashMap::new(),
         play_time_secs: HashMap::new(),
+        play_sessions: Vec::new(),
         theme: current_theme,
         layout_style: current_style,
         ra_username: None,

@@ -3,12 +3,9 @@ import { useTranslation } from "react-i18next";
 import type { Game, GameMetadata, GameAchievementProgress } from "../types";
 import {
   launchGame,
-  getCoverUrl,
   findGameVideo,
   toggleFavorite,
   getGameMetadata,
-  scrapeGameVideo,
-  getScreenscraperConfig,
   onScrapeVideoProgress,
   getRACredentials,
   getGameAchievements,
@@ -21,16 +18,18 @@ import {
 import { playWheelTick } from "../lib/bootSound";
 import { PLATFORM_COLORS, getPlatformDisplayName, getPlatformLogo } from "../lib/platforms";
 import { ConsoleIcon } from "./ConsoleIcon";
+import { CloseIcon, GamepadIcon, SearchIcon } from "./icons";
 import {
   WheelAchievementsCard,
   WheelVideoPlayer,
   WheelMetadataCard,
   WheelQuickEditMenu,
 } from "./wheel";
-import FixMatchModal from "./FixMatchModal";
-import HeroPickerModal from "./HeroPickerModal";
-import LogoPickerModal from "./LogoPickerModal";
+import { useGameEditor } from "../context/GameEditorContext";
+import { isSwitchGame } from "../lib/edenRooms";
+import { getGameAssetUrl, useAssetVersion } from "../lib/gameAssets";
 import NetplayModal from "./NetplayModal";
+import RemoteCoopModal from "./RemoteCoopModal";
 import SlotList from "./SlotList";
 import "./ArcadeWheelLayout.css";
 
@@ -50,8 +49,6 @@ export default function ArcadeWheelLayout({
   onSelectGame,
   onFavoriteChanged,
   onGameUpdated,
-  onHeroChanged,
-  onLogoChanged,
 }: Props) {
   const { t } = useTranslation();
 
@@ -91,15 +88,23 @@ export default function ArcadeWheelLayout({
 
   // Metadata, Scraping & RetroAchievements State
   const [metadata, setMetadata] = useState<GameMetadata | null>(null);
-  const [scrapingVideo, setScrapingVideo] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
 
-  // Edit Menu State (FixMatch, HeroPicker, LogoPicker, ScreenScraper, Quick Title Rename)
+  // Shared Game Editor (single global modal host) & asset version
+  const {
+    isEditorOpen,
+    openFixMatch,
+    openHeroPicker,
+    openLogoPicker,
+    openVideoPicker,
+    openEdenRooms,
+  } = useGameEditor();
+  useAssetVersion();
+
+  // Edit Menu State (Quick Edit Menu, Netplay, Co-op, Save Slots)
   const [isEditMenuOpen, setIsEditMenuOpen] = useState(false);
-  const [showFixMatchModal, setShowFixMatchModal] = useState(false);
-  const [showHeroPickerModal, setShowHeroPickerModal] = useState(false);
-  const [showLogoPickerModal, setShowLogoPickerModal] = useState(false);
   const [showNetplayModal, setShowNetplayModal] = useState(false);
+  const [showRemoteCoopModal, setShowRemoteCoopModal] = useState(false);
   const [netplayCoreName, setNetplayCoreName] = useState("");
   const [saveSlots, setSaveSlots] = useState<SaveSlot[]>([]);
   const [showSaveSlotsModal, setShowSaveSlotsModal] = useState(false);
@@ -111,11 +116,12 @@ export default function ArcadeWheelLayout({
 
   // Video Gameplay State
   const [videoSrc, setVideoSrc] = useState<string | null>(null);
+  const [videoVersion, setVideoVersion] = useState<number>(0);
   const [isVideoMuted, setIsVideoMuted] = useState<boolean>(() => {
-    return localStorage.getItem("gameflix_preview_video_muted") !== "false";
+    return localStorage.getItem("newgameplus_preview_video_muted") !== "false";
   });
   const [videoVolume, setVideoVolume] = useState<number>(() => {
-    const val = localStorage.getItem("gameflix_preview_video_volume");
+    const val = localStorage.getItem("newgameplus_preview_video_volume");
     const parsed = val !== null ? parseFloat(val) : 0.5;
     return isNaN(parsed) ? 0.5 : Math.max(0, Math.min(1, parsed));
   });
@@ -210,6 +216,14 @@ export default function ArcadeWheelLayout({
       if (!map.has(plat)) map.set(plat, []);
       map.get(plat)!.push(g);
     }
+    for (const list of map.values()) {
+      list.sort((a, b) =>
+        (a.display_name || a.name).localeCompare(b.display_name || b.name, undefined, {
+          sensitivity: "base",
+          numeric: true,
+        })
+      );
+    }
     return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
   }, [filteredGames]);
 
@@ -301,13 +315,13 @@ export default function ArcadeWheelLayout({
   // Fetch detailed metadata whenever active game changes
   useEffect(() => {
     let cancelled = false;
+    setMetadata(null);
     if (!activeGame) {
-      setMetadata(null);
       return;
     }
     getGameMetadata(activeGame.rom_path)
       .then((meta) => {
-        if (!cancelled && meta) setMetadata(meta);
+        if (!cancelled) setMetadata(meta ?? null);
       })
       .catch(() => {
         if (!cancelled) setMetadata(null);
@@ -315,7 +329,7 @@ export default function ArcadeWheelLayout({
     return () => {
       cancelled = true;
     };
-  }, [activeGame?.rom_path]);
+  }, [activeGame?.id, activeGame?.rom_path]);
 
   const raRequestIdRef = useRef(0);
 
@@ -332,7 +346,7 @@ export default function ArcadeWheelLayout({
     const isNative = ["pc", "native", "windows"].includes(coreLower);
     const platSupportsRA =
       !isNative &&
-      !["PC", "WINDOWS", "NATIVE", "SWITCH", "PS3", "WII", "3DS", "XBOX360"].includes(platUpper);
+      !["PC", "WINDOWS", "NATIVE", "SWITCH", "PS3", "PS4", "WII", "3DS", "XBOX", "XBOX360"].includes(platUpper);
 
     if (!platSupportsRA) {
       setAchievements(null);
@@ -489,9 +503,13 @@ export default function ArcadeWheelLayout({
       if (activeGame && e.detail && e.detail.gameId === activeGame.id) {
         if (e.detail.videoPath) {
           setVideoSrc(e.detail.videoPath);
+          setVideoVersion((v) => v + 1);
         } else {
           findGameVideo(activeGame.rom_path, activeGame.id).then((path) => {
-            if (path) setVideoSrc(path);
+            if (path) {
+              setVideoSrc(path);
+              setVideoVersion((v) => v + 1);
+            }
           });
         }
       }
@@ -501,63 +519,6 @@ export default function ArcadeWheelLayout({
       window.removeEventListener("game-video-updated", handleGameVideoUpdated as EventListener);
     };
   }, [activeGame]);
-
-  // Download video gameplay via ScreenScraper
-  const handleDownloadVideo = useCallback(async () => {
-    if (!activeGame) return;
-    setScrapingVideo(true);
-    setDownloadProgress(3);
-    try {
-      const cfg = await getScreenscraperConfig();
-      if (!cfg.has_dev_credentials) {
-        window.dispatchEvent(
-          new CustomEvent("app-error", {
-            detail: "Configura tus credenciales de ScreenScraper en Configuración > Integraciones",
-          })
-        );
-        return;
-      }
-
-      const res = await scrapeGameVideo(
-        activeGame.id,
-        activeGame.rom_path,
-        activeGame.platform,
-        activeGame.display_name || metadata?.display_name || activeGame.name,
-        !activeGame.logo_path
-      );
-
-      if (res.success) {
-        setDownloadProgress(100);
-        if (res.video_path) {
-          setVideoSrc(res.video_path);
-        }
-        window.dispatchEvent(
-          new CustomEvent("game-video-updated", {
-            detail: {
-              gameId: activeGame.id,
-              videoPath: res.video_path,
-              logoPath: res.logo_path,
-            },
-          })
-        );
-      } else {
-        window.dispatchEvent(
-          new CustomEvent("app-error", {
-            detail: res.message || "No se pudo descargar el gameplay",
-          })
-        );
-      }
-    } catch (err) {
-      const msg = typeof err === "string" ? err : err instanceof Error ? err.message : "Error al descargar gameplay";
-      window.dispatchEvent(
-        new CustomEvent("app-error", {
-          detail: msg,
-        })
-      );
-    } finally {
-      setScrapingVideo(false);
-    }
-  }, [activeGame, metadata?.display_name]);
 
   // Keep the focused console header visible while moving between consoles
   // (normal mode only; search mode navigates games across consoles instead)
@@ -747,9 +708,13 @@ export default function ArcadeWheelLayout({
     [activeGame, onFavoriteChanged]
   );
 
-  // Launch Netplay
+  // Launch Netplay (or Eden Switch Rooms for Switch games)
   const handleNetplay = useCallback(() => {
     if (!activeGame) return;
+    if (isSwitchGame(activeGame)) {
+      openEdenRooms(activeGame);
+      return;
+    }
     const plat = (activeGame.platform || "").toUpperCase();
     const unsupportedPlatforms = ["3DS", "SWITCH", "PS2", "PS3", "GAMECUBE", "WII", "PC"];
     if (unsupportedPlatforms.includes(plat)) {
@@ -773,7 +738,7 @@ export default function ArcadeWheelLayout({
 
     setNetplayCoreName(core);
     setShowNetplayModal(true);
-  }, [activeGame]);
+  }, [activeGame, openEdenRooms]);
 
   // Global Keyboard Navigation
   useEffect(() => {
@@ -817,10 +782,9 @@ export default function ArcadeWheelLayout({
       }
       if (
         isEditMenuOpen ||
-        showFixMatchModal ||
-        showHeroPickerModal ||
-        showLogoPickerModal ||
-        showNetplayModal
+        isEditorOpen ||
+        showNetplayModal ||
+        showRemoteCoopModal
       ) {
         return;
       }
@@ -929,10 +893,9 @@ export default function ArcadeWheelLayout({
       // Don't intercept if any modal or editing menu is open
       if (
         isEditMenuOpen ||
-        showFixMatchModal ||
-        showHeroPickerModal ||
-        showLogoPickerModal ||
-        showNetplayModal
+        isEditorOpen ||
+        showNetplayModal ||
+        showRemoteCoopModal
       ) {
         return;
       }
@@ -983,10 +946,9 @@ export default function ArcadeWheelLayout({
   }, [
     navigateGame,
     isEditMenuOpen,
-    showFixMatchModal,
-    showHeroPickerModal,
-    showLogoPickerModal,
+    isEditorOpen,
     showNetplayModal,
+    showRemoteCoopModal,
   ]);
 
   // Formatted playtime
@@ -1004,7 +966,7 @@ export default function ArcadeWheelLayout({
   // Global background image (hero banner or cover fallback)
   const globalBg = useMemo(() => {
     if (!activeGame) return "";
-    return getCoverUrl(activeGame.hero_path || activeGame.cover_path);
+    return getGameAssetUrl(activeGame, "hero", true) || "";
   }, [activeGame]);
 
   // Platform brand color for active game
@@ -1016,15 +978,17 @@ export default function ArcadeWheelLayout({
   const activePlatformUpper = (activeGame?.platform || "").toUpperCase();
   const activeCoreLower = (activeGame?.core_name || "").toLowerCase();
   const isNativeExecutable = ["pc", "native", "windows"].includes(activeCoreLower);
+  const isActiveSwitch = Boolean(activeGame && isSwitchGame(activeGame));
   const supportsNetplay =
-    Boolean(activeGame?.core_name) &&
-    !isNativeExecutable &&
-    !["3DS", "SWITCH", "PS2", "PS3", "GAMECUBE", "WII", "XBOX360", "PC", "WINDOWS", "NATIVE"].includes(
-      activePlatformUpper
-    );
+    isActiveSwitch ||
+    (Boolean(activeGame?.core_name) &&
+      !isNativeExecutable &&
+      !["3DS", "SWITCH", "PS2", "PS3", "PS4", "GAMECUBE", "WII", "XBOX", "XBOX360", "PC", "WINDOWS", "NATIVE"].includes(
+        activePlatformUpper
+      ));
   const supportsRA =
     !isNativeExecutable &&
-    !["PC", "WINDOWS", "NATIVE", "SWITCH", "PS3", "WII", "3DS", "XBOX360"].includes(
+    !["PC", "WINDOWS", "NATIVE", "SWITCH", "PS3", "PS4", "WII", "3DS", "XBOX", "XBOX360"].includes(
       activePlatformUpper
     );
   const hasGameAchievements = Boolean(achievements && achievements.total > 0);
@@ -1064,6 +1028,7 @@ export default function ArcadeWheelLayout({
                     onPlayGame={() => handlePlayGame()}
                     onToggleFavorite={() => handleToggleFav()}
                     onNetplay={supportsNetplay ? handleNetplay : undefined}
+                    onRemoteCoop={!supportsNetplay ? () => setShowRemoteCoopModal(true) : undefined}
                     onOpenEditMenu={() => setIsEditMenuOpen(true)}
                     saveSlotsCount={saveSlots.length}
                     onOpenSaveSlots={
@@ -1090,6 +1055,7 @@ export default function ArcadeWheelLayout({
               {/* BOTTOM SECTION: Large Wide Video Preview Monitor (CRT Frame) */}
               <WheelVideoPlayer
                 videoSrc={videoSrc}
+                videoVersion={videoVersion}
                 activeGame={activeGame}
                 metadata={metadata}
                 videoRef={videoRef}
@@ -1100,7 +1066,7 @@ export default function ArcadeWheelLayout({
             </div>
           ) : (
             <div className="osu-empty-showcase">
-              <span className="osu-empty-icon">🎮</span>
+              <span className="osu-empty-icon"><GamepadIcon size={36} /></span>
               <p>{t("arcade.emptyGames", "No hay juegos disponibles en esta selección.")}</p>
             </div>
           )}
@@ -1137,7 +1103,7 @@ export default function ArcadeWheelLayout({
                   onClick={() => setSearchQuery("")}
                   title={t("common.clearSearch")}
                 >
-                  ✕
+                  <CloseIcon size={13} />
                 </button>
               ) : (
                 <svg
@@ -1162,7 +1128,7 @@ export default function ArcadeWheelLayout({
           <div className="osu-carousel-scroll" ref={carouselScrollRef}>
             {groupedConsoles.length === 0 ? (
               <div className="osu-carousel-empty">
-                <span>🔍</span>
+                <span><SearchIcon size={28} /></span>
                 <p>{t("arcade.noResultsFor", { query: searchQuery })}</p>
               </div>
             ) : (
@@ -1241,8 +1207,8 @@ export default function ArcadeWheelLayout({
                       <div className="osu-cards-container">
                         {platformGames.map((game) => {
                           const isSelected = activeGame?.id === game.id;
-                          const coverUrl = getCoverUrl(game.cover_path);
-                          const heroUrl = getCoverUrl(game.hero_path || game.cover_path);
+                          const coverUrl = getGameAssetUrl(game, "cover", false) || "";
+                          const heroUrl = getGameAssetUrl(game, "hero", true) || "";
 
                           return (
                             <div
@@ -1394,52 +1360,14 @@ export default function ArcadeWheelLayout({
           activeGame={activeGame}
           metadata={metadata}
           activeBrandColor={activeBrandColor}
-          onOpenFixMatch={() => setShowFixMatchModal(true)}
-          onOpenHeroPicker={() => setShowHeroPickerModal(true)}
-          onOpenLogoPicker={() => setShowLogoPickerModal(true)}
-          onDownloadVideo={handleDownloadVideo}
-          scrapingVideo={scrapingVideo}
+          onOpenFixMatch={() => openFixMatch(activeGame)}
+          onOpenHeroPicker={() => openHeroPicker(activeGame)}
+          onOpenLogoPicker={() => openLogoPicker(activeGame)}
+          onOpenVideoPicker={() => openVideoPicker(activeGame)}
+          scrapingVideo={false}
           downloadProgress={downloadProgress}
           videoSrc={videoSrc}
           onGameUpdated={onGameUpdated}
-        />
-      )}
-
-      {/* Standalone FixMatch / Edit Data Modal */}
-      {showFixMatchModal && activeGame && (
-        <FixMatchModal
-          game={activeGame}
-          onClose={() => setShowFixMatchModal(false)}
-          onMatchApplied={(updatedGame) => {
-            setShowFixMatchModal(false);
-            onGameUpdated?.(updatedGame);
-          }}
-        />
-      )}
-
-      {/* Standalone Hero Gallery Modal */}
-      {showHeroPickerModal && activeGame && (
-        <HeroPickerModal
-          game={activeGame}
-          isOpen={showHeroPickerModal}
-          onClose={() => setShowHeroPickerModal(false)}
-          onHeroSelected={(newHeroPath) => {
-            setShowHeroPickerModal(false);
-            onHeroChanged?.(activeGame.id, newHeroPath);
-          }}
-        />
-      )}
-
-      {/* Standalone Logo Search Modal */}
-      {showLogoPickerModal && activeGame && (
-        <LogoPickerModal
-          game={activeGame}
-          isOpen={showLogoPickerModal}
-          onClose={() => setShowLogoPickerModal(false)}
-          onLogoSelected={(newLogoPath) => {
-            setShowLogoPickerModal(false);
-            onLogoChanged?.(activeGame.id, newLogoPath);
-          }}
         />
       )}
 
@@ -1450,6 +1378,17 @@ export default function ArcadeWheelLayout({
           onClose={() => setShowNetplayModal(false)}
           game={activeGame}
           coreName={netplayCoreName}
+        />
+      )}
+
+      {/* Standalone Remote Co-op Modal (WebRTC + ViGEmBus for non-RetroArch games) */}
+      {showRemoteCoopModal && activeGame && (
+        <RemoteCoopModal
+          mode="host"
+          isOpen={showRemoteCoopModal}
+          onClose={() => setShowRemoteCoopModal(false)}
+          game={activeGame}
+          onLaunchGame={() => handlePlayGame(activeGame)}
         />
       )}
 
@@ -1479,7 +1418,7 @@ export default function ArcadeWheelLayout({
                 onClick={() => setShowSaveSlotsModal(false)}
                 title={t("wheelEdit.closeEsc")}
               >
-                ✕
+                <CloseIcon size={13} />
               </button>
             </div>
             <div className="osu-saves-modal-body">

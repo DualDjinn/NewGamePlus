@@ -475,6 +475,169 @@ pub fn scrape_game_video(
 }
 
 #[tauri::command]
+pub fn search_screenscraper_videos(
+    query: String,
+    platform: Option<String>,
+) -> Result<Vec<screenscraper::SsVideoCandidate>, String> {
+    let (dev_id, dev_pass, user, pass) = get_active_credentials()?;
+    screenscraper::search_game_candidates(
+        &dev_id,
+        &dev_pass,
+        user.as_deref(),
+        pass.as_deref(),
+        &query,
+        platform.as_deref(),
+    )
+}
+
+#[tauri::command]
+pub fn download_screenscraper_video_by_id(
+    app: tauri::AppHandle,
+    game_id: String,
+    rom_path: String,
+    ss_game_id: String,
+    download_logo: Option<bool>,
+) -> Result<ScrapeResult, String> {
+    let (dev_id, dev_pass, user, pass) = get_active_credentials()?;
+    let rom_p = Path::new(&rom_path);
+    if !rom_p.exists() {
+        return Err(format!(
+            "No se encontró el archivo de ROM en '{}'",
+            rom_path
+        ));
+    }
+
+    let _ = app.emit(
+        "scrape-video-progress",
+        serde_json::json!({
+            "game_id": &game_id,
+            "percent": 5,
+            "stage": "searching"
+        }),
+    );
+
+    let media_urls = screenscraper::fetch_game_media_by_id(
+        &dev_id,
+        &dev_pass,
+        user.as_deref(),
+        pass.as_deref(),
+        &ss_game_id,
+    )?;
+
+    let _ = app.emit(
+        "scrape-video-progress",
+        serde_json::json!({
+            "game_id": &game_id,
+            "percent": 15,
+            "stage": "starting_download"
+        }),
+    );
+
+    let mut downloaded_video_path = None;
+    let mut downloaded_logo_path = None;
+
+    if let Some(video_url) = &media_urls.video_url {
+        let target_video_dest: PathBuf =
+            if let (Some(parent), Some(stem)) = (rom_p.parent(), rom_p.file_stem()) {
+                let videos_folder = parent.join("videos");
+                let _ = std::fs::create_dir_all(&videos_folder);
+                if videos_folder.exists() {
+                    videos_folder.join(format!("{}.mp4", stem.to_string_lossy()))
+                } else {
+                    let fallback = get_data_dir().join("videos");
+                    let _ = std::fs::create_dir_all(&fallback);
+                    fallback.join(format!("{}.mp4", game_id))
+                }
+            } else {
+                let fallback = get_data_dir().join("videos");
+                let _ = std::fs::create_dir_all(&fallback);
+                fallback.join(format!("{}.mp4", game_id))
+            };
+
+        let app_handle = app.clone();
+        let current_gid = game_id.clone();
+        let progress_cb = move |pct: u32| {
+            let scaled = 15 + (pct * 75 / 100);
+            let _ = app_handle.emit(
+                "scrape-video-progress",
+                serde_json::json!({
+                    "game_id": &current_gid,
+                    "percent": scaled,
+                    "stage": "downloading"
+                }),
+            );
+        };
+
+        match screenscraper::download_asset(
+            video_url,
+            &target_video_dest,
+            &dev_id,
+            &dev_pass,
+            user.as_deref(),
+            pass.as_deref(),
+            Some(progress_cb),
+        ) {
+            Ok(p) => {
+                downloaded_video_path = Some(p.to_string_lossy().to_string());
+            }
+            Err(e) => {
+                return Err(format!("Error descargando video: {}", e));
+            }
+        }
+    }
+
+    if download_logo.unwrap_or(false) {
+        if let Some(logo_url) = &media_urls.logo_url {
+            let logos_dir = steamgriddb::get_logos_dir(&get_data_dir());
+            let _ = std::fs::create_dir_all(&logos_dir);
+            let target_logo_dest = logos_dir.join(format!("{}.png", game_id));
+
+            if let Ok(p) = screenscraper::download_asset(
+                logo_url,
+                &target_logo_dest,
+                &dev_id,
+                &dev_pass,
+                user.as_deref(),
+                pass.as_deref(),
+                None::<fn(u32)>,
+            ) {
+                let logo_str = p.to_string_lossy().to_string();
+                downloaded_logo_path = Some(logo_str.clone());
+
+                let mut state = lock_state();
+                if let Some(g) = state.games.iter_mut().find(|g| g.id == game_id) {
+                    if g.logo_path.is_none() {
+                        g.logo_path = Some(logo_str);
+                    }
+                }
+                save_state(&state);
+            }
+        }
+    }
+
+    let _ = app.emit(
+        "scrape-video-progress",
+        serde_json::json!({
+            "game_id": &game_id,
+            "percent": 100,
+            "stage": "done"
+        }),
+    );
+
+    let success = downloaded_video_path.is_some();
+    Ok(ScrapeResult {
+        success,
+        video_path: downloaded_video_path,
+        logo_path: downloaded_logo_path,
+        message: if success {
+            "Gameplay video descargado exitosamente".to_string()
+        } else {
+            "No se pudo descargar el gameplay video".to_string()
+        },
+    })
+}
+
+#[tauri::command]
 pub fn cancel_scrape_library_videos() -> Result<(), String> {
     CANCEL_BATCH.store(true, Ordering::SeqCst);
     Ok(())

@@ -146,45 +146,102 @@ export function useGamepad(handlers: GamepadHandlers, enabled: boolean = true) {
     const INITIAL_DELAY_MS = 260;
     const REPEAT_RATE_MS = 120;
     const STICK_DEADZONE = 0.5;
+    const DISCONNECT_DEBOUNCE_MS = 1500;
 
-    function handleGamepadEvents(e: GamepadEvent) {
-      const isConnected = e.type === "gamepadconnected";
-      const name = e.gamepad.id ? e.gamepad.id.split("(")[0].trim() : "Mando";
-      const cType = detectControllerType(e.gamepad.id);
-      globalControllerType = cType;
+    // Track already-connected pads so focus/re-enumeration blips don't spam toasts
+    const connectedPads = new Set<number>();
+    const pendingDisconnectTimers = new Map<number, number>();
+    if (typeof navigator !== "undefined" && typeof navigator.getGamepads === "function") {
+      try {
+        for (const g of navigator.getGamepads()) {
+          if (g && g.connected) connectedPads.add(g.index);
+        }
+      } catch {
+        // ignore
+      }
+    }
 
+    function schedulePoll() {
       if (idleTimeoutId !== null) {
         clearTimeout(idleTimeoutId);
         idleTimeoutId = null;
       }
-      if (animFrameId !== null) {
-        cancelAnimationFrame(animFrameId);
-        animFrameId = null;
+      if (animFrameId === null) {
+        animFrameId = requestAnimationFrame(checkGamepad);
       }
+    }
+
+    function handleGamepadEvents(e: GamepadEvent) {
+      const isConnected = e.type === "gamepadconnected";
+      const padIndex = e.gamepad.index;
+      const name = e.gamepad.id ? e.gamepad.id.split("(")[0].trim() : "Mando";
+      const cType = detectControllerType(e.gamepad.id);
 
       if (isConnected) {
+        globalControllerType = cType;
         globalInputDevice = "gamepad";
         window.dispatchEvent(
           new CustomEvent("input-device-changed", {
             detail: { device: "gamepad", controllerType: cType },
           })
         );
-        animFrameId = requestAnimationFrame(checkGamepad);
-      }
 
-      window.dispatchEvent(
-        new CustomEvent("app-error", {
-          detail: isConnected
-            ? `🎮 Control conectado: ${name}`
-            : `🎮 Control desconectado: ${name}`,
-        })
-      );
+        // If this was a brief micro-drop (<1.5s), cancel the pending disconnect silently
+        const pendingTimer = pendingDisconnectTimers.get(padIndex);
+        if (pendingTimer !== undefined) {
+          clearTimeout(pendingTimer);
+          pendingDisconnectTimers.delete(padIndex);
+          connectedPads.add(padIndex);
+          schedulePoll();
+          return;
+        }
+
+        const wasAlreadyConnected = connectedPads.has(padIndex);
+        connectedPads.add(padIndex);
+        schedulePoll();
+
+        if (!wasAlreadyConnected) {
+          window.dispatchEvent(
+            new CustomEvent("app-error", {
+              detail: `🎮 Control conectado: ${name}`,
+            })
+          );
+        }
+      } else {
+        // Debounce disconnects so brief Bluetooth/USB/focus flickers don't spam or kill polling
+        const existingTimer = pendingDisconnectTimers.get(padIndex);
+        if (existingTimer !== undefined) {
+          clearTimeout(existingTimer);
+        }
+        const timerId = window.setTimeout(() => {
+          pendingDisconnectTimers.delete(padIndex);
+          const livePads = navigator.getGamepads ? navigator.getGamepads() : [];
+          const stillConnected = Boolean(livePads[padIndex]?.connected);
+          if (stillConnected) {
+            connectedPads.add(padIndex);
+            schedulePoll();
+            return;
+          }
+          if (connectedPads.delete(padIndex)) {
+            window.dispatchEvent(
+              new CustomEvent("app-error", {
+                detail: `🎮 Control desconectado: ${name}`,
+              })
+            );
+          }
+        }, DISCONNECT_DEBOUNCE_MS);
+        pendingDisconnectTimers.set(padIndex, timerId);
+
+        // Always keep polling alive (handles remaining connected pads and graceful idle fallback)
+        schedulePoll();
+      }
     }
 
     window.addEventListener("gamepadconnected", handleGamepadEvents);
     window.addEventListener("gamepaddisconnected", handleGamepadEvents);
 
     function checkGamepad() {
+      animFrameId = null;
       const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
       let gp: Gamepad | null = null;
       for (const g of gamepads) {
@@ -304,6 +361,10 @@ export function useGamepad(handlers: GamepadHandlers, enabled: boolean = true) {
     return () => {
       if (animFrameId !== null) cancelAnimationFrame(animFrameId);
       if (idleTimeoutId !== null) clearTimeout(idleTimeoutId);
+      for (const timerId of pendingDisconnectTimers.values()) {
+        clearTimeout(timerId);
+      }
+      pendingDisconnectTimers.clear();
       window.removeEventListener("gamepadconnected", handleGamepadEvents);
       window.removeEventListener("gamepaddisconnected", handleGamepadEvents);
       window.removeEventListener("keydown", handleKeyDown);

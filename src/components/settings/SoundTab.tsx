@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { GraphicsSettings } from "../../lib/tauri";
+import { CloseIcon } from "../icons";
 
 export interface SoundTabProps {
   graphics: GraphicsSettings;
@@ -315,7 +316,7 @@ export default function SoundTab({
                 title={t("common.removeFolder")}
                 aria-label={`${t("common.removeFolder")}: ${mf}`}
               >
-                ×
+                <CloseIcon size={14} />
               </button>
             </li>
           ))}

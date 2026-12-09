@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback, memo } from "react";
 import type { Game } from "../types";
 import GameCard from "./GameCard";
+import { ChevronLeftIcon, ChevronRightIcon } from "./icons";
 import "./CategoryRow.css";
 
 interface Props {
@@ -100,7 +101,7 @@ function CategoryRow({ title, games, onSelect, onFavoriteChanged, focusedId }: P
             onClick={() => handleScroll("left")}
             aria-label="Anterior"
           >
-            ‹
+            <ChevronLeftIcon size={18} />
           </button>
           <button
             type="button"
@@ -108,7 +109,7 @@ function CategoryRow({ title, games, onSelect, onFavoriteChanged, focusedId }: P
             onClick={() => handleScroll("right")}
             aria-label="Siguiente"
           >
-            ›
+            <ChevronRightIcon size={18} />
           </button>
         </div>
       </div>

@@ -19,7 +19,27 @@ export interface Game {
   region?: string | null;
   video_path?: string | null;
   rom_mtime?: number | null;
+  added_at?: number | null;
   manual_exe?: boolean | null;
+}
+
+export interface GameDetailSection {
+  title: string;
+  body: string;
+}
+
+export interface GameDetailsPayload {
+  summary: string | null;
+  sections?: GameDetailSection[];
+  rating: number | null;
+  review_summary: string | null;
+  reviews_count: number | null;
+  screenshots: string[];
+  source: string | null;
+  user_review: string | null;
+  user_recommended: boolean | null;
+  fetched_at: number;
+  schema_version?: number;
 }
 
 export interface SGDBLogo {
@@ -91,7 +111,7 @@ export interface ScanResult {
 }
 
 export type ThemeId = "gold" | "arcade" | "console" | "snes" | "crimson";
-export type LayoutStyle = "classic" | "immersive" | "arcade";
+export type LayoutStyle = "classic" | "immersive" | "arcade" | "bento";
 
 export interface AppSettings {
   folders: string[];
@@ -190,8 +210,31 @@ export interface ControllerMapping {
   l_stick_x_minus: string;
   l_stick_y_plus: string;
   l_stick_y_minus: string;
+  r_stick_x_plus?: string;
+  r_stick_x_minus?: string;
+  r_stick_y_plus?: string;
+  r_stick_y_minus?: string;
   analog_dpad_mode: string;
   swap_ab_xy: boolean;
+  deadzone_pct?: number;
+}
+
+export interface ControllerConfigBundle {
+  players: Record<number, ControllerMapping>;
+  auto_console_mapping: boolean;
+  platform_overrides: Record<string, ControllerMapping>;
+}
+
+export interface EmulatorSyncEntry {
+  id: string;
+  label: string;
+  available: boolean;
+  synced: boolean;
+  config_path?: string | null;
+}
+
+export interface ControllerSyncStatus {
+  emulators: EmulatorSyncEntry[];
 }
 
 export interface SaveSlotInfo {
@@ -199,4 +242,62 @@ export interface SaveSlotInfo {
   has_save: boolean;
   screenshot_path?: string | null;
   timestamp_str?: string | null;
+}
+
+export interface PlaySession {
+  game_id: string;
+  started_at: number;
+  secs: number;
+}
+
+export interface EdenRoomPlayer {
+  nickname: string;
+  username: string;
+  gameId: number;
+  gameName: string;
+  avatarUrl: string;
+}
+
+export interface EdenRoom {
+  address: string;
+  port: number;
+  name: string;
+  description: string;
+  hasPassword: boolean;
+  maxPlayers: number;
+  netVersion: number;
+  owner: string;
+  preferredGameId: number;
+  preferredGameName: string;
+  players: EdenRoomPlayer[];
+}
+
+export interface EdenHostRoomConfig {
+  roomName: string;
+  description?: string;
+  port: number;
+  maxPlayers: number;
+  password?: string | null;
+  preferredGame?: string;
+  nickname?: string | null;
+  isPublic?: boolean;
+}
+
+export interface EdenConnectedPlayer {
+  nickname: string;
+  gameName: string;
+  fakeIp: string;
+}
+
+export interface EdenHostRoomStatus {
+  active: boolean;
+  mode: "native" | "idle";
+  roomName: string;
+  port: number;
+  maxPlayers: number;
+  hasPassword: boolean;
+  preferredGame: string;
+  localIp: string | null;
+  publicIp: string | null;
+  connectedPlayers: EdenConnectedPlayer[];
 }

@@ -183,7 +183,7 @@
   color: #f1f5f9;
   border: 1px solid #475569;
   border-bottom: 2px solid #334155;
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 700;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);

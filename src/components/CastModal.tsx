@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { GamepadIcon, LightbulbIcon, WifiIcon } from "./icons";
 import {
   getCastNetworkInfo,
   discoverLanDevices,
@@ -417,7 +418,7 @@ export default function CastModal({ isOpen, onClose }: Props) {
             <div className="cast-controller-section">
               <div className="cast-card-box">
                 <div className="cast-card-box-header">
-                  <span className="cast-box-icon">🎮</span>
+                  <span className="cast-box-icon"><GamepadIcon size={18} /></span>
                   <h3>{t("cast.controller.title")}</h3>
                 </div>
                 <p>
@@ -432,7 +433,7 @@ export default function CastModal({ isOpen, onClose }: Props) {
 
               <div className="cast-card-box secondary">
                 <div className="cast-card-box-header">
-                  <span className="cast-box-icon">📶</span>
+                  <span className="cast-box-icon"><WifiIcon size={18} /></span>
                   <h3>{t("cast.controller.far")}</h3>
                 </div>
                 <p>
@@ -473,7 +474,7 @@ export default function CastModal({ isOpen, onClose }: Props) {
         {/* Pie de modal */}
         <footer className="cast-modal-footer">
           <div className="cast-footer-tip">
-            💡 <span>{t("cast.footerTip")}</span>
+            <LightbulbIcon size={15} /> <span>{t("cast.footerTip")}</span>
           </div>
           <button type="button" className="cast-modal-done-btn" onClick={onClose}>
             {t("common.understood")}

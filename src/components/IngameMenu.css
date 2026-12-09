@@ -882,3 +882,208 @@
 .ingame-btn-quit-cancel:hover {
   background: rgba(255, 255, 255, 0.16);
 }
+
+
+/* ==========================================================================
+   Redesigned In-Game "Mando" Tab (2-Column Quick Controls + Seamless Apply)
+   ========================================================================== */
+.ingame-gamepad-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 20px;
+  align-items: stretch;
+  width: 100%;
+}
+
+@media (max-width: 900px) {
+  .ingame-gamepad-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ingame-gamepad-visual-card {
+  background: rgba(10, 12, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.ingame-gamepad-device-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 5px 12px;
+  border-radius: 999px;
+}
+
+.ingame-pad-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #64748b;
+}
+
+.ingame-pad-dot.online {
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981;
+}
+
+.ingame-gamepad-controls-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: rgba(19, 22, 34, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  padding: 16px 18px;
+}
+
+.ingame-quick-profiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.ingame-profile-pill {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ingame-profile-pill:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.ingame-profile-pill.active {
+  background: var(--accent, #f59e0b);
+  border-color: var(--accent-hover, #fbbf24);
+  color: #090b10;
+}
+
+.ingame-quick-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ingame-toggle-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(10, 11, 16, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+}
+
+.ingame-toggle-item div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ingame-toggle-item strong {
+  font-size: 0.82rem;
+  color: #f8fafc;
+}
+
+.ingame-toggle-item span {
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.ingame-toggle-item input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent, #f59e0b);
+  cursor: pointer;
+}
+
+.ingame-seamless-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(245, 158, 11, 0.14));
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.ingame-seamless-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ingame-seamless-copy strong {
+  font-size: 0.84rem;
+  color: #fde68a;
+}
+
+.ingame-seamless-copy span {
+  font-size: 0.74rem;
+  color: #e2e8f0;
+}
+
+.ingame-seamless-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ingame-btn-seamless {
+  background: var(--accent, #f59e0b);
+  border: 1px solid var(--accent-hover, #fbbf24);
+  color: #090b10;
+  font-size: 0.82rem;
+  font-weight: 800;
+  padding: 8px 14px;
+  border-radius: 9px;
+  cursor: pointer;
+  box-shadow: 0 4px 16px var(--accent-glow, rgba(245, 158, 11, 0.35));
+}
+
+.ingame-btn-seamless:hover:not(:disabled) {
+  background: var(--accent-hover, #fbbf24);
+}
+
+.ingame-btn-edit-full {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: auto;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  color: #f1f5f9;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ingame-btn-edit-full:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: var(--accent, #f59e0b);
+}

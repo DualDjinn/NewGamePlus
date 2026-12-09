@@ -229,7 +229,13 @@ export function useLibraryGames(options?: UseLibraryGamesOptions) {
   const sortGames = useCallback(
     (list: Game[]) => {
       const sorted = [...list];
-      if (sortBy === "name") sorted.sort((a, b) => a.name.localeCompare(b.name));
+      if (sortBy === "name")
+        sorted.sort((a, b) =>
+          (a.display_name || a.name).localeCompare(b.display_name || b.name, undefined, {
+            sensitivity: "base",
+            numeric: true,
+          })
+        );
       else if (sortBy === "platform") sorted.sort((a, b) => a.platform.localeCompare(b.platform));
       else if (sortBy === "last_played")
         sorted.sort((a, b) => Number(b.last_played ?? 0) - Number(a.last_played ?? 0));

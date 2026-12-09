@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import React, { useState, useEffect, useRef } from "react";
 import { Game } from "../types";
 import { useMusic } from "../context/MusicContext";
+import { CloseIcon, MusicNoteIcon } from "./icons";
 
 interface VinylPlayerProps {
   games?: Game[];
@@ -76,7 +77,7 @@ export const VinylPlayer: React.FC<VinylPlayerProps> = ({ collapsed = false, mod
             {coverUrl ? (
               <img src={coverUrl} alt={currentTrack.game} className="vinyl-center-cover" />
             ) : (
-              <div className="vinyl-center-placeholder"><span>♪</span></div>
+              <div className="vinyl-center-placeholder"><MusicNoteIcon size={14} /></div>
             )}
             <div className="vinyl-center-spindle" />
           </div>
@@ -198,7 +199,7 @@ export const VinylPlayer: React.FC<VinylPlayerProps> = ({ collapsed = false, mod
               title="Minimizar reproductor"
               aria-label="Minimizar reproductor"
             >
-              ✕
+              <CloseIcon size={14} />
             </button>
           </div>
         </div>
@@ -220,7 +221,7 @@ export const VinylPlayer: React.FC<VinylPlayerProps> = ({ collapsed = false, mod
             {coverUrl ? (
               <img src={coverUrl} alt={currentTrack.game} className="vinyl-center-cover" />
             ) : (
-              <div className="vinyl-center-placeholder"><span>♪</span></div>
+              <div className="vinyl-center-placeholder"><MusicNoteIcon size={14} /></div>
             )}
             <div className="vinyl-center-spindle" />
           </div>
@@ -250,7 +251,7 @@ export const VinylPlayer: React.FC<VinylPlayerProps> = ({ collapsed = false, mod
               />
             ) : (
               <div className="vinyl-center-placeholder">
-                <span>♪</span>
+                <MusicNoteIcon size={14} />
               </div>
             )}
             <div className="vinyl-center-spindle" />

@@ -77,6 +77,48 @@ pub fn open_eden_gui() -> Result<String, String> {
 }
 
 #[tauri::command]
+pub async fn install_eden_nsp_files(
+    app: tauri::AppHandle,
+    files: Vec<String>,
+) -> Result<crate::emulator::nsp_installer::NspInstallResult, String> {
+    use tauri::Emitter;
+    let exe = crate::emulator::standalone::get_eden_exe();
+    if !exe.exists() {
+        return Err("Eden no está instalado.".into());
+    }
+    let eden_base = exe
+        .parent()
+        .map(|p| p.to_path_buf())
+        .ok_or_else(|| "No se pudo resolver la carpeta de Eden.".to_string())?;
+    let data_dir = crate::state::storage::get_data_dir();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::emulator::nsp_installer::install_nsp_files_in(
+            &files,
+            &eden_base,
+            &data_dir,
+            |progress| {
+                let _ = app.emit("eden-nsp-install-progress", &progress);
+            },
+        )
+    })
+    .await
+    .map_err(|e| format!("Error interno al instalar NSP: {}", e))?
+}
+
+#[tauri::command]
+pub fn list_eden_installed_nsp() -> Vec<crate::emulator::nsp_installer::InstalledNspRecord> {
+    crate::emulator::nsp_installer::list_installed_nsp()
+}
+
+#[tauri::command]
+pub fn uninstall_eden_nsp(
+    record_id: String,
+) -> Result<Vec<crate::emulator::nsp_installer::InstalledNspRecord>, String> {
+    crate::emulator::nsp_installer::uninstall_nsp(&record_id)
+}
+
+#[tauri::command]
 pub fn get_music_tracks() -> Vec<MusicTrack> {
     scan_music_tracks_inner()
 }
@@ -217,4 +259,42 @@ pub async fn oauth_listen_and_open(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn check_bios_for_rom(rom_path: String) -> crate::emulator::BiosCheckResult {
+    crate::emulator::check_bios_for_rom_impl(&rom_path)
+}
+
+#[tauri::command]
+pub fn add_bios_folder_and_recheck(
+    folder: String,
+    rom_path: String,
+) -> Result<crate::emulator::BiosCheckResult, String> {
+    let p = std::path::Path::new(&folder);
+    if !p.is_dir() {
+        return Err("Selecciona una carpeta válida.".into());
+    }
+    {
+        let mut state = crate::state::lock_state();
+        if !state.settings.bios_folders.iter().any(|f| f.eq_ignore_ascii_case(&folder)) {
+            state.settings.bios_folders.push(folder);
+        }
+        crate::state::storage::save_state(&state);
+    }
+    Ok(crate::emulator::check_bios_for_rom_impl(&rom_path))
+}
+
+#[tauri::command]
+pub fn open_bios_folder(bios_dir: String) -> Result<(), String> {
+    let dir = std::path::PathBuf::from(&bios_dir);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("Error abriendo carpeta de BIOS: {}", e))?;
+    }
+    Ok(())
 }

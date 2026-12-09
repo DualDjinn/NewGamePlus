@@ -392,9 +392,10 @@ pub fn detect_platform(rom_path: &str) -> Option<PlatformInfo> {
         return Some(detect_dolphin_platform(p, &ext));
     }
 
-    // .iso: ignorar ISOs dentro de carpetas de Xbox 360 (los recompilados usan .exe y leen la ISO como datos)
+    // .iso: ignorar ISOs dentro de carpetas de plataformas solo-recompilación / nativas
+    // (los recompilados usan .exe y leen la ISO como datos; nunca deben caer al fallback de PS1)
     if ext == "iso" {
-        if crate::scanner::pc::detect_native_exe_platform(p) == Some("XBOX360") {
+        if crate::scanner::pc::detect_native_exe_platform(p).is_some_and(is_native_only_platform) {
             return None;
         }
         return Some(detect_iso_platform(p));
@@ -620,6 +621,7 @@ pub fn platform_extensions(platform: &str) -> &'static [&'static str] {
         ],
         "PS2" => &["iso", "chd", "cso", "gz", "bin", "cue", "m3u"],
         "PS3" => &["iso", "bin"],
+        "PS4" => &["exe", "lnk"],
         "PSP" => &["iso", "cso", "pbp"],
         "MAME" => &["zip", "7z", "chd"],
         "NEOGEO" => &["zip", "7z", "neo"],
@@ -627,10 +629,17 @@ pub fn platform_extensions(platform: &str) -> &'static [&'static str] {
         "LYNX" => &["lynx"],
         "WSWAN" => &["ws", "wsc"],
         "COLECOVISION" => &["col"],
+        "XBOX" => &["exe", "lnk"],
         "XBOX360" => &["exe", "lnk"],
         "PC" => &["exe", "lnk"],
         _ => &[],
     }
+}
+
+/// Plataformas que en GameFlix se ejecutan únicamente mediante ejecutables nativos /
+/// recompilaciones estáticas (.exe/.lnk) y nunca como ISOs emuladas.
+pub fn is_native_only_platform(platform: &str) -> bool {
+    matches!(platform, "PC" | "XBOX" | "XBOX360" | "PS4")
 }
 
 pub fn core_dll_name(core_name: &str) -> String {
@@ -673,6 +682,7 @@ pub fn thumbnail_dirs(platform: &str) -> &'static [&'static str] {
         "PS1" => &["Sony - PlayStation"],
         "PS2" => &["Sony - PlayStation 2"],
         "PS3" => &["Sony - PlayStation 3"],
+        "PS4" => &["Sony - PlayStation 4"],
         "PSP" => &["Sony - PlayStation Portable"],
         "MAME" => &["FBNeo - Arcade Games", "SNK - Neo Geo", "MAME"],
         "NEOGEO" => &["SNK - Neo Geo", "FBNeo - Arcade Games", "MAME"],
@@ -681,6 +691,7 @@ pub fn thumbnail_dirs(platform: &str) -> &'static [&'static str] {
         "LYNX" => &["Atari - Lynx"],
         "WSWAN" => &["Bandai - WonderSwan"],
         "COLECOVISION" => &["Coleco - ColecoVision"],
+        "XBOX" => &["Microsoft - Xbox"],
         "XBOX360" => &["Microsoft - Xbox 360"],
         _ => &[],
     }

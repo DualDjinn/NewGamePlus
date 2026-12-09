@@ -1,5 +1,6 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { EditIcon } from "../icons";
 import type { Game } from "../../types";
 
 export interface ProfilesTabProps {
@@ -113,7 +114,7 @@ export default function ProfilesTab({
                 onClick={startRenaming}
                 title={t("settings.profiles.renameProfile", "Renombrar Perfil")}
               >
-                âœï¸ âœï¸ {t("settings.profiles.renameProfile", "Renombrar")}
+<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><EditIcon size={14} /> {t("settings.profiles.renameProfile", "Renombrar")}</span>
               </button>
             )}
             {profiles.length > 1 && (

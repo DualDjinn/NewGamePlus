@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import type { Game, FixMatchCandidate, SGDBGrid } from "../types";
 import { fixMatchSearch, fixMatchGetCovers, applyFixMatch, getSteamGridDBKey, updateGameTitle } from "../lib/tauri";
+import { BuildingIcon, GlobeIcon, WrenchIcon } from "./icons";
 import "./FixMatchModal.css";
 
 interface Props {
@@ -387,17 +388,17 @@ export default function FixMatchModal({ game, onClose, onMatchApplied }: Props) 
                             )}
                             {cand.developer && (
                               <span className="fixmatch-chip fixmatch-chip-dev" title={t("pickers.fixDev", { name: cand.developer })}>
-                                🛠 {cand.developer}
+                                <WrenchIcon size={12} /> {cand.developer}
                               </span>
                             )}
                             {cand.publisher && cand.publisher !== cand.developer && (
                               <span className="fixmatch-chip fixmatch-chip-pub" title={t("pickers.fixPub", { name: cand.publisher })}>
-                                🏢 {cand.publisher}
+                                <BuildingIcon size={12} /> {cand.publisher}
                               </span>
                             )}
                             {cand.region && (
                               <span className="fixmatch-chip fixmatch-chip-region" title={t("pickers.fixRegion", { name: cand.region })}>
-                                🌐 {cand.region}
+                                <GlobeIcon size={12} /> {cand.region}
                               </span>
                             )}
                           </div>

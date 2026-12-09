@@ -25,10 +25,11 @@ import {
   type SaveSlot,
 } from "../lib/tauri";
 import { PLATFORM_COLORS } from "../lib/platforms";
-import FixMatchModal from "./FixMatchModal";
-import HeroPickerModal from "./HeroPickerModal";
-import LogoPickerModal from "./LogoPickerModal";
+import { getGameAssetUrl, useAssetVersion } from "../lib/gameAssets";
+import { useGameEditor } from "../context/GameEditorContext";
+import { isSwitchGame } from "../lib/edenRooms";
 import NetplayModal from "./NetplayModal";
+import DetailSummaryReviews from "./DetailSummaryReviews";
 import {
   DetailLeftColumn,
   DetailToolsBar,
@@ -59,10 +60,16 @@ export default function GameDetailModal({
 }: Props) {
   const { t } = useTranslation();
   const trapRef = useFocusTrap<HTMLDivElement>();
+  const {
+    isEditorOpen,
+    openFixMatch,
+    openHeroPicker,
+    openLogoPicker,
+    openEdenRooms,
+    closeEditor,
+  } = useGameEditor();
+  const assetVersion = useAssetVersion(game.id);
   const [currentGame, setCurrentGame] = useState<Game>(game);
-  const [showFixMatch, setShowFixMatch] = useState(false);
-  const [showHeroPicker, setShowHeroPicker] = useState(false);
-  const [showLogoPicker, setShowLogoPicker] = useState(false);
   const [showNetplay, setShowNetplay] = useState(false);
   const [netplayCoreName, setNetplayCoreName] = useState("");
 
@@ -142,18 +149,24 @@ export default function GameDetailModal({
     }
   }
 
-  function handleFixMatchApplied(updated: Game) {
-    setCurrentGame(updated);
-    if (updated.cover_path) setCoverSrc(getCoverUrl(updated.cover_path));
-    if (updated.hero_path) setHeroSrc(getCoverUrl(updated.hero_path));
-    if (updated.logo_path) setLogoSrc(getCoverUrl(updated.logo_path));
-    getGameMetadata(updated.rom_path)
+  // Keep modal assets in sync when updated via shared GameEditorContext
+  useEffect(() => {
+    let cancelled = false;
+    setCurrentGame(game);
+    setCoverSrc(getGameAssetUrl(game, "cover", false) || "");
+    setHeroSrc(getGameAssetUrl(game, "hero", false) || "");
+    setLogoSrc(getGameAssetUrl(game, "logo", false) || "");
+    getGameMetadata(game.rom_path)
       .then((meta) => {
-        if (meta) setMetadata(meta);
+        if (!cancelled) setMetadata(meta ?? null);
       })
-      .catch(console.error);
-    onGameUpdated?.(updated);
-  }
+      .catch(() => {
+        if (!cancelled) setMetadata(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [game, assetVersion]);
 
   const fetchSaveSlots = useCallback(async () => {
     try {
@@ -273,6 +286,10 @@ export default function GameDetailModal({
   }
 
   async function handleNetplay() {
+    if (isSwitchGame(currentGame)) {
+      openEdenRooms(currentGame);
+      return;
+    }
     try {
       const coreName = currentGame.core_name;
       if (!coreName) {
@@ -433,12 +450,10 @@ export default function GameDetailModal({
   // Keyboard navigation
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (showHeroPicker || showLogoPicker || showFixMatch) {
+      if (isEditorOpen) {
         if (e.key === "Escape") {
           e.preventDefault();
-          setShowHeroPicker(false);
-          setShowLogoPicker(false);
-          setShowFixMatch(false);
+          closeEditor();
         }
         return;
       }
@@ -507,11 +522,11 @@ export default function GameDetailModal({
         if (modalFocus === "play") handleLaunch();
         else if (modalFocus === "fav") handleFavorite();
         else if (modalFocus === "netplay") handleNetplay();
-        else if (modalFocus === "fix-match") setShowFixMatch(true);
+        else if (modalFocus === "fix-match") openFixMatch(currentGame);
         else if (modalFocus === "hero-auto") handleAutoDownloadHero();
-        else if (modalFocus === "hero-picker") setShowHeroPicker(true);
+        else if (modalFocus === "hero-picker") openHeroPicker(currentGame);
         else if (modalFocus === "logo-auto") handleAutoDownloadLogo();
-        else if (modalFocus === "logo-picker") setShowLogoPicker(true);
+        else if (modalFocus === "logo-picker") openLogoPicker(currentGame);
         else if (modalFocus === "video-downloader") handleDownloadVideo();
         else if (modalFocus === "close") onClose();
       } else if (e.key === "Escape") {
@@ -521,13 +536,13 @@ export default function GameDetailModal({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [modalFocus, showHeroPicker, showLogoPicker, showFixMatch, isEditingTitle, game.rom_path, game.id, game.favorite]);
+  }, [modalFocus, isEditorOpen, closeEditor, openFixMatch, openHeroPicker, openLogoPicker, currentGame, isEditingTitle, game.rom_path, game.id, game.favorite]);
 
   useEffect(() => {
     if (!initialAction) return;
-    if (initialAction === "hero") setShowHeroPicker(true);
-    else if (initialAction === "logo") setShowLogoPicker(true);
-    else if (initialAction === "edit") setShowFixMatch(true);
+    if (initialAction === "hero") openHeroPicker(currentGame);
+    else if (initialAction === "logo") openLogoPicker(currentGame);
+    else if (initialAction === "edit") openFixMatch(currentGame);
     else if (initialAction === "video") handleDownloadVideo();
   }, [initialAction]);
 
@@ -575,9 +590,9 @@ export default function GameDetailModal({
             scrapingLogo={scrapingLogo}
             scrapingVideo={scrapingVideo}
             downloadProgress={downloadProgress}
-            onOpenFixMatch={() => setShowFixMatch(true)}
-            onOpenHeroPicker={() => setShowHeroPicker(true)}
-            onOpenLogoPicker={() => setShowLogoPicker(true)}
+            onOpenFixMatch={() => openFixMatch(currentGame)}
+            onOpenHeroPicker={() => openHeroPicker(currentGame)}
+            onOpenLogoPicker={() => openLogoPicker(currentGame)}
             onAutoDownloadHero={handleAutoDownloadHero}
             onAutoDownloadLogo={handleAutoDownloadLogo}
             onDownloadVideo={handleDownloadVideo}
@@ -607,6 +622,9 @@ export default function GameDetailModal({
             metaLoading={metaLoading}
           />
 
+          {/* Fila 3.5: Sinopsis, puntaje/reseñas de Steam/Wikipedia y reseña personal */}
+          <DetailSummaryReviews gameId={currentGame.id} />
+
           {/* Fila 4: Pestañas de Partidas Guardadas y Logros */}
           <DetailBottomTabs
             bottomTab={bottomTab}
@@ -614,7 +632,7 @@ export default function GameDetailModal({
             hasRACredentials={
               hasRACredentials &&
               !["pc", "native", "windows"].includes((currentGame.core_name || "").toLowerCase()) &&
-              !["PC", "WINDOWS", "NATIVE", "SWITCH", "PS3", "WII", "3DS", "XBOX360"].includes(
+              !["PC", "WINDOWS", "NATIVE", "SWITCH", "PS3", "PS4", "WII", "3DS", "XBOX", "XBOX360"].includes(
                 (currentGame.platform || "").toUpperCase()
               )
             }
@@ -626,38 +644,6 @@ export default function GameDetailModal({
             onRefreshAchievements={handleRefreshAchievements}
           />
         </div>
-
-        {/* Modal Selector de Heroes */}
-        <HeroPickerModal
-          game={currentGame}
-          isOpen={showHeroPicker}
-          onClose={() => setShowHeroPicker(false)}
-          onHeroSelected={(newHeroPath) => {
-            setHeroSrc(newHeroPath ? getCoverUrl(newHeroPath) : "");
-            setCurrentGame((prev) => ({ ...prev, hero_path: newHeroPath }));
-            onHeroChanged?.(currentGame.id, newHeroPath);
-          }}
-        />
-
-        {/* Modal Selector de Logos */}
-        <LogoPickerModal
-          game={currentGame}
-          isOpen={showLogoPicker}
-          onClose={() => setShowLogoPicker(false)}
-          onLogoSelected={(newLogoPath) => {
-            setLogoSrc(newLogoPath ? getCoverUrl(newLogoPath) : "");
-            setCurrentGame((prev) => ({ ...prev, logo_path: newLogoPath }));
-            onLogoChanged?.(currentGame.id, newLogoPath);
-          }}
-        />
-
-        {showFixMatch && (
-          <FixMatchModal
-            game={currentGame}
-            onClose={() => setShowFixMatch(false)}
-            onMatchApplied={handleFixMatchApplied}
-          />
-        )}
 
         {/* Netplay Modal */}
         <NetplayModal

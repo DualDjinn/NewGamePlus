@@ -1,7 +1,7 @@
 import { useState, useEffect, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import type { Section, Game, LayoutStyle } from "../types";
-import { HomeIcon, LibraryIcon, HeartIcon, GearIcon, TagIcon, CastIcon, MaximizeIcon, MinimizeIcon, BookIcon } from "./icons";
+import { HomeIcon, LibraryIcon, HeartIcon, GearIcon, TagIcon, CastIcon, MaximizeIcon, MinimizeIcon, BookIcon, ArrowRightIcon } from "./icons";
 import { VinylPlayer } from "./VinylPlayer";
 import { getLocalizedGenreName, normalizeGenre } from "../lib/genreLocalization";
 import { useSocial } from "../context/SocialContext";
@@ -84,7 +84,7 @@ export default function Sidebar({
       <div
         className="sidebar-logo"
         onClick={isImmersive || isArcade ? undefined : onToggle}
-        title={isImmersive || isArcade ? "GameFlix" : isCollapsed ? t("sidebar.expand") : t("sidebar.collapse")}
+        title={isImmersive || isArcade ? "NewGame+" : isCollapsed ? t("sidebar.expand") : t("sidebar.collapse")}
         style={{ cursor: isImmersive || isArcade ? "default" : "pointer" }}
       >
         {isCollapsed ? "NG+" : "NewGame+"}
@@ -161,7 +161,7 @@ export default function Sidebar({
               title={t("sidebar.exploreAllGenres")}
             >
               <span>{t("sidebar.exploreAllGenres")}</span>
-              <span className="sidebar-genres-explore-arrow">→</span>
+              <span className="sidebar-genres-explore-arrow"><ArrowRightIcon size={13} /></span>
             </button>
           )}
         </div>

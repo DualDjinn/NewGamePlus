@@ -186,7 +186,7 @@
   background: #0b0f1a;
   border: 1px solid var(--accent, #f59e0b);
   color: #f8fafc;
-  font-family: "Space Grotesk", system-ui, sans-serif;
+  font-family: var(--font-title);
   font-size: 10.5px;
   font-weight: 800;
   letter-spacing: 0.2px;
@@ -248,6 +248,34 @@
   color: #94a3b8;
 }
 
+.social-inline-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.social-inline-dot.online {
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.7);
+}
+
+.social-inline-dot.away {
+  background: #f59e0b;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.65);
+}
+
+.social-inline-dot.invisible {
+  background: transparent;
+  border: 1.5px solid #94a3b8;
+}
+
+.social-inline-svg {
+  vertical-align: -2px;
+  margin-right: 6px;
+}
+
 .social-lol-status-menu {
   position: absolute;
   top: 72px;
@@ -284,13 +312,77 @@
 
 /* Sub-bar: "SOCIAL" + compact icons */
 .social-lol-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
+  position: relative;
+  height: 46px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   background: rgba(15, 20, 32, 0.65);
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+.social-lol-toolbar-default {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    transform 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.24s ease;
+}
+
+.social-lol-toolbar.search-active .social-lol-toolbar-default,
+.social-lol-toolbar.folder-active .social-lol-toolbar-default {
+  opacity: 0;
+  transform: translateX(-18px);
+  pointer-events: none;
+}
+
+.social-lol-toolbar-search,
+.social-lol-toolbar-folder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 14px;
+  background: rgba(10, 14, 24, 0.92);
+  opacity: 0;
+  transform: translateX(48px);
+  pointer-events: none;
+  transition:
+    transform 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.28s ease;
+}
+
+.social-lol-toolbar.search-active .social-lol-toolbar-search,
+.social-lol-toolbar.folder-active .social-lol-toolbar-folder {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+.social-toolbar-search-icon {
+  color: var(--accent, #f59e0b);
+  flex-shrink: 0;
+}
+
+.social-toolbar-search-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #f8fafc;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.social-toolbar-search-input::placeholder {
+  color: #64748b;
 }
 
 .social-lol-toolbar-title {
@@ -375,6 +467,189 @@
 
 .social-lol-chevron.collapsed {
   transform: rotate(-90deg);
+}
+
+/* Custom Friend Folders (LoL-style) */
+.social-folder-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.social-folder-section.is-drop-target {
+  background: rgba(var(--accent-rgb, 245, 158, 11), 0.1);
+  border-color: rgba(var(--accent-rgb, 245, 158, 11), 0.45);
+}
+
+.social-folder-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+}
+
+.social-folder-header .social-lol-group-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.social-folder-name-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.social-folder-count {
+  flex-shrink: 0;
+  color: #64748b;
+}
+
+.social-folder-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.social-folder-header:hover .social-folder-actions,
+.social-folder-header:focus-within .social-folder-actions {
+  opacity: 1;
+}
+
+.social-folder-action-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+.social-folder-action-btn:hover {
+  color: var(--accent, #f59e0b);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.social-folder-action-btn.danger:hover {
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.social-folder-rename-form {
+  flex: 1;
+  padding: 4px 6px;
+}
+
+.social-folder-rename-input {
+  width: 100%;
+  background: rgba(10, 14, 24, 0.92);
+  border: 1px solid rgba(var(--accent-rgb, 245, 158, 11), 0.55);
+  border-radius: 6px;
+  padding: 4px 8px;
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 700;
+  outline: none;
+}
+
+.social-folder-empty {
+  padding: 7px 14px 9px;
+  font-size: 11.5px;
+  color: #64748b;
+  font-style: italic;
+}
+
+.social-friend-row.is-dragging {
+  opacity: 0.4;
+}
+
+/* Right-click Friend Context Menu */
+.social-context-menu {
+  position: fixed;
+  z-index: 1200;
+  width: 216px;
+  padding: 6px;
+  border-radius: 11px;
+  background: rgba(12, 17, 30, 0.98);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.social-context-header {
+  padding: 5px 9px 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #f8fafc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.social-context-section-label {
+  padding: 4px 9px 2px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.social-context-divider {
+  height: 1px;
+  margin: 4px 4px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.social-context-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.social-context-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.social-context-item.is-active {
+  color: var(--accent, #f59e0b);
+  background: rgba(var(--accent-rgb, 245, 158, 11), 0.1);
+}
+
+.social-context-item.accent {
+  color: var(--accent, #f59e0b);
+}
+
+.social-context-item-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Friend Rows (LoL compact density) */
@@ -610,6 +885,7 @@
   position: relative;
   width: 30px;
   height: 28px;
+  box-sizing: border-box;
   border-radius: 6px;
   border: 1px solid rgba(var(--accent-rgb, 245, 158, 11), 0.25);
   background: rgba(255, 255, 255, 0.03);
@@ -629,14 +905,20 @@
 }
 
 .social-lol-code-btn {
-  font-family: monospace;
+  height: 28px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 700;
+  line-height: 1;
   color: #94a3b8;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 6px;
-  padding: 4px 8px;
+  padding: 0 10px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -650,7 +932,7 @@
   font-size: 10px;
   font-weight: 700;
   color: #475569;
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
 /* ============================================================================
@@ -676,18 +958,35 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: socialChatPop 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: bottom right;
+  animation: socialChatPop 0.24s cubic-bezier(0.16, 1, 0.3, 1);
   color: #f1f5f9;
+}
+
+.social-chat-dock.is-closing {
+  pointer-events: none;
+  animation: socialChatClose 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 @keyframes socialChatPop {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.98);
+    transform: translate(18px, 16px) scale(0.92);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+@keyframes socialChatClose {
+  from {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(18px, 16px) scale(0.92);
   }
 }
 
@@ -1060,7 +1359,7 @@
 }
 
 .social-code-value {
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 800;
   color: var(--accent, #f59e0b);
@@ -1600,7 +1899,7 @@
   justify-content: center;
   background: linear-gradient(135deg, #1e293b, #0f172a);
   color: #f8fafc;
-  font-family: "Space Grotesk", system-ui, sans-serif;
+  font-family: var(--font-title);
   font-size: 26px;
   font-weight: 800;
 }
@@ -1631,7 +1930,7 @@
   background: #0b0f1a;
   border: 1.5px solid var(--accent, #f59e0b);
   color: #f8fafc;
-  font-family: "Space Grotesk", system-ui, sans-serif;
+  font-family: var(--font-title);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.2px;
@@ -1649,7 +1948,7 @@
 }
 
 .social-hovercard-name {
-  font-family: "Space Grotesk", system-ui, sans-serif;
+  font-family: var(--font-title);
   font-size: 19px;
   font-weight: 700;
   color: #f8fafc;
@@ -1797,4 +2096,74 @@
   background: transparent;
   border: 1.5px solid #94a3b8;
   box-shadow: none;
+}
+
+.social-msg-netplay-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.social-netplay-join-btn {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.social-netplay-join-btn:hover:not(:disabled) {
+  background: rgba(34, 197, 94, 0.32);
+  color: #dcfce7;
+}
+
+.social-netplay-join-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.social-netplay-feedback {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #fbbf24;
+}
+
+.social-msg-netplay-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.social-msg-netplay-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.social-netplay-manual-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.social-netplay-rom-select {
+  flex: 1;
+  min-width: 0;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  color: #f1f5f9;
+  font-size: 11.5px;
+  padding: 5px 8px;
+  outline: none;
 }

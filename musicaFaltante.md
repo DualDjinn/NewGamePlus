@@ -1,6 +1,6 @@
 # Guía de Música Faltante: Bandas Sonoras y Clásicos Inmortales
 
-Documento de referencia y lista de seguimiento (*checklist*) para la biblioteca musical de GameFlix. Actualmente cuentas con **79 temas** en `public/music` con una excelente selección (Chrono Trigger, Donkey Kong Country, Final Fantasy, Super Mario, Zelda, Undertale, Street Fighter, Mega Man).
+Documento de referencia y lista de seguimiento (*checklist*) para la biblioteca musical de NewGame+. Actualmente cuentas con **79 temas** en `public/music` con una excelente selección (Chrono Trigger, Donkey Kong Country, Final Fantasy, Super Mario, Zelda, Undertale, Street Fighter, Mega Man).
 
 Esta guía clasifica los **temas legendarios que faltan** para acompañar a las **15 consolas** de tu catálogo, ordenados por sistema, compositor y momento memorable, para que puedas agregarlos en formato `.ogg` o `.mp3`.
 
@@ -237,11 +237,11 @@ Esta guía clasifica los **temas legendarios que faltan** para acompañar a las 
 
 ---
 
-## 🛠️ Cómo agregar estos temas a GameFlix
+## 🛠️ Cómo agregar estos temas a NewGame+
 
 1. **Formatos soportados:** `.ogg` (recomendado por compresión y fidelidad en web/Tauri), `.mp3`, `.wav`, `.flac`.
 2. **Ubicación directa en el proyecto:**
    - Carpeta base de la app: `public/music/` (o la carpeta `data/music/`).
 3. **Ubicación personalizada (sin tocar el código):**
-   - Abre **Ajustes > Biblioteca** en GameFlix y en la sección de música puedes agregar cualquier carpeta de tu disco (por ejemplo `F:\MusicaRetro` o tu biblioteca de OSTs).
-   - El reproductor de GameFlix indexará automáticamente todos los temas con soporte para barra de volumen, reproducción aleatoria y loop en segundo plano.
+   - Abre **Ajustes > Biblioteca** en NewGame+ y en la sección de música puedes agregar cualquier carpeta de tu disco (por ejemplo `F:\MusicaRetro` o tu biblioteca de OSTs).
+   - El reproductor de NewGame+ indexará automáticamente todos los temas con soporte para barra de volumen, reproducción aleatoria y loop en segundo plano.

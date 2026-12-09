@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 $BINARIES_DIR = Join-Path (Join-Path $PSScriptRoot "src-tauri") "binaries"
 $RPCS3_DEST = Join-Path $BINARIES_DIR "RPCS3"
 $LOCAL_PS3 = "F:\Emuladores\PS3"
-$DOWNLOADS_DIR = Join-Path $env:TEMP "gameflix-rpcs3"
+$DOWNLOADS_DIR = Join-Path $env:TEMP "newgameplus-rpcs3"
 
 function Write-Step($msg) { Write-Host "`n>>> $msg" -ForegroundColor Cyan }
 function Write-Ok($msg)   { Write-Host "    OK: $msg" -ForegroundColor Green }

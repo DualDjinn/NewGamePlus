@@ -1,9 +1,23 @@
-# NewGame+ (gameFlix V3)
+# NewGame+ v2.0.0
 
-Launcher/frontend de emulación retro para Windows con experiencia tipo streaming.
-100% local: biblioteca, metadatos y configuración en disco. Sin backend en la nube.
+Launcher/frontend de emulación retro y juegos de PC para Windows con experiencia tipo streaming, multijugador integrado y funciones sociales opcionales.
+Biblioteca, metadatos, partidas guardadas y configuración 100% locales en disco.
 
 Stack: **Tauri 2 (Rust) + React 19 + TypeScript + Vite**.
+
+## Novedades en v2.0.0
+
+- **Nueva vista Bento Dashboard:** diseño moderno de pantalla única con tarjeta de estadísticas en vivo (horas jugadas, racha, logros, actividad de los últimos 30 días, Top 5 juegos/plataformas/géneros y últimos logros), barra musical, carruseles y **ficha de juego sin scroll de página** (gameplay en video, descripción enriquecida con secciones de Wikipedia/Steam/ScreenScraper, RetroAchievements, reseña personal y juegos relacionados por saga y género).
+- **Salas Multijugador de Nintendo Switch (Eden LAN / LDN) 100% nativas:**
+  - **Explorador de salas públicas** en vivo (`api.ynet-fun.xyz/lobby`) con búsqueda, filtros por juego/cupo/clave y lista de jugadores conectados.
+  - **Conexión directa** vía `eden-cli.exe` en pantalla completa sin ventana Qt, con sincronización automática de controles e interfaz de red en `sdl2-config.ini`.
+  - **Servidor ENet embebido en Rust (`rusty_enet`):** creá y administrá tus propias salas de Switch directamente desde NewGame+ (puerto **UDP 24872**), con lista de jugadores conectados en tiempo real, detección de IP pública/LAN e **invitaciones 1-clic por el chat de amigos**.
+  - Disponible en **todas las vistas** (Bento, Netflix/Grid, Modal Clásico y Arcade Wheel) mediante un acceso global y desde cada juego de Switch.
+- **Instalación directa de Updates y DLCs (`.nsp`) para Switch:** instalá parches y DLCs en la NAND de Eden desde la ficha del juego sin abrir el emulador.
+- **Co-op Remoto P2P y Netplay:** streaming WebRTC con mando virtual ViGEm para jugar cooperativo remoto sin que tu amigo instale el juego, además de Netplay clásico de RetroArch con emparejamiento automático de ROM por CRC32.
+- **Sistema Social 1 a 1 (opcional vía Supabase):** perfiles con avatar sincronizado en tiempo real, presencia en vivo (*Jugando*), carpetas de amigos, tarjetas hover y chat directo con envío de juegos e invitaciones a partidas.
+- **Controles y gamepads mejorados:** mapeo visual por consola con sincronización automática a RetroArch, RPCS3, Azahar y Eden (`qt-config.ini` y `sdl2-config.ini`), más protección contra micro-desconexiones USB/Bluetooth en el polling del mando.
+- **Arquitectura unificada de edición y metadatos:** modales compartidos entre todas las vistas (`GameEditorContext` y `gameAssets`) para Fix Match, Hero Picker, Logo Picker (búsqueda ampliada en SteamGridDB) y Video Picker (ScreenScraper), además de validación automática de años de lanzamiento por plataforma y detección de BIOS faltantes.
 
 ## Requisitos
 

@@ -1,32 +1,85 @@
 use crate::platforms;
 use crate::state::storage::get_binaries_dir;
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
+/// Cliente HTTP liviano para consultas de API/versiones (timeout corto).
 pub fn get_http_client() -> &'static reqwest::blocking::Client {
     static CLIENT: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| {
         reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(4))
-            .connect_timeout(std::time::Duration::from_secs(2))
+            .timeout(std::time::Duration::from_secs(15))
+            .connect_timeout(std::time::Duration::from_secs(8))
+            .build()
+            .unwrap_or_default()
+    })
+}
+
+/// Cliente HTTP para descargas de archivos grandes (RetroArch ~300MB, RPCS3, Eden, etc.).
+/// Sin timeout corto total para no cortar descargas a mitad con "error decoding response body".
+pub fn get_download_client() -> &'static reqwest::blocking::Client {
+    static DL_CLIENT: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::OnceLock::new();
+    DL_CLIENT.get_or_init(|| {
+        reqwest::blocking::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(15))
+            .timeout(std::time::Duration::from_secs(1800))
+            .user_agent("NewGamePlus-Updater")
             .build()
             .unwrap_or_default()
     })
 }
 
 pub fn download_file(url: &str, dest: &Path) -> Result<(), String> {
-    let client = get_http_client();
-    let resp = client
+    download_file_with_progress(url, dest, |_, _| {})
+}
+
+/// Descarga un archivo haciendo streaming a disco y reportando bytes descargados y total (si el servidor envía Content-Length).
+pub fn download_file_with_progress<F>(
+    url: &str,
+    dest: &Path,
+    mut on_progress: F,
+) -> Result<(), String>
+where
+    F: FnMut(u64, Option<u64>),
+{
+    use std::io::{Read, Write};
+    use std::time::{Duration, Instant};
+
+    let client = get_download_client();
+    let mut resp = client
         .get(url)
         .send()
         .map_err(|e| format!("HTTP error: {}", e))?;
     if !resp.status().is_success() {
         return Err(format!("HTTP {}: {}", resp.status(), url));
     }
+    let total = resp.content_length();
     let mut file = fs::File::create(dest).map_err(|e| e.to_string())?;
-    file.write_all(&resp.bytes().map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
+    let mut buf = [0u8; 65536];
+    let mut downloaded: u64 = 0;
+    let mut last_emit = Instant::now();
+    on_progress(0, total);
+
+    loop {
+        let n = match resp.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) => {
+                let _ = fs::remove_file(dest);
+                return Err(format!("Error descargando archivo: {}", e));
+            }
+        };
+        if let Err(e) = file.write_all(&buf[..n]) {
+            let _ = fs::remove_file(dest);
+            return Err(format!("Error escribiendo archivo: {}", e));
+        }
+        downloaded += n as u64;
+        if last_emit.elapsed() >= Duration::from_millis(120) {
+            on_progress(downloaded, total);
+            last_emit = Instant::now();
+        }
+    }
+    on_progress(downloaded, total);
     Ok(())
 }
 
@@ -77,8 +130,8 @@ pub fn ensure_core(core_name: &str) -> Result<PathBuf, String> {
     }
 
     let url = platforms::core_zip_url(core_name);
-    let tmp_zip = std::env::temp_dir().join(format!("gameflix_core_{}.zip", core_name));
-    let tmp_dir = std::env::temp_dir().join(format!("gameflix_core_{}", core_name));
+    let tmp_zip = std::env::temp_dir().join(format!("newgameplus_core_{}.zip", core_name));
+    let tmp_dir = std::env::temp_dir().join(format!("newgameplus_core_{}", core_name));
     fs::create_dir_all(&tmp_dir).map_err(|e| e.to_string())?;
 
     let dl_res = download_file(&url, &tmp_zip).or_else(|err| {

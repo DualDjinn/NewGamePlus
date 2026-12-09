@@ -108,4 +108,44 @@ describe("MusicContext game launch and exit behavior", () => {
     // Should NOT have resumed/started music
     expect(playMock).not.toHaveBeenCalled();
   });
+
+  it("pauses music again if a game relaunches immediately after game-closed (F9 remap restart)", async () => {
+    const playMock = vi.fn().mockResolvedValue(undefined);
+    const pauseMock = vi.fn();
+
+    window.HTMLMediaElement.prototype.play = playMock;
+    window.HTMLMediaElement.prototype.pause = pauseMock;
+
+    const { getByTestId } = render(
+      <MusicProvider games={[]}>
+        <TestConsumer />
+      </MusicProvider>
+    );
+
+    await act(async () => {
+      getByTestId("toggle-btn").click();
+    });
+
+    // 1. Initial launch pauses music
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("game-launched"));
+    });
+    expect(pauseMock).toHaveBeenCalled();
+
+    // 2. F9 relaunch: old RetroArch exits (game-closed starts fadeIn), then new RetroArch starts (game-launched)
+    playMock.mockClear();
+    pauseMock.mockClear();
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("game-closed"));
+      window.dispatchEvent(new CustomEvent("game-launched"));
+    });
+    expect(pauseMock).toHaveBeenCalled();
+
+    // 3. When the relaunched game finally exits, music resumes cleanly
+    playMock.mockClear();
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("game-closed"));
+    });
+    expect(playMock).toHaveBeenCalled();
+  });
 });

@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "description": "Default permissions for gameFlix",
+  "description": "Default permissions for NewGame+",
   "windows": ["main", "ingame"],
   "permissions": [
     "core:default",

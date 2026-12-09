@@ -1,5 +1,5 @@
 -- ============================================================================
--- NewGame+ (gameFlixV3) — Social, 1-on-1 Chat, Friend Profiles & Privacy Schema
+-- NewGame+ — Social, 1-on-1 Chat, Friend Profiles & Privacy Schema
 -- Ejecutar completo en Supabase -> SQL Editor
 -- ============================================================================
 

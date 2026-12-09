@@ -1,6 +1,9 @@
+import "./lib/migrateStorageKeys";
 import React, { lazy, Suspense } from "react";
 import ReactDOM from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/space-grotesk";
 import "./i18n";
 import App from "./App";
 import "./index.css";

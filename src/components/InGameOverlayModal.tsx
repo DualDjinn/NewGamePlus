@@ -11,6 +11,7 @@ import {
   getSavestateSlots,
 } from "../lib/tauri";
 import ControllerMappingModal from "./ControllerMappingModal";
+import { CloseIcon, FolderOpenIcon, GamepadIcon, ImageIcon } from "./icons";
 import "./InGameOverlayModal.css";
 
 interface Props {
@@ -304,7 +305,7 @@ export default function InGameOverlayModal({ isOpen, game, screenshotPath, onClo
                   setShowSlotsPanel(true);
                 }}
               >
-                Ver ranuras con capturas 🖼️
+                Ver ranuras con capturas <ImageIcon size={15} />
               </button>
             </div>
           </button>
@@ -342,7 +343,7 @@ export default function InGameOverlayModal({ isOpen, game, screenshotPath, onClo
                   setShowSlotsPanel(true);
                 }}
               >
-                Explorar estados guardados 📂
+                Explorar estados guardados <FolderOpenIcon size={15} />
               </button>
             </div>
           </button>
@@ -453,7 +454,7 @@ export default function InGameOverlayModal({ isOpen, game, screenshotPath, onClo
                 className="ingame-controls-close-btn"
                 onClick={() => setShowSlotsPanel(false)}
               >
-                ✕
+                <CloseIcon size={15} />
               </button>
             </div>
 
@@ -530,7 +531,7 @@ export default function InGameOverlayModal({ isOpen, game, screenshotPath, onClo
                 className="ingame-controls-close-btn"
                 onClick={() => setShowControlsModal(false)}
               >
-                ✕
+                <CloseIcon size={15} />
               </button>
             </div>
             <div className="ingame-controls-grid">
@@ -561,7 +562,7 @@ export default function InGameOverlayModal({ isOpen, game, screenshotPath, onClo
                   setShowMappingModal(true);
                 }}
               >
-                🎮 Personalizar Mapeo de Mando &amp; RetroPad
+                <GamepadIcon size={15} /> Personalizar Mapeo de Mando &amp; RetroPad
               </button>
             </div>
           </div>

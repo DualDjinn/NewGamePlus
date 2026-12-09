@@ -5,6 +5,7 @@ import HeroBanner from "../components/HeroBanner";
 import CategoryRow from "../components/CategoryRow";
 
 const ArcadeWheelLayout = lazy(() => import("../components/ArcadeWheelLayout"));
+const BentoDashboardLayout = lazy(() => import("../components/bento/BentoDashboardLayout"));
 
 interface HomeRowItem {
   id: string;
@@ -28,6 +29,8 @@ interface HomeViewProps {
   onFavoriteChanged: (gameId: string, isFav: boolean) => void;
   onOpenSettings: () => void;
   onOpenOnboarding: () => void;
+  currentProfile?: string;
+  onScan?: () => void;
 }
 
 function HomeView({
@@ -46,6 +49,8 @@ function HomeView({
   onFavoriteChanged,
   onOpenSettings,
   onOpenOnboarding,
+  currentProfile = "",
+  onScan,
 }: HomeViewProps) {
   const { t } = useTranslation();
 
@@ -69,6 +74,23 @@ function HomeView({
           </button>
         </div>
       </div>
+    );
+  }
+
+  if (layoutStyle === "bento") {
+    return (
+      <Suspense fallback={null}>
+        <BentoDashboardLayout
+          games={games}
+          featured={featured}
+          currentProfile={currentProfile}
+          onSelectGame={onSelectGame}
+          onFavoriteChanged={onFavoriteChanged}
+          onOpenSettings={onOpenSettings}
+          onOpenOnboarding={onOpenOnboarding}
+          onScan={onScan}
+        />
+      </Suspense>
     );
   }
 

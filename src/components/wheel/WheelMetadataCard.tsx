@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { Game, GameMetadata } from "../../types";
 import { getPlatformDisplayName, getPlatformLogo } from "../../lib/platforms";
 import { ConsoleIcon } from "../ConsoleIcon";
+import { TagIcon } from "../icons";
 
 interface WheelMetadataCardProps {
   activeGame: Game;
@@ -12,6 +13,7 @@ interface WheelMetadataCardProps {
   onPlayGame: () => void;
   onToggleFavorite: () => void;
   onNetplay?: () => void;
+  onRemoteCoop?: () => void;
   onOpenEditMenu?: () => void;
   saveSlotsCount?: number;
   onOpenSaveSlots?: () => void;
@@ -26,6 +28,7 @@ export function WheelMetadataCard({
   onPlayGame,
   onToggleFavorite,
   onNetplay,
+  onRemoteCoop,
   onOpenEditMenu,
   saveSlotsCount = 0,
   onOpenSaveSlots,
@@ -133,7 +136,8 @@ export function WheelMetadataCard({
 
           {metadata?.franchise && (
             <span className="osu-meta-pill franchise">
-              <span>🏷️ {metadata.franchise}</span>
+              <TagIcon size={12} />
+              <span>{metadata.franchise}</span>
             </span>
           )}
 
@@ -192,6 +196,22 @@ export function WheelMetadataCard({
               <path d="M16 3.13a4 4 0 0 1 0 7.75" />
             </svg>
             <span>NETPLAY</span>
+          </button>
+        )}
+
+        {onRemoteCoop && !onNetplay && (
+          <button
+            type="button"
+            className="osu-btn-netplay"
+            onClick={onRemoteCoop}
+            title="Co-op Remoto P2P (comparte pantalla + mando virtual Jugador 2)"
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+              <line x1="8" y1="21" x2="16" y2="21" />
+              <line x1="12" y1="17" x2="12" y2="21" />
+            </svg>
+            <span>CO-OP REMOTO</span>
           </button>
         )}
 

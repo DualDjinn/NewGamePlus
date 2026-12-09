@@ -191,6 +191,47 @@ pub fn auto_download_steamgrid_hero(
     set_game_hero(game_id, best_hero.url.clone())
 }
 
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct SGDBGameOption {
+    pub id: u64,
+    pub name: String,
+    pub release_year: Option<i32>,
+}
+
+#[tauri::command]
+pub fn search_steamgriddb_games(query: String) -> Result<Vec<SGDBGameOption>, String> {
+    let api_key = active_sgdb_key()?;
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let candidates = steamgriddb::search_game_candidates(&api_key, trimmed)?;
+    let mut seen = std::collections::HashSet::new();
+    let options = candidates
+        .into_iter()
+        .filter(|c| seen.insert(c.id))
+        .take(12)
+        .map(|c| SGDBGameOption {
+            id: c.id,
+            name: c.name,
+            release_year: c.release_date.and_then(steamgriddb::timestamp_to_year),
+        })
+        .collect();
+    Ok(options)
+}
+
+#[tauri::command]
+pub fn get_steamgriddb_logos_by_game(sgdb_game_id: u64) -> Result<Vec<SGDBLogo>, String> {
+    let api_key = active_sgdb_key()?;
+    steamgriddb::get_logos_for_game(&api_key, sgdb_game_id)
+}
+
+#[tauri::command]
+pub fn get_steamgriddb_heroes_by_game(sgdb_game_id: u64) -> Result<Vec<SGDBHero>, String> {
+    let api_key = active_sgdb_key()?;
+    steamgriddb::get_heroes_for_game(&api_key, sgdb_game_id)
+}
+
 #[tauri::command]
 pub fn search_steamgriddb_logos(game_name: String) -> Result<Vec<SGDBLogo>, String> {
     let api_key = active_sgdb_key()?;

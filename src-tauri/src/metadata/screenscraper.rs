@@ -95,7 +95,16 @@ pub struct GameMediaUrls {
     pub logo_url: Option<String>,
 }
 
-/// Mapeo de plataforma interna de gameFlix al systemeid de ScreenScraper.fr
+#[derive(serde::Serialize, Debug, Clone)]
+pub struct SsVideoCandidate {
+    pub id: String,
+    pub title: String,
+    pub system_name: String,
+    pub system_id: Option<String>,
+    pub has_video: bool,
+}
+
+/// Mapeo de plataforma interna de NewGame+ al systemeid de ScreenScraper.fr
 pub fn platform_to_screenscraper_id(platform: &str) -> Option<u32> {
     match platform.to_uppercase().as_str() {
         "MEGA_DRIVE" | "GENESIS" | "MD" => Some(1),
@@ -118,6 +127,8 @@ pub fn platform_to_screenscraper_id(platform: &str) -> Option<u32> {
         "NGP" | "NEO_GEO_POCKET" => Some(25),
         "LYNX" | "ATARI_LYNX" => Some(28),
         "PCE" | "PCENGINE" | "TG16" | "TURBOGRAFX" => Some(31),
+        "XBOX" | "XBOX_CLASSIC" | "OG_XBOX" => Some(32),
+        "XBOX360" | "XBOX_360" | "X360" => Some(33),
         "VB" | "VIRTUAL_BOY" => Some(38),
         "A2600" | "ATARI_2600" => Some(40),
         "A7800" | "ATARI_7800" => Some(42),
@@ -805,6 +816,159 @@ pub fn fetch_game_media(
         "No se encontraron medios para '{}' en ScreenScraper",
         game_name
     ))
+}
+
+fn pick_preferred_title(game: &SsGame) -> String {
+    let Some(noms) = &game.noms else {
+        return String::new();
+    };
+    let preferred = ["us", "wor", "eu", "es", "ss", "jp"];
+    for reg in preferred {
+        if let Some(n) = noms.iter().find(|n| {
+            n.region
+                .as_deref()
+                .is_some_and(|r| r.eq_ignore_ascii_case(reg))
+                && n.nom.as_deref().is_some_and(|t| !t.trim().is_empty())
+        }) {
+            if let Some(t) = &n.nom {
+                return t.trim().to_string();
+            }
+        }
+    }
+    noms.iter()
+        .filter_map(|n| n.nom.as_deref())
+        .map(str::trim)
+        .find(|t| !t.is_empty())
+        .unwrap_or("")
+        .to_string()
+}
+
+/// Busca candidatos de juegos en ScreenScraper por título (y opcionalmente consola)
+/// para que el usuario elija de qué versión descargar el gameplay video.
+pub fn search_game_candidates(
+    dev_id: &str,
+    dev_pass: &str,
+    user: Option<&str>,
+    pass: Option<&str>,
+    query: &str,
+    platform_filter: Option<&str>,
+) -> Result<Vec<SsVideoCandidate>, String> {
+    let clean_query = clean_game_name_for_search(query);
+    if clean_query.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let client = build_client()?;
+    let sys_id = platform_filter
+        .map(str::trim)
+        .filter(|p| !p.is_empty() && !p.eq_ignore_ascii_case("ALL"))
+        .and_then(platform_to_screenscraper_id);
+
+    let mut url = "https://api.screenscraper.fr/api2/jeuRecherche.php".to_string();
+    append_auth_params(&mut url, dev_id, dev_pass, user, pass);
+    url.push_str(&format!("&recherche={}", urlencoding::encode(&clean_query)));
+    if let Some(sid) = sys_id {
+        url.push_str(&format!("&systemeid={}", sid));
+    }
+
+    let resp = client.get(&url).send().map_err(|e| {
+        sanitize_ss_message(&format!("Error buscando en ScreenScraper: {}", e))
+    })?;
+
+    if !resp.status().is_success() {
+        return Err(format!(
+            "ScreenScraper respondió con error HTTP {}",
+            resp.status().as_u16()
+        ));
+    }
+
+    let parsed = resp
+        .json::<SsRechercheResponse>()
+        .map_err(|_| "Respuesta inválida de ScreenScraper al buscar juegos".to_string())?;
+
+    let raw_jeux = parsed
+        .response
+        .and_then(|d| d.jeux)
+        .unwrap_or_default();
+
+    let mut seen_ids = std::collections::HashSet::new();
+    let mut candidates = Vec::new();
+
+    for val in raw_jeux {
+        let Ok(jeu) = serde_json::from_value::<SsGame>(val) else {
+            continue;
+        };
+        let Some(id) = jeu.id.clone().filter(|s| !s.trim().is_empty()) else {
+            continue;
+        };
+        if !seen_ids.insert(id.clone()) {
+            continue;
+        }
+        let title = pick_preferred_title(&jeu);
+        if title.is_empty() {
+            continue;
+        }
+        let system_name = jeu
+            .systeme
+            .as_ref()
+            .and_then(|s| s.nom.clone())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "Otra plataforma".to_string());
+        let system_id = jeu.systeme.as_ref().and_then(|s| s.id.clone());
+        let has_video = extract_media_urls(&jeu).video_url.is_some();
+
+        candidates.push(SsVideoCandidate {
+            id,
+            title,
+            system_name,
+            system_id,
+            has_video,
+        });
+    }
+
+    // Priorizar los que ya declaran video disponible manteniendo el orden de relevancia
+    candidates.sort_by_key(|c| !c.has_video);
+    Ok(candidates)
+}
+
+/// Obtiene los medios (video/logo) de un juego específico de ScreenScraper por su `gameid`.
+pub fn fetch_game_media_by_id(
+    dev_id: &str,
+    dev_pass: &str,
+    user: Option<&str>,
+    pass: Option<&str>,
+    ss_game_id: &str,
+) -> Result<GameMediaUrls, String> {
+    let client = build_client()?;
+    let mut url = "https://api.screenscraper.fr/api2/jeuInfos.php".to_string();
+    append_auth_params(&mut url, dev_id, dev_pass, user, pass);
+    url.push_str(&format!("&gameid={}", urlencoding::encode(ss_game_id)));
+
+    let resp = client.get(&url).send().map_err(|e| {
+        sanitize_ss_message(&format!("Error consultando juego en ScreenScraper: {}", e))
+    })?;
+
+    if !resp.status().is_success() {
+        return Err(format!(
+            "ScreenScraper respondió con HTTP {}",
+            resp.status().as_u16()
+        ));
+    }
+
+    let parsed = resp
+        .json::<SsJeuInfosResponse>()
+        .map_err(|_| "Respuesta inválida de ScreenScraper".to_string())?;
+
+    let jeu = parsed
+        .response
+        .and_then(|d| d.jeu)
+        .ok_or_else(|| "No se encontró información para ese juego en ScreenScraper".to_string())?;
+
+    let urls = extract_media_urls(&jeu);
+    if urls.video_url.is_none() {
+        return Err("Esta versión no tiene video de gameplay disponible en ScreenScraper".into());
+    }
+    Ok(urls)
 }
 
 /// Descarga un archivo multimedia (video o logo) preservando autenticación si es requerida

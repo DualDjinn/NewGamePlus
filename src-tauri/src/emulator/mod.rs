@@ -1,7 +1,11 @@
 pub mod downloader;
+pub mod eden_room_server;
+pub mod eden_rooms;
 pub mod ingame_controller;
+pub mod nsp_installer;
 pub mod retroarch;
 pub mod standalone;
+pub mod standalone_controls;
 pub mod standalone_graphics;
 pub mod updater;
 pub mod versions;
@@ -10,6 +14,7 @@ pub use downloader::*;
 pub use ingame_controller::*;
 pub use retroarch::*;
 pub use standalone::*;
+pub use standalone_controls::*;
 pub use standalone_graphics::*;
 
 use crate::platforms;
@@ -24,7 +29,7 @@ use tauri::{Emitter, Manager};
 /// La ventana se oculta antes de lanzar: sin esta llamada en el camino de
 /// error, un fallo de lanzamiento deja la UI invisible (el toast de error
 /// se dispara dentro de una ventana oculta).
-fn restore_main_window(app: &tauri::AppHandle) {
+pub(crate) fn restore_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let is_kiosk = lock_state().settings.kiosk_mode;
         let _ = window.set_always_on_top(false);
@@ -95,11 +100,6 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
         save_state(&state);
     }
 
-    // Hide main window before launching emulator
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.hide();
-    }
-
     let start_instant = std::time::Instant::now();
     let is_retroarch = !platforms::is_standalone_emulator(&core_name);
 
@@ -114,6 +114,8 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
         )
     };
 
+    // Emit game-started BEFORE hiding the main window so WebView2 can flush
+    // live social presence before entering background/hidden state.
     let _ = app.emit(
         "game-started",
         serde_json::json!({
@@ -122,6 +124,13 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
             "platform": &game_platform,
         }),
     );
+
+    // Hide main window before launching emulator (unless Remote Co-op WebRTC is streaming)
+    if !crate::commands::remote_coop::is_remote_coop_active() {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.hide();
+        }
+    }
 
     if !is_retroarch {
         let status = match launch_standalone(&core_name, &rom_path) {
@@ -151,8 +160,7 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
                         .iter_mut()
                         .find(|p| p.name == profile_name)
                     {
-                        let current_time = profile.play_time_secs.entry(game_id).or_insert(0);
-                        *current_time += elapsed_secs;
+                        record_play_session_now(profile, game_id, elapsed_secs);
                     }
                 }
                 save_state(&state);
@@ -174,9 +182,30 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
             .join("ra_states")
             .join(format!("{}.state.auto", stem));
 
-        let core_path = ensure_core(&core_name)?;
-        let (ra_exe, cfg_path) = ensure_retroarch(&profile_name)?;
-        let mut child = Command::new(&ra_exe)
+        let core_path = match ensure_core(&core_name) {
+            Ok(p) => p,
+            Err(e) => {
+                let _ = app.emit("retroarch-exited", &rom_path);
+                restore_main_window(&app);
+                return Err(e);
+            }
+        };
+        let (ra_exe, cfg_path) = match ensure_retroarch_for_platform(
+            &profile_name,
+            if game_platform.is_empty() {
+                Some(info.platform)
+            } else {
+                Some(game_platform.as_str())
+            },
+        ) {
+            Ok(v) => v,
+            Err(e) => {
+                let _ = app.emit("retroarch-exited", &rom_path);
+                restore_main_window(&app);
+                return Err(e);
+            }
+        };
+        let mut child = match Command::new(&ra_exe)
             .args([
                 "-c",
                 cfg_path.to_str().unwrap_or(""),
@@ -186,7 +215,14 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
                 "--fullscreen",
             ])
             .spawn()
-            .map_err(|e| e.to_string())?;
+        {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = app.emit("retroarch-exited", &rom_path);
+                restore_main_window(&app);
+                return Err(e.to_string());
+            }
+        };
 
         let pid = child.id();
 
@@ -267,8 +303,7 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
                             .iter_mut()
                             .find(|p| p.name == profile_name)
                         {
-                            let current_time = profile.play_time_secs.entry(game_id).or_insert(0);
-                            *current_time += elapsed_secs;
+                            record_play_session_now(profile, game_id, elapsed_secs);
                         }
                     }
                     save_state(&state);
@@ -280,5 +315,95 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
         });
 
         Ok("Juego iniciado".into())
+    }
+}
+
+const MIN_SESSION_SECS: u64 = 30;
+const MAX_SESSION_RETENTION_SECS: u64 = 400 * 86_400;
+
+pub(crate) fn record_play_session(
+    profile: &mut crate::state::models::Profile,
+    game_id: String,
+    elapsed_secs: u64,
+    now_secs: u64,
+) {
+    let current_time = profile.play_time_secs.entry(game_id.clone()).or_insert(0);
+    *current_time += elapsed_secs;
+
+    if elapsed_secs >= MIN_SESSION_SECS {
+        let started_at = now_secs.saturating_sub(elapsed_secs);
+        profile.play_sessions.push(crate::state::models::PlaySession {
+            game_id,
+            started_at,
+            secs: elapsed_secs,
+        });
+    }
+
+    let cutoff = now_secs.saturating_sub(MAX_SESSION_RETENTION_SECS);
+    profile.play_sessions.retain(|s| s.started_at >= cutoff);
+}
+
+pub(crate) fn record_play_session_now(
+    profile: &mut crate::state::models::Profile,
+    game_id: String,
+    elapsed_secs: u64,
+) {
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    record_play_session(profile, game_id, elapsed_secs, now_secs);
+}
+
+#[cfg(test)]
+mod play_session_tests {
+    use super::*;
+    use crate::state::models::{PlaySession, Profile};
+    use std::collections::{HashMap, HashSet};
+
+    fn make_profile() -> Profile {
+        Profile {
+            name: "test".into(),
+            favorites: HashSet::new(),
+            last_played: HashMap::new(),
+            play_time_secs: HashMap::new(),
+            play_sessions: Vec::new(),
+            theme: "default".into(),
+            layout_style: "bento".into(),
+            ra_username: None,
+            ra_api_key: None,
+            ra_token: None,
+            cheevos_hardcore: false,
+            steamgriddb_api_key: None,
+            screenscraper_user: None,
+            screenscraper_pass: None,
+            screenscraper_dev_id: None,
+            screenscraper_dev_pass: None,
+        }
+    }
+
+    #[test]
+    fn play_session_records_and_prunes() {
+        let mut p = make_profile();
+        let now = 2_000_000_000u64;
+
+        // Seed an old session (> 400 days old) that should be pruned
+        p.play_sessions.push(PlaySession {
+            game_id: "old".into(),
+            started_at: now - (401 * 86_400),
+            secs: 600,
+        });
+
+        // Short session (< 30s) still adds to play_time_secs, but is not recorded in play_sessions
+        record_play_session(&mut p, "g1".into(), 12, now);
+        assert_eq!(p.play_time_secs.get("g1"), Some(&12));
+        assert!(p.play_sessions.is_empty());
+
+        // Real session (>= 30s) adds to both play_time_secs and play_sessions
+        record_play_session(&mut p, "g1".into(), 1200, now);
+        assert_eq!(p.play_time_secs.get("g1"), Some(&1212));
+        assert_eq!(p.play_sessions.len(), 1);
+        assert_eq!(p.play_sessions[0].started_at, now - 1200);
+        assert_eq!(p.play_sessions[0].secs, 1200);
     }
 }

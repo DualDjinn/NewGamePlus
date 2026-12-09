@@ -11,6 +11,7 @@ import {
   type BatchScrapeProgressEvent,
   type SteamGridBatchProgressEvent,
 } from "../../lib/tauri";
+import { CloseIcon } from "../icons";
 
 export type LibrarySubTab = "general" | "media" | "pcexe";
 
@@ -307,7 +308,7 @@ export default function LibraryTab({
                     title={t("common.remove")}
                     aria-label={`${t("common.remove")}: ${f}`}
                   >
-                    ×
+                    <CloseIcon size={14} />
                   </button>
                 </li>
               ))}
@@ -347,7 +348,7 @@ export default function LibraryTab({
                     title={t("common.removeFolder")}
                     aria-label={`${t("common.removeFolder")}: ${vf}`}
                   >
-                    ×
+                    <CloseIcon size={14} />
                   </button>
                 </li>
               ))}
@@ -519,7 +520,7 @@ export default function LibraryTab({
                         title={t("common.removeFolder")}
                         aria-label={`${t("common.removeFolder")}: ${bf}`}
                       >
-                        ×
+                        <CloseIcon size={14} />
                       </button>
                     </li>
                   ))}

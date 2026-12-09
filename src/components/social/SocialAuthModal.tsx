@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useSocial } from "../../context/SocialContext";
+import { CloseIcon } from "../icons";
 import "./Social.css";
 
 export default function SocialAuthModal() {
@@ -73,7 +74,7 @@ export default function SocialAuthModal() {
             onClick={() => setAuthModalOpen(false)}
             aria-label="Cerrar"
           >
-            ✕
+            <CloseIcon size={14} />
           </button>
         </div>
 

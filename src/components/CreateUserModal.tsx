@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { renameProfile, createProfile, switchProfile } from "../lib/tauri";
+import { AlertTriangleIcon, ArrowRightIcon, CloseIcon } from "./icons";
 import "./CreateUserModal.css";
 
 interface CreateUserModalProps {
@@ -118,7 +119,7 @@ export default function CreateUserModal({
             disabled={submitting}
             aria-label={t("common.close", "Cerrar")}
           >
-            ✕
+            <CloseIcon size={14} />
           </button>
         )}
         <div className="create-user-avatar-wrap">
@@ -169,7 +170,11 @@ export default function CreateUserModal({
               autoComplete="off"
               spellCheck="false"
             />
-            {error && <div className="create-user-error">⚠️ {error}</div>}
+            {error && (
+              <div className="create-user-error" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <AlertTriangleIcon size={14} /> {error}
+              </div>
+            )}
             <p className="create-user-hint">
               {t(
                 "createUser.hint",
@@ -188,7 +193,7 @@ export default function CreateUserModal({
               : isFirstProfile
               ? t("createUser.btn", "Comenzar")
               : t("createUser.btnCreate", "Crear Perfil")}{" "}
-            →
+            <ArrowRightIcon size={15} />
           </button>
         </form>
       </div>
