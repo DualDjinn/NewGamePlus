@@ -1,4 +1,4 @@
-// Synthetic Cinematic Boot Sound for NewGame+ (gameFlix V3)
+// Synthetic Cinematic Boot Sound for NewGame+
 // Powered by Web Audio API — 100% offline, zero external dependencies
 
 let audioCtx: AudioContext | null = null;
@@ -27,17 +27,20 @@ export interface BootSoundOptions {
  * Frequencies are chosen to deliver a rich, resonant chord (Csus2 / Cadd9)
  * with a subtle air sweep and crystal harmonic tail.
  */
-export function playBootSound(options: BootSoundOptions = {}): void {
+export function playBootSound(options: BootSoundOptions = {}): () => void {
+  const noop = () => {};
   const { volume = 0.4, enabled = true } = options;
-  if (!enabled || volume <= 0) return;
+  if (!enabled || volume <= 0) return noop;
 
   const ctx = getAudioContext();
-  if (!ctx) return;
+  if (!ctx) return noop;
 
   const now = ctx.currentTime;
   const masterGain = ctx.createGain();
   masterGain.gain.setValueAtTime(Math.max(0.01, Math.min(1, volume)), now);
   masterGain.connect(ctx.destination);
+
+  const activeSources: AudioScheduledSourceNode[] = [];
 
   // 1. Deep Sub-bass foundation (D2 ~ 73.4 Hz)
   const subOsc = ctx.createOscillator();
@@ -52,6 +55,7 @@ export function playBootSound(options: BootSoundOptions = {}): void {
   subGain.connect(masterGain);
   subOsc.start(now);
   subOsc.stop(now + 1.85);
+  activeSources.push(subOsc);
 
   // 2. Warm Cinematic Chord Harmonics (D3, A3, E4, F#4) - Rich Major 9th
   const chordNotes = [
@@ -78,6 +82,7 @@ export function playBootSound(options: BootSoundOptions = {}): void {
     gain.connect(masterGain);
     osc.start(now);
     osc.stop(now + decay + 0.05);
+    activeSources.push(osc);
   });
 
   // 3. Cinematic Whoosh Sweep (Filtered Noise)
@@ -110,6 +115,7 @@ export function playBootSound(options: BootSoundOptions = {}): void {
 
     noise.start(now);
     noise.stop(now + 1.2);
+    activeSources.push(noise);
   } catch (err) {
     console.warn("Boot sound noise sweep error:", err);
   }
@@ -133,7 +139,29 @@ export function playBootSound(options: BootSoundOptions = {}): void {
 
     bellOsc.start(bellTime);
     bellOsc.stop(bellTime + 1.25);
+    activeSources.push(bellOsc);
   });
+
+  let stopped = false;
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    try {
+      masterGain.gain.cancelScheduledValues(ctx.currentTime);
+      masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      masterGain.disconnect();
+    } catch {
+      // Ignore if already disconnected
+    }
+    for (const source of activeSources) {
+      try {
+        source.stop();
+        source.disconnect();
+      } catch {
+        // Ignore if already stopped
+      }
+    }
+  };
 }
 
 /**

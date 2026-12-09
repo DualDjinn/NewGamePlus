@@ -34,6 +34,8 @@ pub struct Game {
     #[serde(default)]
     pub rom_mtime: Option<u64>,
     #[serde(default)]
+    pub added_at: Option<u64>,
+    #[serde(default)]
     pub manual_exe: bool,
 }
 
@@ -94,6 +96,13 @@ pub struct GraphicsSettings {
     pub core_options: HashMap<String, String>,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PlaySession {
+    pub game_id: String,
+    pub started_at: u64,
+    pub secs: u64,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Profile {
     pub name: String,
@@ -102,6 +111,8 @@ pub struct Profile {
     pub last_played: HashMap<String, String>,
     #[serde(default)]
     pub play_time_secs: HashMap<String, u64>,
+    #[serde(default)]
+    pub play_sessions: Vec<PlaySession>,
     #[serde(default = "default_theme")]
     pub theme: String,
     #[serde(default = "default_layout_style")]
@@ -131,6 +142,10 @@ pub fn default_music_volume() -> f32 {
 }
 
 pub fn default_auto_update_check() -> bool {
+    true
+}
+
+pub fn default_auto_console_mapping() -> bool {
     true
 }
 
@@ -164,6 +179,19 @@ pub struct AppSettings {
     pub auto_update_check: bool,
     #[serde(default)]
     pub controller_mapping: ControllerMapping,
+    #[serde(default)]
+    pub player_mappings: HashMap<u8, ControllerMapping>,
+    #[serde(default = "default_auto_console_mapping")]
+    pub auto_console_mapping: bool,
+    #[serde(default)]
+    pub platform_controller_overrides: HashMap<String, ControllerMapping>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ControllerConfigBundle {
+    pub players: HashMap<u8, ControllerMapping>,
+    pub auto_console_mapping: bool,
+    pub platform_overrides: HashMap<String, ControllerMapping>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -208,23 +236,33 @@ pub struct ControllerMapping {
     pub l_stick_y_plus: String,
     #[serde(default = "default_l_stick_y_minus")]
     pub l_stick_y_minus: String,
+    #[serde(default = "default_r_stick_x_plus")]
+    pub r_stick_x_plus: String,
+    #[serde(default = "default_r_stick_x_minus")]
+    pub r_stick_x_minus: String,
+    #[serde(default = "default_r_stick_y_plus")]
+    pub r_stick_y_plus: String,
+    #[serde(default = "default_r_stick_y_minus")]
+    pub r_stick_y_minus: String,
     #[serde(default = "default_analog_dpad_mode")]
     pub analog_dpad_mode: String,
     #[serde(default)]
     pub swap_ab_xy: bool,
+    #[serde(default = "default_deadzone_pct")]
+    pub deadzone_pct: u8,
 }
 
 fn default_btn_a() -> String {
-    "0".into()
-}
-fn default_btn_b() -> String {
     "1".into()
 }
+fn default_btn_b() -> String {
+    "0".into()
+}
 fn default_btn_x() -> String {
-    "2".into()
+    "3".into()
 }
 fn default_btn_y() -> String {
-    "3".into()
+    "2".into()
 }
 fn default_btn_start() -> String {
     "9".into()
@@ -274,8 +312,23 @@ fn default_l_stick_y_plus() -> String {
 fn default_l_stick_y_minus() -> String {
     "-1".into()
 }
+fn default_r_stick_x_plus() -> String {
+    "+2".into()
+}
+fn default_r_stick_x_minus() -> String {
+    "-2".into()
+}
+fn default_r_stick_y_plus() -> String {
+    "+3".into()
+}
+fn default_r_stick_y_minus() -> String {
+    "-3".into()
+}
 fn default_analog_dpad_mode() -> String {
     "0".into()
+}
+fn default_deadzone_pct() -> u8 {
+    15
 }
 
 impl Default for ControllerMapping {
@@ -301,8 +354,13 @@ impl Default for ControllerMapping {
             l_stick_x_minus: default_l_stick_x_minus(),
             l_stick_y_plus: default_l_stick_y_plus(),
             l_stick_y_minus: default_l_stick_y_minus(),
+            r_stick_x_plus: default_r_stick_x_plus(),
+            r_stick_x_minus: default_r_stick_x_minus(),
+            r_stick_y_plus: default_r_stick_y_plus(),
+            r_stick_y_minus: default_r_stick_y_minus(),
             analog_dpad_mode: default_analog_dpad_mode(),
             swap_ab_xy: false,
+            deadzone_pct: default_deadzone_pct(),
         }
     }
 }
@@ -338,24 +396,8 @@ impl Default for AppState {
             settings: AppSettings {
                 folders: Vec::new(),
                 kiosk_mode: false,
-                profiles: vec![Profile {
-                    name: "Perfil 1".into(),
-                    favorites: HashSet::new(),
-                    last_played: HashMap::new(),
-                    play_time_secs: HashMap::new(),
-                    theme: default_theme(),
-                    layout_style: default_layout_style(),
-                    ra_username: None,
-                    ra_api_key: None,
-                    ra_token: None,
-                    cheevos_hardcore: false,
-                    steamgriddb_api_key: None,
-                    screenscraper_user: None,
-                    screenscraper_pass: None,
-                    screenscraper_dev_id: None,
-                    screenscraper_dev_pass: None,
-                }],
-                current_profile: "Perfil 1".into(),
+                profiles: Vec::new(),
+                current_profile: String::new(),
                 platform_cores: HashMap::new(),
                 theme: default_theme(),
                 layout_style: default_layout_style(),
@@ -368,6 +410,9 @@ impl Default for AppState {
                 last_emulator_check_secs: 0,
                 auto_update_check: default_auto_update_check(),
                 controller_mapping: ControllerMapping::default(),
+                player_mappings: HashMap::new(),
+                auto_console_mapping: default_auto_console_mapping(),
+                platform_controller_overrides: HashMap::new(),
             },
         }
     }

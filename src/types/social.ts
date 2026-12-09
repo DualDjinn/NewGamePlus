@@ -81,9 +81,14 @@ export interface GameSharePayload {
 export interface NetplayInvitePayload {
   game_title: string;
   platform: string;
+  mode?: "retroarch" | "remote_coop" | "eden_room";
+  core_name?: string;
+  rom_crc32?: string;
   host_address?: string;
   port?: number;
   room_code?: string;
+  room_name?: string;
+  has_password?: boolean;
 }
 
 export interface DirectMessage {

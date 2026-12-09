@@ -5,6 +5,7 @@ import { getCoverUrl } from "../../lib/tauri";
 
 interface WheelVideoPlayerProps {
   videoSrc: string | null;
+  videoVersion?: number;
   activeGame: Game;
   metadata: GameMetadata | null;
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -15,6 +16,7 @@ interface WheelVideoPlayerProps {
 
 export function WheelVideoPlayer({
   videoSrc,
+  videoVersion = 0,
   activeGame,
   metadata,
   videoRef,
@@ -142,8 +144,12 @@ export function WheelVideoPlayer({
         {videoSrc ? (
           <video
             ref={videoRef}
-            key={videoSrc}
-            src={getCoverUrl(videoSrc)}
+            key={`${videoSrc}#${videoVersion}`}
+            src={
+              videoVersion > 0
+                ? `${getCoverUrl(videoSrc)}?v=${videoVersion}`
+                : getCoverUrl(videoSrc)
+            }
             className="osu-snap-video"
             autoPlay
             loop
@@ -151,6 +157,7 @@ export function WheelVideoPlayer({
             muted={isVideoMuted}
             onLoadedMetadata={(e) => {
               e.currentTarget.volume = videoVolume;
+              e.currentTarget.play().catch(() => {});
             }}
           />
         ) : activeGame.cover_path ? (

@@ -1,4 +1,4 @@
-# setup-azahar.ps1 — Setup de Azahar (Nintendo 3DS Standalone) para NewGame+
+﻿# setup-azahar.ps1 — Setup de Azahar (Nintendo 3DS Standalone) para NewGame+
 # Si existe F:\Emuladores\3DS (o F:\Emuladores\Azahar), copia los binarios y configuración.
 # En caso contrario, intenta descargar la última build de Azahar para Windows desde GitHub.
 
@@ -13,7 +13,7 @@ $LOCAL_CANDIDATES = @(
     "D:\Azahar",
     "E:\Azahar"
 )
-$DOWNLOADS_DIR = Join-Path $env:TEMP "gameflix-azahar"
+$DOWNLOADS_DIR = Join-Path $env:TEMP "newgameplus-azahar"
 
 function Write-Step($msg) { Write-Host "`n>>> $msg" -ForegroundColor Cyan }
 function Write-Ok($msg)   { Write-Host "    OK: $msg" -ForegroundColor Green }

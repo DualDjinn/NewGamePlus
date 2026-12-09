@@ -1,8 +1,8 @@
-# build.ps1 — Build gameFlix single-file NSIS installer
+﻿# build.ps1 — Build NewGame+ single-file NSIS installer
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
-Write-Host "`n=== gameFlix Build ===" -ForegroundColor Cyan
+Write-Host "`n=== NewGame+ Build ===" -ForegroundColor Cyan
 
 # 1. Frontend
 Write-Host "`n[1/2] Building frontend..." -ForegroundColor Yellow

@@ -367,7 +367,7 @@ pub fn save_progress_cache(ra_game_id: u32, progress: &RAGameProgress) {
     }
 }
 
-/// Mapea la plataforma de GameFlix al ConsoleID oficial de RetroAchievements
+/// Mapea la plataforma de NewGame+ al ConsoleID oficial de RetroAchievements
 pub fn ra_get_console_id(platform: &str) -> Option<u32> {
     match platform.to_uppercase().as_str() {
         "MEGA_DRIVE" => Some(1),

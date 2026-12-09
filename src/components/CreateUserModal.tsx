@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { renameProfile, createProfile, switchProfile } from "../lib/tauri";
+import { AlertTriangleIcon, ArrowRightIcon, CloseIcon } from "./icons";
 import "./CreateUserModal.css";
 
 interface CreateUserModalProps {
@@ -9,6 +10,7 @@ interface CreateUserModalProps {
   currentProfile: string;
   existingProfiles: string[];
   onComplete: (name: string) => void;
+  onClose?: () => void;
 }
 
 export default function CreateUserModal({
@@ -16,35 +18,46 @@ export default function CreateUserModal({
   currentProfile,
   existingProfiles,
   onComplete,
+  onClose,
 }: CreateUserModalProps) {
   const { t } = useTranslation();
   const trapRef = useFocusTrap<HTMLDivElement>(isOpen);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const defaultSuggestedName = "Perfil 1";
-  const [profileName, setProfileName] = useState(defaultSuggestedName);
+  const isFirstProfile = existingProfiles.length === 0 || currentProfile === "Por defecto";
+  const canCancel = Boolean(onClose && !isFirstProfile);
+
+  const [profileName, setProfileName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
-      // Pre-fill with Perfil 1 and auto-select text so typing immediately replaces it
-      setProfileName(defaultSuggestedName);
+      setProfileName("");
       setError(null);
+      setSubmitting(false);
       const timer = setTimeout(() => {
-        if (inputRef.current) {
-          inputRef.current.focus();
-          inputRef.current.select();
-        }
+        inputRef.current?.focus();
       }, 50);
       return () => clearTimeout(timer);
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen || !canCancel) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !submitting) {
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, canCancel, submitting, onClose]);
+
   if (!isOpen) return null;
 
   const trimmed = profileName.trim();
-  const avatarLetter = (trimmed.charAt(0) || "P").toUpperCase();
+  const avatarLetter = (trimmed.charAt(0) || "+").toUpperCase();
 
   async function handleSubmit(e?: React.FormEvent) {
     if (e) e.preventDefault();
@@ -57,9 +70,10 @@ export default function CreateUserModal({
       return;
     }
 
-    // Check if conflicting with an existing profile different from current
+    const isRenamingLegacy = currentProfile === "Por defecto" && existingProfiles.includes("Por defecto");
+
     const nameExists = existingProfiles.some(
-      (p) => p.toLowerCase() === finalName.toLowerCase() && p !== currentProfile
+      (p) => p.toLowerCase() === finalName.toLowerCase() && !(isRenamingLegacy && p === "Por defecto")
     );
     if (nameExists) {
       setError(t("createUser.errorExists", "Ya existe un perfil con ese nombre"));
@@ -71,10 +85,8 @@ export default function CreateUserModal({
     setError(null);
 
     try {
-      if (existingProfiles.includes(currentProfile)) {
-        if (currentProfile !== finalName) {
-          await renameProfile(currentProfile, finalName);
-        }
+      if (isRenamingLegacy) {
+        await renameProfile("Por defecto", finalName);
       } else {
         await createProfile(finalName);
         await switchProfile(finalName);
@@ -83,17 +95,8 @@ export default function CreateUserModal({
       onComplete(finalName);
     } catch (err: unknown) {
       console.error("Failed to set up user profile:", err);
-      // Fallback: try creating if rename wasn't available
-      try {
-        await createProfile(finalName);
-        await switchProfile(finalName);
-        localStorage.setItem("newgameplus_user_profile_configured", "true");
-        onComplete(finalName);
-      } catch (fallbackErr) {
-        console.error("Fallback create profile failed:", fallbackErr);
-        setError(String(err || "Error al configurar el perfil"));
-        setSubmitting(false);
-      }
+      setError(String(err || "Error al configurar el perfil"));
+      setSubmitting(false);
     }
   }
 
@@ -103,8 +106,22 @@ export default function CreateUserModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-user-title"
+      onClick={() => {
+        if (canCancel && !submitting) onClose?.();
+      }}
     >
-      <div className="create-user-card" ref={trapRef}>
+      <div className="create-user-card" ref={trapRef} onClick={(e) => e.stopPropagation()}>
+        {canCancel && (
+          <button
+            type="button"
+            className="create-user-close"
+            onClick={() => onClose?.()}
+            disabled={submitting}
+            aria-label={t("common.close", "Cerrar")}
+          >
+            <CloseIcon size={14} />
+          </button>
+        )}
         <div className="create-user-avatar-wrap">
           <div className="create-user-avatar-glow" />
           <div className="create-user-avatar">{avatarLetter}</div>
@@ -115,14 +132,21 @@ export default function CreateUserModal({
         </span>
 
         <h2 id="create-user-title" className="create-user-title">
-          {t("createUser.title", "Crear un Usuario")}
+          {isFirstProfile
+            ? t("createUser.title", "Crear un Usuario")
+            : t("settings.profiles.createProfile", "Crear Nuevo Perfil")}
         </h2>
 
         <p className="create-user-subtitle">
-          {t(
-            "createUser.subtitle",
-            "¡Te damos la bienvenida a NewGame+! Elige un nombre para tu perfil de jugador para comenzar:"
-          )}
+          {isFirstProfile
+            ? t(
+                "createUser.subtitle",
+                "¡Te damos la bienvenida a NewGame+! Elige un nombre para tu perfil de jugador para comenzar:"
+              )
+            : t(
+                "createUser.subtitleNew",
+                "Crea un perfil independiente para guardar tus partidas, favoritos y estadísticas por separado:"
+              )}
         </p>
 
         <form className="create-user-form" onSubmit={handleSubmit}>
@@ -141,12 +165,16 @@ export default function CreateUserModal({
                 setProfileName(e.target.value);
                 if (error) setError(null);
               }}
-              placeholder={t("createUser.placeholder", "Ej: Jugador 1, Stefano...")}
+              placeholder={t("createUser.placeholder", "Ej: Stefano, Jugador 1...")}
               disabled={submitting}
               autoComplete="off"
               spellCheck="false"
             />
-            {error && <div className="create-user-error">⚠️ {error}</div>}
+            {error && (
+              <div className="create-user-error" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <AlertTriangleIcon size={14} /> {error}
+              </div>
+            )}
             <p className="create-user-hint">
               {t(
                 "createUser.hint",
@@ -160,7 +188,12 @@ export default function CreateUserModal({
             className="create-user-btn"
             disabled={submitting || !profileName.trim()}
           >
-            {submitting ? "..." : t("createUser.btn", "Comenzar")} →
+            {submitting
+              ? "..."
+              : isFirstProfile
+              ? t("createUser.btn", "Comenzar")
+              : t("createUser.btnCreate", "Crear Perfil")}{" "}
+            <ArrowRightIcon size={15} />
           </button>
         </form>
       </div>

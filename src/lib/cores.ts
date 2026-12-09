@@ -19,6 +19,7 @@ export const PLATFORM_CORES: Record<string, string[]> = {
   PS1: ["pcsx_rearmed", "SwanStation"],
   PS2: ["pcsx2", "play"],
   PS3: ["rpcs3"],
+  PS4: ["pc"],
   PSP: ["ppsspp"],
   MAME: ["fbneo", "mame", "mame2003_plus", "mame2010"],
   NEOGEO: ["fbneo", "fbalpha2012_neogeo", "geolith"],
@@ -27,6 +28,7 @@ export const PLATFORM_CORES: Record<string, string[]> = {
   WSWAN: ["mednafen_wswan"],
   COLECOVISION: ["gearcoleco"],
   VB: ["mednafen_vb"],
+  XBOX: ["pc"],
   XBOX360: ["pc"],
   PC: ["pc"],
 };

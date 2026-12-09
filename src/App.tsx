@@ -12,7 +12,9 @@ import {
   onInGamePauseOpen,
   onInGamePauseClose,
   onEdenKeysRequired,
+  onBiosRequired,
   getActiveLaunchedRomPath,
+  type BiosCheckResult,
 } from "./lib/tauri";
 import CategoryRow from "./components/CategoryRow";
 import Sidebar from "./components/Sidebar";
@@ -29,12 +31,15 @@ const OnboardingModal = lazy(() => import("./components/OnboardingModal"));
 const CreateUserModal = lazy(() => import("./components/CreateUserModal"));
 const InGameOverlayModal = lazy(() => import("./components/InGameOverlayModal"));
 const EdenKeysModal = lazy(() => import("./components/EdenKeysModal"));
+const BiosRequiredModal = lazy(() => import("./components/BiosRequiredModal"));
 const ScanCompleteModal = lazy(() => import("./components/ScanCompleteModal"));
 const LibraryView = lazy(() => import("./views/LibraryView"));
 const GenresView = lazy(() => import("./views/GenresView"));
 import HomeView from "./views/HomeView";
 import { MusicProvider } from "./context/MusicContext";
 import { SocialProvider } from "./context/SocialContext";
+import { GameEditorProvider } from "./context/GameEditorContext";
+import { invalidateGameAsset } from "./lib/gameAssets";
 import SocialDrawer from "./components/social/SocialDrawer";
 import SocialToast from "./components/social/SocialToast";
 import SocialAuthModal from "./components/social/SocialAuthModal";
@@ -52,6 +57,7 @@ export type ActiveModal =
   | { type: "onboarding" }
   | { type: "in_game_pause"; game: Game | null; screenshotPath: string | null }
   | { type: "eden_keys"; romPath: string }
+  | { type: "bios_required"; romPath: string; check: BiosCheckResult }
   | null;
 
 function App() {
@@ -69,6 +75,7 @@ function App() {
   const inGameScreenshot = activeModal?.type === "in_game_pause" ? activeModal.screenshotPath : null;
   const inGameActiveGame = activeModal?.type === "in_game_pause" ? activeModal.game : null;
   const edenKeysRom = activeModal?.type === "eden_keys" ? activeModal.romPath : null;
+  const biosRequiredState = activeModal?.type === "bios_required" ? activeModal : null;
 
   const setSelectedGame = useCallback(
     (gameOrFn: Game | null | ((prev: Game | null) => Game | null), action?: "edit" | "hero" | "logo" | "video" | null) => {
@@ -242,6 +249,12 @@ function App() {
     return onEdenKeysRequired((romPath) => setEdenKeysRom(romPath));
   }, []);
 
+  useEffect(() => {
+    return onBiosRequired(({ romPath, check }) => {
+      setActiveModal({ type: "bios_required", romPath, check });
+    });
+  }, []);
+
   // Hook 2: Genre Catalog & Dynamic Categories
   const {
     selectedGenre,
@@ -291,8 +304,7 @@ function App() {
 
   useEffect(() => {
     if (loaded) {
-      const userConfigured = localStorage.getItem("newgameplus_user_profile_configured");
-      if (!userConfigured || currentProfile === "Por defecto") {
+      if (profiles.length === 0 || !currentProfile || currentProfile === "Por defecto") {
         setCreateUserOpen(true);
         return;
       }
@@ -301,14 +313,15 @@ function App() {
         setOnboardingOpen(true);
       }
     }
-  }, [loaded, currentProfile, folders.length, games.length]);
+  }, [loaded, profiles.length, currentProfile, folders.length, games.length]);
 
   const handleCreateUserComplete = useCallback(
     async (chosenName: string) => {
       setCreateUserOpen(false);
-      const updatedProfiles = profiles.includes(chosenName)
-        ? profiles
-        : [...profiles.filter((p) => p !== "Por defecto" && p !== currentProfile), chosenName];
+      const baseProfiles = profiles.filter((p) => p !== "Por defecto");
+      const updatedProfiles = baseProfiles.includes(chosenName)
+        ? baseProfiles
+        : [...baseProfiles, chosenName];
       await handleProfilesChange(updatedProfiles, chosenName);
 
       const completed = localStorage.getItem("newgameplus_onboarding_completed");
@@ -316,7 +329,7 @@ function App() {
         setOnboardingOpen(true);
       }
     },
-    [profiles, currentProfile, handleProfilesChange, folders.length, games.length]
+    [profiles, handleProfilesChange, folders.length, games.length]
   );
 
   const handleCloseOnboarding = useCallback(() => {
@@ -372,27 +385,31 @@ function App() {
 
   // Splash Screen State
   const [splashEnabled, setSplashEnabled] = useState<boolean>(() => {
-    return localStorage.getItem("gameflix_intro_enabled") !== "false";
+    return localStorage.getItem("newgameplus_intro_enabled") !== "false";
   });
   const [splashSoundEnabled, setSplashSoundEnabled] = useState<boolean>(() => {
-    return localStorage.getItem("gameflix_intro_sound") !== "false";
+    return localStorage.getItem("newgameplus_intro_sound") !== "false";
   });
   const [showSplash, setShowSplash] = useState<boolean>(() => {
-    return localStorage.getItem("gameflix_intro_enabled") !== "false";
+    return localStorage.getItem("newgameplus_intro_enabled") !== "false";
   });
 
   const handleSplashEnabledChange = useCallback((enabled: boolean) => {
     setSplashEnabled(enabled);
-    localStorage.setItem("gameflix_intro_enabled", enabled ? "true" : "false");
+    localStorage.setItem("newgameplus_intro_enabled", enabled ? "true" : "false");
   }, []);
 
   const handleSplashSoundEnabledChange = useCallback((soundEnabled: boolean) => {
     setSplashSoundEnabled(soundEnabled);
-    localStorage.setItem("gameflix_intro_sound", soundEnabled ? "true" : "false");
+    localStorage.setItem("newgameplus_intro_sound", soundEnabled ? "true" : "false");
   }, []);
 
   const handlePreviewSplash = useCallback(() => {
     setShowSplash(true);
+  }, []);
+
+  const handleSplashFinish = useCallback(() => {
+    setShowSplash(false);
   }, []);
 
   // Sync and toggle fullscreen
@@ -807,6 +824,35 @@ function App() {
   return (
     <MusicProvider games={games}>
       <SocialProvider games={games}>
+        <GameEditorProvider
+          games={games}
+          onGameUpdated={(updated) => {
+            invalidateGameAsset(updated.id, "cover");
+            setGames((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
+            setSelectedGame((cur) => (cur && cur.id === updated.id ? updated : cur));
+          }}
+          onHeroChanged={(gameId, newHeroPath) => {
+            invalidateGameAsset(gameId, "hero");
+            setGames((prev) =>
+              prev.map((g) => (g.id === gameId ? { ...g, hero_path: newHeroPath } : g))
+            );
+            setSelectedGame((cur) => (cur && cur.id === gameId ? { ...cur, hero_path: newHeroPath } : cur));
+          }}
+          onLogoChanged={(gameId, newLogoPath) => {
+            invalidateGameAsset(gameId, "logo");
+            setGames((prev) =>
+              prev.map((g) => (g.id === gameId ? { ...g, logo_path: newLogoPath } : g))
+            );
+            setSelectedGame((cur) => (cur && cur.id === gameId ? { ...cur, logo_path: newLogoPath } : cur));
+          }}
+          onVideoChanged={(gameId, newVideoPath) => {
+            if (!newVideoPath) return;
+            setGames((prev) =>
+              prev.map((g) => (g.id === gameId ? { ...g, video_path: newVideoPath } : g))
+            );
+            setSelectedGame((cur) => (cur && cur.id === gameId ? { ...cur, video_path: newVideoPath } : cur));
+          }}
+        >
         <div
         className={`app ${kioskMode ? "kiosk" : ""} ${
           sidebarCollapsed || layoutStyle === "immersive" || layoutStyle === "arcade" ? "sidebar-collapsed" : ""
@@ -828,56 +874,61 @@ function App() {
           </div>
         )}
 
-        <Sidebar
-          section={section}
-          onNavigate={handleNavigate}
-          collapsed={sidebarCollapsed}
-          onToggle={() => setSidebarCollapsed((v) => !v)}
-          genres={genreList}
-          selectedGenre={selectedGenre}
-          onSelectGenre={handleSelectGenre}
-          company={effectiveCompany !== "all" ? effectiveCompany : undefined}
-          games={games}
-          layoutStyle={layoutStyle}
-          currentProfile={currentProfile}
-          profiles={profiles}
-          onProfileSwitch={handleProfileSwitch}
-          onOpenCast={() => setCastModalOpen(true)}
-          onOpenGuide={() => setOnboardingOpen(true)}
-          isFullscreen={isFullscreen}
-          onToggleFullscreen={handleToggleFullscreen}
-          settingsBadge={emulatorUpdates && section !== "settings"}
-        />
-
-        <div className="app-main">
-          <AppHeader
+        {!(section === "home" && layoutStyle === "bento") && (
+          <Sidebar
             section={section}
-            setSection={setSection}
-            layoutStyle={layoutStyle}
+            onNavigate={handleNavigate}
+            collapsed={sidebarCollapsed}
+            onToggle={() => setSidebarCollapsed((v) => !v)}
+            genres={genreList}
+            selectedGenre={selectedGenre}
+            onSelectGenre={handleSelectGenre}
+            company={effectiveCompany !== "all" ? effectiveCompany : undefined}
             games={games}
-            searchQuery={searchQuery}
-            setSearchQuery={setSearchQuery}
-            searchDropdownOpen={searchDropdownOpen}
-            setSearchDropdownOpen={setSearchDropdownOpen}
-            navbarSearchResults={navbarSearchResults}
-            searchInputRef={searchInputRef}
-            setSelectedGame={setSelectedGame}
-            settingsSearchQuery={settingsSearchQuery}
-            setSettingsSearchQuery={setSettingsSearchQuery}
-            settingsSearchDropdownOpen={settingsSearchDropdownOpen}
-            setSettingsSearchDropdownOpen={setSettingsSearchDropdownOpen}
-            filteredSettingsOptions={filteredSettingsOptions}
-            handleSelectSettingsOption={handleSelectSettingsOption}
-            settingsSearchInputRef={settingsSearchInputRef}
-            isFullscreen={isFullscreen}
-            handleToggleFullscreen={handleToggleFullscreen}
-            setCastModalOpen={setCastModalOpen}
+            layoutStyle={layoutStyle}
             currentProfile={currentProfile}
             profiles={profiles}
-            handleProfileSwitch={handleProfileSwitch}
-            profileDropdownOpen={profileDropdownOpen}
-            setProfileDropdownOpen={setProfileDropdownOpen}
+            onProfileSwitch={handleProfileSwitch}
+            onCreateProfile={() => setCreateUserOpen(true)}
+            onOpenCast={() => setCastModalOpen(true)}
+            onOpenGuide={() => setOnboardingOpen(true)}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={handleToggleFullscreen}
+            settingsBadge={emulatorUpdates && section !== "settings"}
           />
+        )}
+
+        <div className="app-main">
+          {!(section === "home" && layoutStyle === "bento") && (
+            <AppHeader
+              section={section}
+              setSection={setSection}
+              layoutStyle={layoutStyle}
+              games={games}
+              searchQuery={searchQuery}
+              setSearchQuery={setSearchQuery}
+              searchDropdownOpen={searchDropdownOpen}
+              setSearchDropdownOpen={setSearchDropdownOpen}
+              navbarSearchResults={navbarSearchResults}
+              searchInputRef={searchInputRef}
+              setSelectedGame={setSelectedGame}
+              settingsSearchQuery={settingsSearchQuery}
+              setSettingsSearchQuery={setSettingsSearchQuery}
+              settingsSearchDropdownOpen={settingsSearchDropdownOpen}
+              setSettingsSearchDropdownOpen={setSettingsSearchDropdownOpen}
+              filteredSettingsOptions={filteredSettingsOptions}
+              handleSelectSettingsOption={handleSelectSettingsOption}
+              settingsSearchInputRef={settingsSearchInputRef}
+              isFullscreen={isFullscreen}
+              handleToggleFullscreen={handleToggleFullscreen}
+              setCastModalOpen={setCastModalOpen}
+              currentProfile={currentProfile}
+              profiles={profiles}
+              handleProfileSwitch={handleProfileSwitch}
+              profileDropdownOpen={profileDropdownOpen}
+              setProfileDropdownOpen={setProfileDropdownOpen}
+            />
+          )}
 
           <main className="app-content">
             {section === "settings" && (
@@ -935,6 +986,8 @@ function App() {
                 onFavoriteChanged={handleFavoriteChanged}
                 onOpenSettings={() => setSection("settings")}
                 onOpenOnboarding={() => setOnboardingOpen(true)}
+                currentProfile={currentProfile}
+                onScan={() => handleScanWrapper(folders)}
               />
             )}
 
@@ -1022,6 +1075,7 @@ function App() {
               }}
               onFavoriteChanged={handleFavoriteChanged}
               onHeroChanged={(gameId, newHeroPath) => {
+                invalidateGameAsset(gameId, "hero");
                 setGames((prev) =>
                   prev.map((g) => (g.id === gameId ? { ...g, hero_path: newHeroPath } : g))
                 );
@@ -1030,6 +1084,7 @@ function App() {
                 }
               }}
               onLogoChanged={(gameId, newLogoPath) => {
+                invalidateGameAsset(gameId, "logo");
                 setGames((prev) =>
                   prev.map((g) => (g.id === gameId ? { ...g, logo_path: newLogoPath } : g))
                 );
@@ -1038,6 +1093,7 @@ function App() {
                 }
               }}
               onGameUpdated={(updated) => {
+                invalidateGameAsset(updated.id, "cover");
                 setGames((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
                 setSelectedGame(updated);
               }}
@@ -1054,6 +1110,7 @@ function App() {
               currentProfile={currentProfile}
               existingProfiles={profiles}
               onComplete={handleCreateUserComplete}
+              onClose={profiles.length > 0 ? () => setCreateUserOpen(false) : undefined}
             />
           )}
 
@@ -1085,6 +1142,24 @@ function App() {
               onClose={() => setEdenKeysRom(null)}
               onPlay={(romPath) => {
                 setEdenKeysRom(null);
+                launchGame(romPath).catch((e) => {
+                  console.error("Launch failed:", e);
+                  const msg = e instanceof Error ? e.message : String(e);
+                  window.dispatchEvent(
+                    new CustomEvent("app-error", { detail: t("common.launchError", { msg }) })
+                  );
+                });
+              }}
+            />
+          )}
+
+          {biosRequiredState !== null && (
+            <BiosRequiredModal
+              romPath={biosRequiredState.romPath}
+              initialCheck={biosRequiredState.check}
+              onClose={() => setActiveModal(null)}
+              onPlay={(romPath) => {
+                setActiveModal(null);
                 launchGame(romPath).catch((e) => {
                   console.error("Launch failed:", e);
                   const msg = e instanceof Error ? e.message : String(e);
@@ -1133,10 +1208,11 @@ function App() {
           <SplashScreen
             soundEnabled={splashSoundEnabled}
             volume={0.4}
-            onFinish={() => setShowSplash(false)}
+            onFinish={handleSplashFinish}
           />
         )}
       </div>
+        </GameEditorProvider>
       </SocialProvider>
     </MusicProvider>
   );

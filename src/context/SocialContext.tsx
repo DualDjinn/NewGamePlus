@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { invoke } from "@tauri-apps/api/core";
-import type { Game } from "../types";
+import type { Game, GameAchievementProgress } from "../types";
 import type {
   CloudProfile,
   DirectMessage,
@@ -20,6 +20,7 @@ import type {
   FriendRequestEntry,
   FriendshipRow,
   GameSharePayload,
+  LiveGamePresence,
   LivePresenceState,
   NetplayInvitePayload,
   PrivacySettings,
@@ -27,7 +28,7 @@ import type {
   SocialToastItem,
 } from "../types/social";
 import { isSocialConfigured, supabase } from "../lib/supabase";
-import { syncAchievementsToCloud, syncLibraryToCloud } from "../lib/socialSync";
+import { parseLastPlayedMs, syncAchievementsToCloud, syncLibraryToCloud } from "../lib/socialSync";
 import { buildPresencePayload, useLocalGamePresence } from "../hooks/useSocialPresence";
 
 export interface SocialContextValue {
@@ -39,6 +40,10 @@ export interface SocialContextValue {
   messagesByFriend: Record<string, DirectMessage[]>;
   totalUnread: number;
   onlineFriendsCount: number;
+  lastPlayedGame: Game | null;
+  activeGame: { title: string; platform: string; started_at: string } | null;
+  totalUnlockedAchievements: number;
+  localGames: Game[];
   toasts: SocialToastItem[];
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean | ((prev: boolean) => boolean)) => void;
@@ -100,6 +105,7 @@ export function SocialProvider({
   const [unreadByFriend, setUnreadByFriend] = useState<Record<string, number>>({});
   const [lastMsgAtByFriend, setLastMsgAtByFriend] = useState<Record<string, string>>({});
   const [toasts, setToasts] = useState<SocialToastItem[]>([]);
+  const [totalUnlockedAchievements, setTotalUnlockedAchievements] = useState(0);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeChatFriendId, setActiveChatFriendId] = useState<string | null>(null);
@@ -113,13 +119,39 @@ export function SocialProvider({
   const activeChatRef = useRef(activeChatFriendId);
   const profilesByIdRef = useRef(profilesById);
   const gamesRef = useRef(games);
+  const profileRef = useRef(profile);
+  const activeGameRef = useRef<LiveGamePresence | null>(null);
+  const isIdleRef = useRef(false);
 
   drawerOpenRef.current = drawerOpen;
   activeChatRef.current = activeChatFriendId;
   profilesByIdRef.current = profilesById;
   gamesRef.current = games;
+  profileRef.current = profile;
 
-  const { activeGame, isIdle } = useLocalGamePresence();
+  const trackCurrentPresence = useCallback((overrideGame?: LiveGamePresence | null) => {
+    const channel = presenceChannelRef.current;
+    const currentProfile = profileRef.current;
+    if (!channel || !currentProfile) return;
+    const gameToTrack = overrideGame !== undefined ? overrideGame : activeGameRef.current;
+    const payload = buildPresencePayload(currentProfile, gameToTrack, isIdleRef.current);
+    if (payload) {
+      void channel.track(payload);
+    } else {
+      void channel.untrack();
+    }
+  }, []);
+
+  const { activeGame, isIdle } = useLocalGamePresence({
+    gamesRef,
+    onActiveGameChange: (nextGame) => {
+      activeGameRef.current = nextGame;
+      trackCurrentPresence(nextGame);
+    },
+  });
+
+  activeGameRef.current = activeGame;
+  isIdleRef.current = isIdle;
 
   const pushToast = useCallback((toast: Omit<SocialToastItem, "id">) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -249,14 +281,44 @@ export function SocialProvider({
     };
   }, [fetchOwnProfile, refreshSocialGraph]);
 
+  const refreshUnlockedAchievementsCount = useCallback(async (userId?: string) => {
+    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+      try {
+        const cached = await invoke<GameAchievementProgress[]>("get_cached_achievements_summary");
+        if (Array.isArray(cached)) {
+          const sum = cached.reduce((acc, item) => acc + Math.max(0, item.unlocked || 0), 0);
+          setTotalUnlockedAchievements(sum);
+          return;
+        }
+      } catch {
+        // Fallback to cloud summary below
+      }
+    }
+    if (supabase && userId) {
+      const { data } = await supabase
+        .from("user_game_achievements")
+        .select("unlocked")
+        .eq("user_id", userId);
+      if (data) {
+        const sum = data.reduce((acc, row) => acc + Math.max(0, Number(row.unlocked) || 0), 0);
+        setTotalUnlockedAchievements(sum);
+      }
+    }
+  }, []);
+
   // Background library + achievements sync when logged in and games change
   const triggerLibrarySync = useCallback(async () => {
     if (!profile) return;
     await Promise.all([
       syncLibraryToCloud(profile.id, gamesRef.current),
       syncAchievementsToCloud(profile.id),
+      refreshUnlockedAchievementsCount(profile.id),
     ]);
-  }, [profile]);
+  }, [profile, refreshUnlockedAchievementsCount]);
+
+  useEffect(() => {
+    void refreshUnlockedAchievementsCount(profile?.id);
+  }, [profile?.id, refreshUnlockedAchievementsCount]);
 
   useEffect(() => {
     if (!profile || games.length === 0) return;
@@ -395,9 +457,31 @@ export function SocialProvider({
         }
         setPresenceMap(next);
       })
+      .on("broadcast", { event: "profile-updated" }, ({ payload }) => {
+        const p = payload as Partial<PublicProfileSummary> | undefined;
+        if (!p?.id) return;
+        setProfilesById((prev) => {
+          const existing = prev[p.id!];
+          if (!existing) return prev;
+          return {
+            ...prev,
+            [p.id!]: {
+              ...existing,
+              display_name: p.display_name ?? existing.display_name,
+              avatar_url: p.avatar_url !== undefined ? p.avatar_url : existing.avatar_url,
+              bio: p.bio !== undefined ? p.bio : existing.bio,
+            },
+          };
+        });
+      })
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
-          const payload = buildPresencePayload(profile, activeGame, isIdle);
+          const currentProfile = profileRef.current;
+          const payload = buildPresencePayload(
+            currentProfile,
+            activeGameRef.current,
+            isIdleRef.current,
+          );
           if (payload) {
             void channel.track(payload);
           } else {
@@ -527,6 +611,28 @@ export function SocialProvider({
     setViewingProfileId(null);
   }, []);
 
+  // Refresh friends' profiles (avatars, display names, bios) whenever the drawer opens
+  useEffect(() => {
+    if (drawerOpen && profile?.id) {
+      void refreshSocialGraph(profile.id);
+    }
+  }, [drawerOpen, profile?.id, refreshSocialGraph]);
+
+  const broadcastProfileUpdate = useCallback((updated: CloudProfile) => {
+    const channel = presenceChannelRef.current;
+    if (!channel) return;
+    void channel.send({
+      type: "broadcast",
+      event: "profile-updated",
+      payload: {
+        id: updated.id,
+        display_name: updated.display_name,
+        avatar_url: updated.avatar_url,
+        bio: updated.bio,
+      },
+    });
+  }, []);
+
   const updateProfile = useCallback(
     async (patch: Partial<Pick<CloudProfile, "display_name" | "bio" | "status_mode">>) => {
       if (!supabase || !profile) return "No autenticado";
@@ -537,10 +643,12 @@ export function SocialProvider({
         .select("*")
         .single();
       if (error) return error.message;
-      setProfile(data as CloudProfile);
+      const updated = data as CloudProfile;
+      setProfile(updated);
+      broadcastProfileUpdate(updated);
       return null;
     },
-    [profile],
+    [profile, broadcastProfileUpdate],
   );
 
   const updatePrivacy = useCallback(
@@ -553,10 +661,12 @@ export function SocialProvider({
         .select("*")
         .single();
       if (error) return error.message;
-      setProfile(data as CloudProfile);
+      const updated = data as CloudProfile;
+      setProfile(updated);
+      broadcastProfileUpdate(updated);
       return null;
     },
-    [profile],
+    [profile, broadcastProfileUpdate],
   );
 
   const uploadAvatar = useCallback(
@@ -578,10 +688,12 @@ export function SocialProvider({
         .select("*")
         .single();
       if (error) return error.message;
-      setProfile(data as CloudProfile);
+      const updated = data as CloudProfile;
+      setProfile(updated);
+      broadcastProfileUpdate(updated);
       return null;
     },
-    [profile],
+    [profile, broadcastProfileUpdate],
   );
 
   const searchUsers = useCallback(
@@ -815,6 +927,30 @@ export function SocialProvider({
     [friends],
   );
 
+  const lastPlayedGame = useMemo<Game | null>(() => {
+    if (games.length === 0) return null;
+    if (activeGame) {
+      const activeTitle = activeGame.title.toLowerCase();
+      const matched = games.find(
+        (g) => (g.display_name || g.name).toLowerCase() === activeTitle,
+      );
+      if (matched) return matched;
+    }
+
+    let latestGame: Game | null = null;
+    let latestTs = -1;
+    for (const g of games) {
+      const ts = parseLastPlayedMs(g.last_played);
+      if (ts !== null && ts > latestTs) {
+        latestTs = ts;
+        latestGame = g;
+      }
+    }
+    if (latestGame) return latestGame;
+
+    return games.find((g) => Boolean(g.hero_path)) ?? games[0] ?? null;
+  }, [games, activeGame]);
+
   const value: SocialContextValue = {
     configured: isSocialConfigured,
     loadingAuth,
@@ -824,6 +960,10 @@ export function SocialProvider({
     messagesByFriend,
     totalUnread,
     onlineFriendsCount,
+    lastPlayedGame,
+    activeGame,
+    totalUnlockedAchievements,
+    localGames: games,
     toasts,
     drawerOpen,
     setDrawerOpen,

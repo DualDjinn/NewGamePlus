@@ -4,6 +4,7 @@ import type { Game } from "../types";
 import { launchGame, toggleFavorite, getCoverUrl } from "../lib/tauri";
 import { PLATFORM_COLORS } from "../lib/platforms";
 import { ConsoleIcon } from "./ConsoleIcon";
+import { HeartIcon } from "./icons";
 import "./GameCard.css";
 
 interface Props {
@@ -79,7 +80,7 @@ function GameCard({ game, onSelect, onFavoriteChanged, focused }: Props) {
           onClick={handleFavorite}
           title={game.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
         >
-          {game.favorite ? "♥" : "♡"}
+          <HeartIcon size={14} filled={game.favorite} />
         </button>
 
         <div className="game-card-overlay">

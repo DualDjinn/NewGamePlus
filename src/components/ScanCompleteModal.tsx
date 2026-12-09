@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { AlertTriangleIcon, CheckIcon, GamepadIcon } from "./icons";
 import "./ScanCompleteModal.css";
 
 export interface ScanCompleteResult {
@@ -53,7 +54,7 @@ export default function ScanCompleteModal({
     >
       <div className="scan-modal-card" ref={trapRef}>
         <div className="scan-modal-icon-badge" aria-hidden="true">
-          🎮
+          <GamepadIcon size={32} />
         </div>
 
         <h2 id="scan-modal-title" className="scan-modal-title">
@@ -76,13 +77,13 @@ export default function ScanCompleteModal({
 
           {coresInstalled.length > 0 && (
             <div className="scan-modal-cores-notice">
-              ✓ {t("scan.coresInstalled", { count: coresInstalled.length, defaultValue: `${coresInstalled.length} núcleo(s) de emulación listos` })}
+              <CheckIcon size={15} /> {t("scan.coresInstalled", { count: coresInstalled.length, defaultValue: `${coresInstalled.length} núcleo(s) de emulación listos` })}
             </div>
           )}
 
           {coresNeeded.length > 0 && (
             <div className="scan-modal-cores-notice warn">
-              ⚠️ {t("scan.coresNeeded", { count: coresNeeded.length, defaultValue: `${coresNeeded.length} plataformas requieren configuración adicional de núcleos` })}
+              <AlertTriangleIcon size={15} /> {t("scan.coresNeeded", { count: coresNeeded.length, defaultValue: `${coresNeeded.length} plataformas requieren configuración adicional de núcleos` })}
             </div>
           )}
         </div>

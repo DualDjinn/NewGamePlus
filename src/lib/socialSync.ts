@@ -32,13 +32,30 @@ export function buildGameKey(platform: string, title: string): string {
 }
 
 /**
+ * Parses local `last_played` values into Unix epoch milliseconds.
+ * Handles Rust's Unix-seconds strings (e.g. "1732900000"), millisecond strings,
+ * and ISO/SQL date strings (e.g. "2026-11-29 19:20:00" or "2026-11-29T19:20:00Z").
+ */
+export function parseLastPlayedMs(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    const num = Number(trimmed);
+    if (!Number.isFinite(num) || num <= 0) return null;
+    return num < 1e12 ? Math.round(num * 1000) : Math.round(num);
+  }
+  const parsed = Date.parse(trimmed);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+/**
  * Parses local last_played strings into ISO timestamps when valid, else null.
  */
 function parseIsoTimestamp(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const parsed = Date.parse(raw);
-  if (Number.isNaN(parsed)) return null;
-  return new Date(parsed).toISOString();
+  const ms = parseLastPlayedMs(raw);
+  if (ms === null) return null;
+  return new Date(ms).toISOString();
 }
 
 /**
@@ -72,13 +89,12 @@ export function sanitizeGameForCloud(
   };
 }
 
-async function loadImageToWebP(srcUrl: string): Promise<Blob | null> {
+async function loadImageToWebP(srcUrl: string, maxW = 220): Promise<Blob | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
       try {
-        const maxW = 220;
         const scale = img.width > maxW ? maxW / img.width : 1;
         const w = Math.max(1, Math.round(img.width * scale));
         const h = Math.max(1, Math.round(img.height * scale));
@@ -91,7 +107,7 @@ async function loadImageToWebP(srcUrl: string): Promise<Blob | null> {
           return;
         }
         ctx.drawImage(img, 0, 0, w, h);
-        canvas.toBlob((blob) => resolve(blob), "image/webp", 0.78);
+        canvas.toBlob((blob) => resolve(blob), "image/webp", 0.8);
       } catch {
         resolve(null);
       }
@@ -102,24 +118,24 @@ async function loadImageToWebP(srcUrl: string): Promise<Blob | null> {
 }
 
 /**
- * Compresses a local cover image to a lightweight ~12-20KB WebP thumbnail
+ * Compresses a local cover or hero image to a lightweight WebP thumbnail
  * in an offscreen canvas for fast friend-profile browsing.
  */
-async function compressCoverToWebP(localCoverPath: string): Promise<Blob | null> {
-  if (typeof document === "undefined" || !localCoverPath) return null;
+async function compressCoverToWebP(localImagePath: string, maxW = 220): Promise<Blob | null> {
+  if (typeof document === "undefined" || !localImagePath) return null;
 
-  const assetUrl = getCoverUrl(localCoverPath);
+  const assetUrl = getCoverUrl(localImagePath);
   if (assetUrl) {
-    const blob = await loadImageToWebP(assetUrl);
+    const blob = await loadImageToWebP(assetUrl, maxW);
     if (blob) return blob;
   }
 
   // Fallback via Rust data URI if asset protocol blocks canvas export
   if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
     try {
-      const dataUri = await invoke<string | null>("get_cover_data_uri", { path: localCoverPath });
+      const dataUri = await invoke<string | null>("get_cover_data_uri", { path: localImagePath });
       if (dataUri) {
-        return await loadImageToWebP(dataUri);
+        return await loadImageToWebP(dataUri, maxW);
       }
     } catch {
       return null;
@@ -128,7 +144,19 @@ async function compressCoverToWebP(localCoverPath: string): Promise<Blob | null>
   return null;
 }
 
+/**
+ * Returns the public Supabase Storage URL for a user's synced widescreen hero
+ * image for a given game_key.
+ */
+export function getCloudHeroUrl(userId: string, gameKey: string): string | null {
+  if (!supabase || !userId || !gameKey) return null;
+  const safeFileName = gameKey.replace(/[^a-z0-9_-]/gi, "_");
+  const { data } = supabase.storage.from("covers").getPublicUrl(`${userId}/${safeFileName}__hero.webp`);
+  return data?.publicUrl ?? null;
+}
+
 const uploadedCoverCache = new Set<string>();
+const uploadedHeroCache = new Set<string>();
 let coverSyncInFlight = false;
 
 /**
@@ -155,7 +183,10 @@ export async function syncLibraryToCloud(userId: string, games: Game[]): Promise
   }
 
   // Deduplicate by game_key (keep entry with highest play time)
-  const deduped = new Map<string, { row: SanitizedCloudGameRow; localCover: string | null }>();
+  const deduped = new Map<
+    string,
+    { row: SanitizedCloudGameRow; localCover: string | null; localHero: string | null }
+  >();
   for (const game of games) {
     const key = buildGameKey(game.platform, game.display_name || game.name);
     const row = sanitizeGameForCloud(userId, game, existingCoverMap.get(key) ?? null);
@@ -164,6 +195,7 @@ export async function syncLibraryToCloud(userId: string, games: Game[]): Promise
       deduped.set(key, {
         row,
         localCover: game.cover_path && !/^https?:\/\//i.test(game.cover_path) ? game.cover_path : null,
+        localHero: game.hero_path && !/^https?:\/\//i.test(game.hero_path) ? game.hero_path : null,
       });
     }
   }
@@ -175,6 +207,30 @@ export async function syncLibraryToCloud(userId: string, games: Game[]): Promise
     await supabase
       .from("user_library_games")
       .upsert(chunk, { onConflict: "user_id,game_key" });
+  }
+
+  // Upload widescreen WebP hero for top recently played games so friends see the exact same hovercard banner
+  const recentHeroes = Array.from(deduped.values())
+    .filter((entry) => entry.localHero && entry.row.last_played_at)
+    .sort((a, b) => Date.parse(b.row.last_played_at || "") - Date.parse(a.row.last_played_at || ""))
+    .slice(0, 5);
+
+  for (const entry of recentHeroes) {
+    const cacheKey = `${userId}:${entry.row.game_key}`;
+    if (!entry.localHero || uploadedHeroCache.has(cacheKey)) continue;
+    const blob = await compressCoverToWebP(entry.localHero, 640);
+    if (!blob) continue;
+    const safeFileName = entry.row.game_key.replace(/[^a-z0-9_-]/gi, "_");
+    const heroStoragePath = `${userId}/${safeFileName}__hero.webp`;
+    const { error: heroErr } = await supabase.storage
+      .from("covers")
+      .upload(heroStoragePath, blob, {
+        contentType: "image/webp",
+        upsert: true,
+      });
+    if (!heroErr) {
+      uploadedHeroCache.add(cacheKey);
+    }
   }
 
   // Background cover upload for ALL missing covers in throttled parallel batches

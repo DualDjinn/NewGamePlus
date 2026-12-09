@@ -12,7 +12,7 @@ Jugadores y entusiastas de la emulación retro en Windows 10/11 que buscan una e
 2. **Modo Escritorio Tradicional:** Usuario frente a la pantalla de la PC interactuando con ratón y teclado, administrando carátulas, ajustando rutas y filtrando catálogos rápidamente.
 
 ## Product Purpose
-NewGame+ (gameFlix V3) transforma una colección dispersa de ROMs, ISOs e imágenes de disco en una experiencia de juego tipo plataforma de streaming (Netflix/Disney+). Funciona 100% de manera local, sin requerir servidores en la nube ni telemetría obligatoria, gestionando de forma transparente los emuladores (RetroArch, RPCS3, Azahar, Sunshine), metadatos, logros (RetroAchievements) y carátulas (Libretro Thumbnails, SteamGridDB).
+NewGame+ transforma una colección dispersa de ROMs, ISOs e imágenes de disco en una experiencia de juego tipo plataforma de streaming (Netflix/Disney+). Funciona 100% de manera local, sin requerir servidores en la nube ni telemetría obligatoria, gestionando de forma transparente los emuladores (RetroArch, RPCS3, Azahar, Sunshine), metadatos, logros (RetroAchievements) y carátulas (Libretro Thumbnails, SteamGridDB).
 
 ## Positioning
 A diferencia de interfaces técnicas o cargadas de menús de configuración como RetroArch nativo, LaunchBox o frontends tradicionales:
@@ -39,7 +39,7 @@ A diferencia de interfaces técnicas o cargadas de menús de configuración como
   - Sin dependencias de servicios en la nube para funcionar (modo offline de primera clase).
 
 ## Brand Commitments
-- **Nombre:** NewGame+ (gameFlix V3).
+- **Nombre:** NewGame+.
 - **Identidad visual:** Estética oscura, premium, cinematográfica e inmersiva ("out-of-distribution craft").
 - **Tipografía de marca:** `Space Grotesk` para display, títulos principales y marca; `Inter` para texto de cuerpo, metadatos y controles de interfaz.
 - **Colores de identidad:** Fondo ultra-oscuro (`#0a0b10`), acento dorado de cabecera (`#f59e0b`) por defecto, con soporte para variantes de acento retro (Arcade Cyan, Console Blue, SNES Lavender, Crimson Red).

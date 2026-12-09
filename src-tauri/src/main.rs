@@ -39,7 +39,9 @@ fn main() {
     }
 
     // Migrar saves compartidos al perfil activo
-    migrate_legacy_saves(&profile_name, &get_retroarch_exe());
+    if !profile_name.is_empty() {
+        migrate_legacy_saves(&profile_name, &get_retroarch_exe());
+    }
 
     // Limpiar autosaves residuales al arrancar la aplicación
     crate::emulator::clear_stale_autos();
@@ -165,6 +167,8 @@ fn main() {
             commands::scan_and_fetch_cores,
             commands::get_games,
             commands::toggle_favorite,
+            commands::fetch_game_details,
+            commands::save_user_review,
             commands::check_core,
             commands::check_retroarch,
             commands::check_rpcs3,
@@ -178,6 +182,9 @@ fn main() {
             commands::eden_dlc_status,
             commands::stage_eden_update_files,
             commands::open_eden_gui,
+            commands::install_eden_nsp_files,
+            commands::list_eden_installed_nsp,
+            commands::uninstall_eden_nsp,
             commands::get_cover_data_uri,
             commands::get_favorites_list,
             commands::get_settings,
@@ -210,6 +217,9 @@ fn main() {
             commands::save_steamgriddb_key,
             commands::get_steamgriddb_key,
             commands::clear_steamgriddb_key,
+            commands::search_steamgriddb_games,
+            commands::get_steamgriddb_heroes_by_game,
+            commands::get_steamgriddb_logos_by_game,
             commands::search_steamgriddb_heroes,
             commands::set_game_hero,
             commands::remove_game_hero,
@@ -256,27 +266,54 @@ fn main() {
             commands::ingame_quit,
             commands::ingame_volume,
             commands::ingame_mute,
+            commands::ingame_apply_mapping_seamless,
             commands::get_controller_mapping,
             commands::save_controller_mapping,
+            commands::get_all_controller_mappings,
+            commands::save_all_controller_mappings,
+            commands::get_controller_sync_status,
             commands::get_emulator_versions,
             commands::check_emulator_updates,
             commands::update_emulator,
             commands::update_all_cores,
             commands::find_game_video,
+            commands::find_rom_by_crc32,
             commands::netplay_create_room,
             commands::netplay_join_room,
             commands::netplay_stop,
+            commands::remote_coop_check_vigem,
+            commands::remote_coop_start_gamepad,
+            commands::remote_coop_update_gamepad,
+            commands::remote_coop_stop_gamepad,
+            commands::remote_coop_start_web_server,
+            commands::remote_coop_stop_web_server,
             commands::save_screenscraper_config,
             commands::get_screenscraper_config,
             commands::clear_screenscraper_config,
             commands::scrape_game_video,
+            commands::search_screenscraper_videos,
+            commands::download_screenscraper_video_by_id,
             commands::save_video_folders,
             commands::get_video_folders,
             commands::scan_local_videos,
             commands::scrape_library_videos,
             commands::cancel_scrape_library_videos,
-            commands::oauth_listen_and_open
+            commands::oauth_listen_and_open,
+            commands::check_bios_for_rom,
+            commands::add_bios_folder_and_recheck,
+            commands::open_bios_folder,
+            commands::get_play_sessions,
+            commands::fetch_eden_rooms,
+            commands::launch_eden_multiplayer,
+            commands::start_eden_room,
+            commands::stop_eden_room,
+            commands::get_eden_room_status
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                let _ = emulator::eden_rooms::stop_eden_room();
+            }
+        });
 }

@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent } from "react";
 import { useSocial } from "../../context/SocialContext";
 import type { StatusMode } from "../../types/social";
+import { CloseIcon } from "../icons";
 import "./Social.css";
 
 export default function SocialPrivacyModal() {
@@ -62,7 +63,7 @@ export default function SocialPrivacyModal() {
             onClick={() => setPrivacyModalOpen(false)}
             aria-label="Cerrar"
           >
-            ✕
+            <CloseIcon size={14} />
           </button>
         </div>
 

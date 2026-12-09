@@ -1,6 +1,6 @@
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Game, ScanResult, AppSettings, GameMetadata, SGDBHero, SGDBLogo, SGDBGrid, FixMatchCandidate, MusicTrack, EmulatorInfo, ControllerMapping, SaveSlotInfo } from "../types";
+import type { Game, ScanResult, AppSettings, GameMetadata, SGDBHero, SGDBLogo, SGDBGrid, FixMatchCandidate, MusicTrack, EmulatorInfo, ControllerMapping, ControllerConfigBundle, ControllerSyncStatus, SaveSlotInfo } from "../types";
 
 export function getCoverUrl(path: string | null | undefined): string {
   if (!path) return "";
@@ -23,9 +23,16 @@ export function getActiveLaunchedRomPath(): string | null {
   return activeLaunchedRomPath;
 }
 
-// Global listener: whenever RetroArch or any emulator exits, reset running state and dispatch "game-closed"
+// Global listeners: synchronize game lifecycle across all windows (e.g. main + F9 ingame overlay relaunch)
 if (typeof window !== "undefined") {
   try {
+    listen<{ game_id?: string; title?: string; platform?: string }>("game-started", (e) => {
+      if (activeLaunchedRomPath === null) {
+        activeLaunchedRomPath = e.payload?.game_id || "__external__";
+        window.dispatchEvent(new CustomEvent("game-launched", { detail: e.payload }));
+      }
+    }).catch(() => {});
+
     listen<string>("retroarch-exited", (e) => {
       isGameLaunching = false;
       activeLaunchedRomPath = null;
@@ -55,6 +62,20 @@ export async function launchGame(romPath: string): Promise<string> {
       // Si el chequeo falla, el lanzamiento reportará el error real.
     }
   }
+  // Guard BIOS (PS2, PS1 SwanStation, Neo Geo): evita que RetroArch abra y cierre en silencio.
+  if (typeof window !== "undefined" && !isSwitchRom(romPath)) {
+    try {
+      const biosCheck = await checkBiosForRom(romPath);
+      if (biosCheck.required && !biosCheck.has_bios) {
+        window.dispatchEvent(
+          new CustomEvent("bios-required", { detail: { romPath, check: biosCheck } })
+        );
+        return "BiosRequired";
+      }
+    } catch {
+      // Si el chequeo falla (ej. entorno de tests), continuar normalmente.
+    }
+  }
   if (isGameLaunching || activeLaunchedRomPath !== null) {
     console.warn("Un juego ya se está ejecutando o iniciando.");
     return "Juego ya en ejecución";
@@ -62,7 +83,7 @@ export async function launchGame(romPath: string): Promise<string> {
   isGameLaunching = true;
   activeLaunchedRomPath = romPath;
   if (launchAudio) {
-    const sfxVol = parseFloat(localStorage.getItem("gameflix_sfx_volume") ?? "0.8");
+    const sfxVol = parseFloat(localStorage.getItem("newgameplus_sfx_volume") ?? "0.8");
     launchAudio.volume = isNaN(sfxVol) ? 0.8 : Math.max(0, Math.min(1, sfxVol));
     launchAudio.currentTime = 0;
     launchAudio.play().catch((err: unknown) => {
@@ -156,6 +177,46 @@ export async function stageEdenUpdateFiles(files: string[]): Promise<EdenDlcStat
 
 export async function openEdenGui(): Promise<string> {
   return invoke<string>("open_eden_gui");
+}
+
+export interface InstalledNspRecord {
+  id: string;
+  file_name: string;
+  title_id: string | null;
+  kind: "update" | "dlc" | "base" | "unknown" | string;
+  installed_at: number;
+  total_bytes: number;
+  nca_count: number;
+  nca_rel_paths: string[];
+}
+
+export interface NspInstallResult {
+  installed: InstalledNspRecord[];
+  warnings: string[];
+  total_ncas: number;
+  total_bytes: number;
+}
+
+export interface NspInstallProgress {
+  file_name: string;
+  file_index: number;
+  total_files: number;
+  bytes_done: number;
+  bytes_total: number;
+  percent: number;
+  stage: string;
+}
+
+export async function installEdenNspFiles(files: string[]): Promise<NspInstallResult> {
+  return invoke<NspInstallResult>("install_eden_nsp_files", { files });
+}
+
+export async function listEdenInstalledNsp(): Promise<InstalledNspRecord[]> {
+  return invoke<InstalledNspRecord[]>("list_eden_installed_nsp");
+}
+
+export async function uninstallEdenNsp(recordId: string): Promise<InstalledNspRecord[]> {
+  return invoke<InstalledNspRecord[]>("uninstall_eden_nsp", { recordId });
 }
 
 // Evento local (no Tauri): launchGame lo dispara cuando faltan keys/firmware.
@@ -280,6 +341,24 @@ export async function getSteamGridDBKey(): Promise<boolean> {
 
 export async function clearSteamGridDBKey(): Promise<void> {
   return invoke<void>("clear_steamgriddb_key");
+}
+
+export interface SGDBGameOption {
+  id: number;
+  name: string;
+  release_year: number | null;
+}
+
+export async function searchSteamGridDBGames(query: string): Promise<SGDBGameOption[]> {
+  return invoke<SGDBGameOption[]>("search_steamgriddb_games", { query });
+}
+
+export async function getSteamGridDBHeroesByGame(sgdbGameId: number): Promise<SGDBHero[]> {
+  return invoke<SGDBHero[]>("get_steamgriddb_heroes_by_game", { sgdbGameId });
+}
+
+export async function getSteamGridDBLogosByGame(sgdbGameId: number): Promise<SGDBLogo[]> {
+  return invoke<SGDBLogo[]>("get_steamgriddb_logos_by_game", { sgdbGameId });
 }
 
 export async function searchSteamGridDBHeroes(gameName: string): Promise<SGDBHero[]> {
@@ -638,6 +717,24 @@ export async function saveControllerMapping(mapping: ControllerMapping): Promise
   return invoke<void>("save_controller_mapping", { mapping });
 }
 
+export async function getAllControllerMappings(): Promise<ControllerConfigBundle> {
+  return invoke<ControllerConfigBundle>("get_all_controller_mappings");
+}
+
+export async function saveAllControllerMappings(
+  bundle: ControllerConfigBundle
+): Promise<ControllerSyncStatus> {
+  return invoke<ControllerSyncStatus>("save_all_controller_mappings", { bundle });
+}
+
+export async function getControllerSyncStatus(): Promise<ControllerSyncStatus> {
+  return invoke<ControllerSyncStatus>("get_controller_sync_status");
+}
+
+export async function ingameApplyMappingSeamless(): Promise<string> {
+  return invoke<string>("ingame_apply_mapping_seamless");
+}
+
 export async function inGameSetVolume(volume: number): Promise<void> {
   return invoke<void>("in_game_volume", { steps: volume > 50 ? 1 : -1 });
 }
@@ -741,6 +838,38 @@ export async function scrapeGameVideo(
   });
 }
 
+export interface SsVideoCandidate {
+  id: string;
+  title: string;
+  system_name: string;
+  system_id?: string | null;
+  has_video: boolean;
+}
+
+export async function searchScreenscraperVideos(
+  query: string,
+  platform?: string | null
+): Promise<SsVideoCandidate[]> {
+  return await invoke<SsVideoCandidate[]>("search_screenscraper_videos", {
+    query,
+    platform: platform && platform !== "ALL" ? platform : null,
+  });
+}
+
+export async function downloadScreenscraperVideoById(
+  gameId: string,
+  romPath: string,
+  ssGameId: string,
+  downloadLogo?: boolean
+): Promise<ScrapeResult> {
+  return await invoke<ScrapeResult>("download_screenscraper_video_by_id", {
+    gameId,
+    romPath,
+    ssGameId,
+    downloadLogo: downloadLogo ?? false,
+  });
+}
+
 export interface ScrapeVideoProgressPayload {
   game_id: string;
   percent: number;
@@ -796,6 +925,11 @@ export interface NetplaySession {
   address: string;
   is_host: boolean;
   pid: number;
+  rom_crc32?: string | null;
+}
+
+export async function findRomByCrc32(platform: string, crc32: string): Promise<string | null> {
+  return invoke<string | null>("find_rom_by_crc32", { platform, crc32 });
 }
 
 export async function netplayCreateRoom(
@@ -826,6 +960,58 @@ export async function netplayStop(): Promise<void> {
   return invoke<void>("netplay_stop");
 }
 
+export async function remoteCoopCheckVigem(): Promise<boolean> {
+  return invoke<boolean>("remote_coop_check_vigem");
+}
+
+export async function remoteCoopStartGamepad(): Promise<void> {
+  return invoke<void>("remote_coop_start_gamepad");
+}
+
+export async function remoteCoopUpdateGamepad(
+  buttons: number,
+  leftTrigger: number,
+  rightTrigger: number,
+  thumbLx: number,
+  thumbLy: number,
+  thumbRx: number,
+  thumbRy: number
+): Promise<void> {
+  return invoke<void>("remote_coop_update_gamepad", {
+    buttons,
+    leftTrigger,
+    rightTrigger,
+    thumbLx,
+    thumbLy,
+    thumbRx,
+    thumbRy,
+  });
+}
+
+export async function remoteCoopStopGamepad(): Promise<void> {
+  return invoke<void>("remote_coop_stop_gamepad");
+}
+
+export async function remoteCoopStartWebServer(
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+  roomId: string,
+  gameTitle: string,
+  platform: string
+): Promise<string> {
+  return invoke<string>("remote_coop_start_web_server", {
+    supabaseUrl,
+    supabaseAnonKey,
+    roomId,
+    gameTitle,
+    platform,
+  });
+}
+
+export async function remoteCoopStopWebServer(): Promise<void> {
+  return invoke<void>("remote_coop_stop_web_server");
+}
+
 export function onScrapeBatchProgress(cb: (payload: BatchScrapeProgressEvent) => void) {
   return listen<BatchScrapeProgressEvent>("scrape-batch-progress", (e) => cb(e.payload));
 }
@@ -834,3 +1020,117 @@ export function onScrapeBatchProgress(cb: (payload: BatchScrapeProgressEvent) =>
 
 
 
+
+export interface BiosCheckResult {
+  required: boolean;
+  has_bios: boolean;
+  platform: string;
+  platform_label: string;
+  expected_files: string[];
+  bios_dir: string;
+}
+
+export async function checkBiosForRom(romPath: string): Promise<BiosCheckResult> {
+  return invoke<BiosCheckResult>("check_bios_for_rom", { romPath });
+}
+
+export async function addBiosFolderAndRecheck(
+  folder: string,
+  romPath: string
+): Promise<BiosCheckResult> {
+  return invoke<BiosCheckResult>("add_bios_folder_and_recheck", { folder, romPath });
+}
+
+export async function openBiosFolder(biosDir: string): Promise<void> {
+  return invoke<void>("open_bios_folder", { biosDir });
+}
+
+export function onBiosRequired(
+  cb: (detail: { romPath: string; check: BiosCheckResult }) => void
+): () => void {
+  const handler = (e: Event) => {
+    const detail = (e as CustomEvent<{ romPath?: string; check?: BiosCheckResult }>).detail;
+    if (detail?.romPath && detail?.check) {
+      cb({ romPath: detail.romPath, check: detail.check });
+    }
+  };
+  window.addEventListener("bios-required", handler);
+  return () => window.removeEventListener("bios-required", handler);
+}
+
+export async function fetchGameDetails(
+  gameId: string,
+  force = false
+): Promise<import("../types").GameDetailsPayload> {
+  return invoke("fetch_game_details", { gameId, force });
+}
+
+export async function saveUserReview(
+  gameId: string,
+  review: string,
+  recommended: boolean
+): Promise<import("../types").GameDetailsPayload> {
+  return invoke("save_user_review", { gameId, review, recommended });
+}
+
+export async function getPlaySessions(
+  days = 84
+): Promise<import("../types").PlaySession[]> {
+  try {
+    return await invoke("get_play_sessions", { days });
+  } catch {
+    return [];
+  }
+}
+
+export async function getCachedAchievementsSummary(): Promise<
+  import("../types").GameAchievementProgress[]
+> {
+  try {
+    const res = await invoke<import("../types").GameAchievementProgress[]>(
+      "get_cached_achievements_summary"
+    );
+    return Array.isArray(res) ? res : [];
+  } catch {
+    return [];
+  }
+}
+
+// Eden (Nintendo Switch) Multiplayer Rooms API
+export async function fetchEdenRooms(
+  lobbyUrlOverride?: string | null
+): Promise<import("../types").EdenRoom[]> {
+  return invoke<import("../types").EdenRoom[]>("fetch_eden_rooms", {
+    lobbyUrlOverride: lobbyUrlOverride ?? null,
+  });
+}
+
+export async function launchEdenMultiplayer(params: {
+  romPath: string;
+  address: string;
+  port: number;
+  nickname: string;
+  password?: string | null;
+}): Promise<string> {
+  return invoke<string>("launch_eden_multiplayer", {
+    romPath: params.romPath,
+    address: params.address,
+    port: params.port,
+    nickname: params.nickname,
+    password: params.password?.trim() ? params.password.trim() : null,
+  });
+}
+
+export async function startEdenRoom(
+  config: import("../types").EdenHostRoomConfig
+): Promise<import("../types").EdenHostRoomStatus> {
+  return invoke<import("../types").EdenHostRoomStatus>("start_eden_room", { config });
+}
+
+export async function stopEdenRoom(): Promise<void> {
+  return invoke<void>("stop_eden_room");
+}
+
+export async function getEdenRoomStatus(): Promise<import("../types").EdenHostRoomStatus> {
+  return invoke<import("../types").EdenHostRoomStatus>("get_eden_room_status");
+}

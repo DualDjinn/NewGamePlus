@@ -439,6 +439,94 @@ pub fn ingame_mute() -> Result<(), String> {
     ra_send("MUTE", port)
 }
 
+/// Applies newly saved controller mappings to the running RetroArch game WITHOUT losing progress:
+/// 1. Captures a fresh savestate via UDP `SAVE_STATE`
+/// 2. Stages it as `{stem}.state.auto` (picked up automatically via `savestate_auto_load = "true"`)
+/// 3. Cleanly quits RetroArch and waits for the background waiter to clear `RUNNING`
+/// 4. Relaunches the same ROM with the freshly generated `retroarch.cfg`
+/// Returns `"applied_seamless"` if progress was preserved, or `"fallback_restart_required"` if the
+/// core did not produce a savestate in time (without killing the user's running game).
+pub fn ingame_apply_mapping_seamless(app: AppHandle) -> Result<String, String> {
+    let _guard = SLOT_BUSY
+        .try_lock()
+        .map_err(|_| "Hay otra operación en curso".to_string())?;
+
+    let (port, rom_path) = {
+        let r = RUNNING.lock().unwrap();
+        match &*r {
+            Some(g) => (g.port, g.rom_path.clone()),
+            None => return Err("No hay ningún juego en ejecución".into()),
+        }
+    };
+
+    let stem = Path::new(&rom_path)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("game");
+
+    let before = SystemTime::now()
+        .checked_sub(Duration::from_millis(500))
+        .unwrap_or_else(SystemTime::now);
+
+    // 1. Trigger savestate in RetroArch (works even while paused)
+    ra_send("SAVE_STATE", port)?;
+
+    let start_wait = std::time::Instant::now();
+    let mut detected = None;
+    while start_wait.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(180));
+        if let Some(res) = find_fresh_slot(stem, before) {
+            detected = Some(res);
+            break;
+        }
+    }
+
+    let Some((fresh_state, _)) = detected else {
+        return Ok("fallback_restart_required".into());
+    };
+
+    std::thread::sleep(Duration::from_millis(80));
+
+    // 2. Stage as {stem}.state.auto so next launch restores the exact frame
+    let auto_dest = get_data_dir()
+        .join("ra_states")
+        .join(format!("{}.state.auto", stem));
+    if let Some(parent) = auto_dest.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    fs::copy(&fresh_state, &auto_dest).map_err(|e| e.to_string())?;
+
+    // 3. Cleanly quit RetroArch
+    let _ = ingame_quit(app.clone());
+
+    // Wait for background waiter to clear RUNNING (it will also remove auto_state_clone if present,
+    // so we re-copy fresh_state -> auto_dest right after RUNNING clears!).
+    let deadline = std::time::Instant::now() + Duration::from_secs(8);
+    let mut stopped = false;
+    while std::time::Instant::now() < deadline {
+        if RUNNING.lock().unwrap().is_none() {
+            stopped = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    if !stopped {
+        return Err("RetroArch no se cerró a tiempo.".into());
+    }
+
+    // Re-stage auto state after the exit waiter cleaned up old .auto files
+    let _ = fs::copy(&fresh_state, &auto_dest);
+
+    // 4. Relaunch with newly regenerated retroarch.cfg
+    super::launch_game_runner(app.clone(), rom_path)?;
+
+    if let Some(win) = app.get_webview_window("ingame") {
+        let _ = win.hide();
+    }
+
+    Ok("applied_seamless".into())
+}
+
 #[cfg(target_os = "windows")]
 pub fn is_process_alive(pid: u32) -> bool {
     use windows::Win32::Foundation::CloseHandle;

@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Game, SortKey, LayoutStyle } from "../types";
 import type { ScanCompleteResult } from "../components/ScanCompleteModal";
@@ -36,7 +36,7 @@ export function useLibraryGames(options?: UseLibraryGamesOptions) {
   const [scanCores, setScanCores] = useState<{ installed: string[]; needed: string[] } | null>(null);
   const [sortBy, setSortBy] = useState<SortKey>("name");
   const [profiles, setProfiles] = useState<string[]>([]);
-  const [currentProfile, setCurrentProfile] = useState("Perfil 1");
+  const [currentProfile, setCurrentProfile] = useState("");
   const [scanProgress, setScanProgress] = useState(0);
   const [platformCores, setPlatformCores] = useState<Record<string, string>>({});
   const [emulatorUpdates, setEmulatorUpdates] = useState(false);
@@ -117,11 +117,38 @@ export function useLibraryGames(options?: UseLibraryGamesOptions) {
     }
   }, []);
 
+  const onRetroarchExitedCallbackRef = useRef(options?.onRetroarchExitedCallback);
+  onRetroarchExitedCallbackRef.current = options?.onRetroarchExitedCallback;
+
+  // Immediate in-memory last_played update when a game is launched (PC or emulator)
+  useEffect(() => {
+    const onGameLaunched = (event: Event) => {
+      const romPath = (event as CustomEvent<{ romPath?: string }>).detail?.romPath;
+      if (!romPath) return;
+      const nowSecs = String(Math.floor(Date.now() / 1000));
+      setGames((prevGames) => {
+        let changed = false;
+        const mapped = prevGames.map((g) => {
+          if (g.rom_path === romPath) {
+            changed = true;
+            return { ...g, last_played: nowSecs };
+          }
+          return g;
+        });
+        return changed ? mapped : prevGames;
+      });
+    };
+    window.addEventListener("game-launched", onGameLaunched);
+    return () => window.removeEventListener("game-launched", onGameLaunched);
+  }, []);
+
   // Listen for RetroArch / emulator exit with instant granular update
   useEffect(() => {
+    let disposed = false;
+    let syncTimer: ReturnType<typeof setTimeout> | null = null;
     const unlisten = onRetroarchExited((exitedRomPath) => {
       // 1. Inmediata actualización granular en memoria sin re-parsear toda la biblioteca
-      const nowStr = new Date().toISOString().replace("T", " ").substring(0, 19);
+      const nowSecs = String(Math.floor(Date.now() / 1000));
       setGames((prevGames) => {
         let changed = false;
         const mapped = prevGames.map((g) => {
@@ -129,34 +156,37 @@ export function useLibraryGames(options?: UseLibraryGamesOptions) {
             changed = true;
             return {
               ...g,
-              last_played: nowStr,
+              last_played: nowSecs,
             };
           }
           return g;
         });
         if (changed) {
-          options?.onRetroarchExitedCallback?.(mapped);
+          onRetroarchExitedCallbackRef.current?.(mapped);
           return mapped;
         }
         return prevGames;
       });
 
       // 2. Sincronización en segundo plano con retraso suave (cuando NewGame+ ya está visible y Rust guardó)
-      const timer = setTimeout(() => {
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => {
+        if (disposed) return;
         getGames()
           .then((updatedGames) => {
+            if (disposed) return;
             setGames(updatedGames);
-            options?.onRetroarchExitedCallback?.(updatedGames);
+            onRetroarchExitedCallbackRef.current?.(updatedGames);
           })
           .catch(console.error);
       }, 600);
-
-      return () => clearTimeout(timer);
     });
     return () => {
+      disposed = true;
+      if (syncTimer) clearTimeout(syncTimer);
       unlisten.then((fn) => fn());
     };
-  }, [options]);
+  }, []);
 
   // Listen for covers updated in background
   useEffect(() => {
@@ -199,7 +229,13 @@ export function useLibraryGames(options?: UseLibraryGamesOptions) {
   const sortGames = useCallback(
     (list: Game[]) => {
       const sorted = [...list];
-      if (sortBy === "name") sorted.sort((a, b) => a.name.localeCompare(b.name));
+      if (sortBy === "name")
+        sorted.sort((a, b) =>
+          (a.display_name || a.name).localeCompare(b.display_name || b.name, undefined, {
+            sensitivity: "base",
+            numeric: true,
+          })
+        );
       else if (sortBy === "platform") sorted.sort((a, b) => a.platform.localeCompare(b.platform));
       else if (sortBy === "last_played")
         sorted.sort((a, b) => Number(b.last_played ?? 0) - Number(a.last_played ?? 0));

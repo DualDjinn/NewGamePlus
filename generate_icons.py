@@ -1,4 +1,4 @@
-"""Generate placeholder icons for gameFlix (Pillow required)."""
+"""Generate placeholder icons for NewGame+ (Pillow required)."""
 import os
 from PIL import Image, ImageDraw, ImageFont
 

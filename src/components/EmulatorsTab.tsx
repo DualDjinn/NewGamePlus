@@ -245,10 +245,16 @@ export default function EmulatorsTab() {
                   {t("settings.emulators.latest")}:{" "}
                   {info.latest_version ?? t("settings.emulators.unknownVersion")}
                   {" • "}
-                  {info.update_available ? (
+                  {!info.installed ? (
+                    t("settings.emulators.notInstalled")
+                  ) : info.update_available ? (
                     <strong>{t("settings.emulators.updateAvailable")}</strong>
-                  ) : (
+                  ) : info.installed_version && info.latest_version ? (
                     t("settings.emulators.upToDate")
+                  ) : !info.latest_version ? (
+                    "Sin comprobar"
+                  ) : (
+                    "Versión local desconocida"
                   )}
                 </p>
               </div>

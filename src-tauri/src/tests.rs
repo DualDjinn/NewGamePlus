@@ -93,19 +93,35 @@ mod tests {
         assert_eq!(nfs.core_name, "pc");
         assert!(platforms::is_standalone_emulator(nfs.core_name));
 
-        // ISOs sueltas o de datos dentro de Xbox 360 deben ignorarse (no caer a PS1 ni desempacarse)
-        assert!(
-            platforms::detect_platform(
-                r"F:\Roms\Xbox 360\Need for Speed - Carbon - Collector's Edition (USA).iso"
-            )
-            .is_none()
-        );
-        assert!(
-            platforms::detect_platform(
-                r"F:\Roms\Xbox 360\Sonic Unleashed\Sonic Unleashed.iso"
-            )
-            .is_none()
-        );
+        let shaolin = platforms::detect_platform(
+            r"F:\Roms\Xbox\Mortal Kombat Shaolin Monks\OpenShao.exe",
+        )
+        .expect("Debe detectar recompilación de Xbox clásica");
+        assert_eq!(shaolin.platform, "XBOX");
+        assert_eq!(shaolin.core_name, "pc");
+
+        let dragons_crown = platforms::detect_platform(
+            r"F:\Roms\PS4\Dragon's Crown\dragons_crown_pro.exe",
+        )
+        .expect("Debe detectar recompilación de PS4");
+        assert_eq!(dragons_crown.platform, "PS4");
+        assert_eq!(dragons_crown.core_name, "pc");
+
+        // ISOs sueltas o de datos dentro de consolas solo-recompilación (Xbox, Xbox 360, PS4)
+        // deben ignorarse (nunca caer a PS1 ni desempacarse)
+        for ignored_iso in [
+            r"F:\Roms\Xbox 360\Need for Speed - Carbon - Collector's Edition (USA).iso",
+            r"F:\Roms\Xbox 360\Sonic Unleashed\Sonic Unleashed.iso",
+            r"F:\Roms\Xbox\Mortal Kombat Shaolin Monks\Mortal Kombat - Shaolin Monks (USA, Europe).iso",
+            r"F:\Roms\PS4\Dragon's Crown\data.iso",
+            r"F:\Roms\PS4\Dragon's Crown\Dragons.Crown.Pro.PS4-DUPLEX.pkg",
+        ] {
+            assert!(
+                platforms::detect_platform(ignored_iso).is_none(),
+                "Debe ignorar archivo de datos en plataforma nativa: {}",
+                ignored_iso
+            );
+        }
 
         let n64_recomp =
             platforms::detect_platform(r"F:\Roms\N64\Majora Recompiled\Zelda64Recompiled.exe")
@@ -1795,6 +1811,113 @@ mod tests {
             appid_hollow,
             Some(367520),
             "Hollow Knight debe resolver al AppID 367520 de Steam"
+        );
+    }
+
+    #[test]
+    fn pcsx2_core_options_are_normalized_for_lrps2() {
+        use crate::emulator::retroarch::build_core_options;
+        use std::collections::HashMap;
+
+        // Legacy values previously saved by the UI
+        let mut legacy = HashMap::new();
+        legacy.insert("pcsx2_upscale_multiplier".into(), "6".into());
+        legacy.insert("pcsx2_anisotropic_filtering".into(), "16".into());
+        legacy.insert("pcsx2_widescreen_patches".into(), "enabled".into());
+
+        let out = build_core_options(&legacy);
+        assert_eq!(
+            out.get("pcsx2_upscale_multiplier").map(String::as_str),
+            Some("6x Native (~2160p/4K)")
+        );
+        assert_eq!(
+            out.get("lrps2_upscale_multiplier").map(String::as_str),
+            Some("6x Native (~2160p/4K)")
+        );
+        assert_eq!(
+            out.get("pcsx2_anisotropic_filtering").map(String::as_str),
+            Some("16x")
+        );
+        assert_eq!(
+            out.get("pcsx2_widescreen_hint").map(String::as_str),
+            Some("enabled (16:9)")
+        );
+        assert!(!out.contains_key("pcsx2_widescreen_patches"));
+
+        // Explicit pcsx2_widescreen_hint = disabled must win over stale pcsx2_widescreen_patches = enabled
+        let mut mixed = HashMap::new();
+        mixed.insert("pcsx2_upscale_multiplier".into(), "3x Native (~1080p)".into());
+        mixed.insert("pcsx2_anisotropic_filtering".into(), "0".into());
+        mixed.insert("pcsx2_widescreen_patches".into(), "enabled".into());
+        mixed.insert("pcsx2_widescreen_hint".into(), "disabled".into());
+
+        let out2 = build_core_options(&mixed);
+        assert_eq!(
+            out2.get("pcsx2_upscale_multiplier").map(String::as_str),
+            Some("3x Native (~1080p)")
+        );
+        assert_eq!(
+            out2.get("pcsx2_anisotropic_filtering").map(String::as_str),
+            Some("disabled")
+        );
+        assert_eq!(
+            out2.get("pcsx2_widescreen_hint").map(String::as_str),
+            Some("disabled")
+        );
+    }
+
+    #[test]
+    fn dolphin_n64_ppsspp_nds_core_options_are_normalized() {
+        use crate::emulator::retroarch::build_core_options;
+        use std::collections::HashMap;
+
+        let mut legacy = HashMap::new();
+        legacy.insert("dolphin_efb_scale".into(), "x4 (2560x2112)".into());
+        legacy.insert("dolphin_anti_aliasing".into(), "8x MSAA".into());
+        legacy.insert("mupen64plus-next-43screensize".into(), "1440x1080".into());
+        legacy.insert("ppsspp_texture_scaling_type".into(), "xbrz".into());
+        legacy.insert("melonds_touch_mode".into(), "Disabled".into());
+
+        let out = build_core_options(&legacy);
+        assert_eq!(out.get("dolphin_efb_scale").map(String::as_str), Some("4"));
+        assert_eq!(out.get("dolphin_anti_aliasing").map(String::as_str), Some("3"));
+        assert_eq!(
+            out.get("mupen64plus-43screensize").map(String::as_str),
+            Some("1440x1080")
+        );
+        assert!(!out.contains_key("mupen64plus-next-43screensize"));
+        assert_eq!(
+            out.get("ppsspp_texture_scaling_type").map(String::as_str),
+            Some("xbrz")
+        );
+        assert_eq!(
+            out.get("ppsspp_texture_scaling_level").map(String::as_str),
+            Some("3x")
+        );
+        assert_eq!(
+            out.get("melonds_touch_mode").map(String::as_str),
+            Some("disabled")
+        );
+        assert_eq!(
+            out.get("melondsds_touch_mode").map(String::as_str),
+            Some("disabled")
+        );
+
+        // PPSSPP "off" disables scaling level and omits invalid "off" type; explicit N64 key wins over legacy
+        let mut mixed = HashMap::new();
+        mixed.insert("ppsspp_texture_scaling_type".into(), "off".into());
+        mixed.insert("mupen64plus-next-43screensize".into(), "640x480".into());
+        mixed.insert("mupen64plus-43screensize".into(), "1920x1440".into());
+
+        let out2 = build_core_options(&mixed);
+        assert!(!out2.contains_key("ppsspp_texture_scaling_type"));
+        assert_eq!(
+            out2.get("ppsspp_texture_scaling_level").map(String::as_str),
+            Some("disabled")
+        );
+        assert_eq!(
+            out2.get("mupen64plus-43screensize").map(String::as_str),
+            Some("1920x1440")
         );
     }
 }

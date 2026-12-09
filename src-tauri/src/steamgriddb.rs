@@ -89,7 +89,7 @@ pub fn timestamp_to_year(ts: i64) -> Option<i32> {
 
 fn client_with_auth(_api_key: &str) -> Result<reqwest::blocking::Client, String> {
     let client = reqwest::blocking::Client::builder()
-        .user_agent("gameFlix/1.0 (Windows)")
+        .user_agent("NewGamePlus/1.0 (Windows)")
         .timeout(std::time::Duration::from_secs(12))
         .build()
         .map_err(|e| e.to_string())?;
@@ -290,7 +290,10 @@ pub fn search_game_candidates(api_key: &str, term: &str) -> Result<Vec<SGDBGameC
 
 pub fn get_heroes_for_game(api_key: &str, game_id: u64) -> Result<Vec<SGDBHero>, String> {
     let client = client_with_auth(api_key)?;
-    let url = format!("https://www.steamgriddb.com/api/v2/heroes/game/{}", game_id);
+    let url = format!(
+        "https://www.steamgriddb.com/api/v2/heroes/game/{}?limit=50",
+        game_id
+    );
 
     let resp = get_with_retry(&client, &url, api_key)?;
 
@@ -354,26 +357,40 @@ pub fn get_heroes_for_game(api_key: &str, game_id: u64) -> Result<Vec<SGDBHero>,
 
 pub fn search_heroes(api_key: &str, query: &str) -> Result<Vec<SGDBHero>, String> {
     let queries = clean_queries_for_sgdb(query);
+    let mut collected: Vec<SGDBHero> = Vec::new();
+    let mut seen_game_ids = std::collections::HashSet::new();
+    let mut seen_hero_ids = std::collections::HashSet::new();
 
     for q in &queries {
         if let Ok(candidates) = search_game_candidates(api_key, q) {
-            for candidate in candidates.into_iter().take(3) {
+            for candidate in candidates.into_iter().take(8) {
+                if !seen_game_ids.insert(candidate.id) {
+                    continue;
+                }
                 if let Ok(heroes) = get_heroes_for_game(api_key, candidate.id) {
-                    if !heroes.is_empty() {
-                        return Ok(heroes);
+                    for h in heroes {
+                        if seen_hero_ids.insert(h.id) {
+                            collected.push(h);
+                        }
                     }
                 }
-                std::thread::sleep(std::time::Duration::from_millis(150));
+                if collected.len() >= 40 {
+                    return Ok(collected);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(80));
+            }
+            if !collected.is_empty() {
+                return Ok(collected);
             }
         }
     }
 
-    Ok(Vec::new())
+    Ok(collected)
 }
 
 pub fn download_hero(hero_url: &str, dest_path: &Path) -> Result<(), String> {
     let client = reqwest::blocking::Client::builder()
-        .user_agent("gameFlix/1.0 (Windows)")
+        .user_agent("NewGamePlus/1.0 (Windows)")
         .timeout(std::time::Duration::from_secs(12))
         .build()
         .map_err(|e| e.to_string())?;
@@ -424,7 +441,10 @@ pub fn get_heroes_dir(data_dir: &Path) -> PathBuf {
 
 pub fn get_logos_for_game(api_key: &str, game_id: u64) -> Result<Vec<SGDBLogo>, String> {
     let client = client_with_auth(api_key)?;
-    let url = format!("https://www.steamgriddb.com/api/v2/logos/game/{}", game_id);
+    let url = format!(
+        "https://www.steamgriddb.com/api/v2/logos/game/{}?limit=50",
+        game_id
+    );
 
     let resp = get_with_retry(&client, &url, api_key)?;
 
@@ -490,26 +510,40 @@ pub fn get_logos_for_game(api_key: &str, game_id: u64) -> Result<Vec<SGDBLogo>, 
 
 pub fn search_logos(api_key: &str, query: &str) -> Result<Vec<SGDBLogo>, String> {
     let queries = clean_queries_for_sgdb(query);
+    let mut collected: Vec<SGDBLogo> = Vec::new();
+    let mut seen_game_ids = std::collections::HashSet::new();
+    let mut seen_logo_ids = std::collections::HashSet::new();
 
     for q in &queries {
         if let Ok(candidates) = search_game_candidates(api_key, q) {
-            for candidate in candidates.into_iter().take(3) {
+            for candidate in candidates.into_iter().take(8) {
+                if !seen_game_ids.insert(candidate.id) {
+                    continue;
+                }
                 if let Ok(logos) = get_logos_for_game(api_key, candidate.id) {
-                    if !logos.is_empty() {
-                        return Ok(logos);
+                    for l in logos {
+                        if seen_logo_ids.insert(l.id) {
+                            collected.push(l);
+                        }
                     }
                 }
-                std::thread::sleep(std::time::Duration::from_millis(150));
+                if collected.len() >= 40 {
+                    return Ok(collected);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(80));
+            }
+            if !collected.is_empty() {
+                return Ok(collected);
             }
         }
     }
 
-    Ok(Vec::new())
+    Ok(collected)
 }
 
 pub fn download_logo(logo_url: &str, dest_path: &Path) -> Result<(), String> {
     let client = reqwest::blocking::Client::builder()
-        .user_agent("gameFlix/1.0 (Windows)")
+        .user_agent("NewGamePlus/1.0 (Windows)")
         .timeout(std::time::Duration::from_secs(12))
         .build()
         .map_err(|e| e.to_string())?;
@@ -704,7 +738,7 @@ pub fn search_fix_match_candidates(
 
 pub fn download_cover(cover_url: &str, dest_path: &Path) -> Result<(), String> {
     let client = reqwest::blocking::Client::builder()
-        .user_agent("gameFlix/1.0 (Windows)")
+        .user_agent("NewGamePlus/1.0 (Windows)")
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| e.to_string())?;

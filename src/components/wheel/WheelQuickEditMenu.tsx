@@ -2,13 +2,9 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { Game, GameMetadata } from "../../types";
 import { getPlatformDisplayName } from "../../lib/platforms";
-import {
-  updateGameTitle,
-  autoDownloadHero,
-  autoDownloadLogo,
-  getSteamGridDBKey,
-} from "../../lib/tauri";
+import { updateGameTitle } from "../../lib/tauri";
 import { ConsoleIcon } from "../ConsoleIcon";
+import { CloseIcon, ChevronRightIcon } from "../icons";
 
 interface WheelQuickEditMenuProps {
   isOpen: boolean;
@@ -19,7 +15,7 @@ interface WheelQuickEditMenuProps {
   onOpenFixMatch: () => void;
   onOpenHeroPicker: () => void;
   onOpenLogoPicker: () => void;
-  onDownloadVideo: () => void;
+  onOpenVideoPicker: () => void;
   scrapingVideo: boolean;
   downloadProgress: number;
   videoSrc: string | null;
@@ -35,7 +31,7 @@ export function WheelQuickEditMenu({
   onOpenFixMatch,
   onOpenHeroPicker,
   onOpenLogoPicker,
-  onDownloadVideo,
+  onOpenVideoPicker,
   scrapingVideo,
   downloadProgress,
   videoSrc,
@@ -94,68 +90,6 @@ export function WheelQuickEditMenu({
     }
   }, [activeGame.id, metadata?.display_name, onGameUpdated]);
 
-  const [scrapingHero, setScrapingHero] = useState(false);
-  const [scrapingLogo, setScrapingLogo] = useState(false);
-
-  const handleQuickAutoHero = useCallback(
-    async (e: React.MouseEvent) => {
-      e.stopPropagation();
-      setScrapingHero(true);
-      try {
-        const hasKey = await getSteamGridDBKey();
-        if (!hasKey) {
-          window.dispatchEvent(
-            new CustomEvent("app-error", {
-              detail: t("gameDetail.configureSgdbToast"),
-            })
-          );
-          return;
-        }
-        const query = activeGame.display_name || metadata?.display_name || activeGame.name;
-        const heroPath = await autoDownloadHero(activeGame.id, query);
-        const updated = { ...activeGame, hero_path: heroPath };
-        onGameUpdated?.(updated);
-        window.dispatchEvent(
-          new CustomEvent("game-hero-updated", {
-            detail: { gameId: activeGame.id, heroPath },
-          })
-        );
-      } catch (err) {
-        const msg =
-          typeof err === "string" ? err : err instanceof Error ? err.message : t("pickers.errHeroDownload");
-        window.dispatchEvent(new CustomEvent("app-error", { detail: msg }));
-      } finally {
-        setScrapingHero(false);
-      }
-    },
-    [activeGame, metadata, onGameUpdated]
-  );
-
-  const handleQuickAutoLogo = useCallback(
-    async (e: React.MouseEvent) => {
-      e.stopPropagation();
-      setScrapingLogo(true);
-      try {
-        const query = activeGame.display_name || metadata?.display_name || activeGame.name;
-        const logoPath = await autoDownloadLogo(activeGame.id, query);
-        const updated = { ...activeGame, logo_path: logoPath };
-        onGameUpdated?.(updated);
-        window.dispatchEvent(
-          new CustomEvent("game-logo-updated", {
-            detail: { gameId: activeGame.id, logoPath },
-          })
-        );
-      } catch (err) {
-        const msg =
-          typeof err === "string" ? err : err instanceof Error ? err.message : t("pickers.errLogoDownload");
-        window.dispatchEvent(new CustomEvent("app-error", { detail: msg }));
-      } finally {
-        setScrapingLogo(false);
-      }
-    },
-    [activeGame, metadata, onGameUpdated]
-  );
-
   // Handle dedicated keyboard shortcuts when edit menu is open
   useEffect(() => {
     if (!isOpen) return;
@@ -201,7 +135,7 @@ export function WheelQuickEditMenu({
       if (e.key === "4") {
         e.preventDefault();
         onClose();
-        onDownloadVideo();
+        onOpenVideoPicker();
         return;
       }
     };
@@ -218,7 +152,7 @@ export function WheelQuickEditMenu({
     onOpenFixMatch,
     onOpenHeroPicker,
     onOpenLogoPicker,
-    onDownloadVideo,
+    onOpenVideoPicker,
   ]);
 
   if (!isOpen) return null;
@@ -348,7 +282,7 @@ export function WheelQuickEditMenu({
             }}
             title={t("wheelEdit.closeEsc")}
           >
-            ✕
+            <CloseIcon size={16} />
           </button>
         </div>
 
@@ -378,7 +312,7 @@ export function WheelQuickEditMenu({
                 {t("wheelEdit.editDataDesc")}
               </span>
             </div>
-            <div className="osu-edit-item-arrow">›</div>
+            <div className="osu-edit-item-arrow"><ChevronRightIcon size={16} /></div>
           </button>
 
           {/* Option 2: Galeria de Hero */}
@@ -406,21 +340,12 @@ export function WheelQuickEditMenu({
                 {activeGame.hero_path && (
                   <span className="osu-edit-tag-ok">{t("wheelEdit.bannerActive")}</span>
                 )}
-                <button
-                  type="button"
-                  className="osu-edit-tag-btn"
-                  onClick={handleQuickAutoHero}
-                  disabled={scrapingHero}
-                  title={t("pickers.autoHeroTitle")}
-                >
-                  {scrapingHero ? t("pickers.searching") : t("wheelEdit.autoHero")}
-                </button>
               </div>
               <span className="osu-edit-item-desc">
                 {t("wheelEdit.heroDesc")}
               </span>
             </div>
-            <div className="osu-edit-item-arrow">›</div>
+            <div className="osu-edit-item-arrow"><ChevronRightIcon size={16} /></div>
           </button>
 
           {/* Option 3: Buscar Logo */}
@@ -446,21 +371,12 @@ export function WheelQuickEditMenu({
                 {activeGame.logo_path && (
                   <span className="osu-edit-tag-ok">{t("wheelEdit.logoActive")}</span>
                 )}
-                <button
-                  type="button"
-                  className="osu-edit-tag-btn"
-                  onClick={handleQuickAutoLogo}
-                  disabled={scrapingLogo}
-                  title={t("pickers.autoLogoTitle")}
-                >
-                  {scrapingLogo ? t("pickers.searching") : t("wheelEdit.autoLogo")}
-                </button>
               </div>
               <span className="osu-edit-item-desc">
                 {t("wheelEdit.logoDesc")}
               </span>
             </div>
-            <div className="osu-edit-item-arrow">›</div>
+            <div className="osu-edit-item-arrow"><ChevronRightIcon size={16} /></div>
           </button>
 
           {/* Option 4: Descargar Gameplay */}
@@ -469,7 +385,7 @@ export function WheelQuickEditMenu({
             className={`osu-edit-item-card ${scrapingVideo ? "loading" : ""}`}
             onClick={() => {
               onClose();
-              onDownloadVideo();
+              onOpenVideoPicker();
             }}
             disabled={scrapingVideo}
           >
@@ -500,7 +416,7 @@ export function WheelQuickEditMenu({
                   : t("wheelEdit.downloadClip")}
               </span>
             </div>
-            <div className="osu-edit-item-arrow">›</div>
+            <div className="osu-edit-item-arrow"><ChevronRightIcon size={16} /></div>
           </button>
         </div>
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildGameKey, sanitizeGameForCloud, mapProgressToAchievementSummary } from "../socialSync";
+import { buildGameKey, parseLastPlayedMs, sanitizeGameForCloud, mapProgressToAchievementSummary } from "../socialSync";
 import { buildPresencePayload } from "../../hooks/useSocialPresence";
 import type { Game, GameAchievementProgress } from "../../types";
 
@@ -37,6 +37,28 @@ describe("socialSync sanitization & keys", () => {
     expect(row.play_time_secs).toBe(7240);
     expect("rom_path" in row).toBe(false);
     expect("cover_path" in row).toBe(false);
+  });
+
+  it("parses Rust Unix-seconds, milliseconds, and ISO last_played timestamps", () => {
+    expect(parseLastPlayedMs("1732900000")).toBe(1732900000 * 1000);
+    expect(parseLastPlayedMs("1732900000000")).toBe(1732900000000);
+    expect(parseLastPlayedMs("2026-11-29T10:00:00Z")).toBe(Date.parse("2026-11-29T10:00:00Z"));
+    expect(parseLastPlayedMs(null)).toBeNull();
+    expect(parseLastPlayedMs("")).toBeNull();
+
+    const row = sanitizeGameForCloud("user-123", {
+      id: "local-2",
+      name: "Chrono Trigger.sfc",
+      display_name: "Chrono Trigger",
+      platform: "SNES",
+      rom_path: "C:\\ROMs\\ct.sfc",
+      core_name: "snes9x",
+      cover_path: null,
+      favorite: false,
+      last_played: "1732900000",
+      genre: "RPG",
+    });
+    expect(row.last_played_at).toBe(new Date(1732900000 * 1000).toISOString());
   });
 
   it("maps RetroAchievements progress and sums earned points", () => {

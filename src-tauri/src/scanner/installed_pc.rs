@@ -387,6 +387,7 @@ if let Some(eg) = existing {
                 release_year: None,
                 region: None,
             rom_mtime: file_mtime_secs(std::path::Path::new(&rom_path)),
+            added_at: crate::scanner::roms::file_created_secs(std::path::Path::new(&rom_path)),
             manual_exe: false,
             });
         }
@@ -517,6 +518,7 @@ pub fn scan_installed_riot_games(
             release_year: None,
             region: None,
             rom_mtime: file_mtime_secs(std::path::Path::new(&rom_path)),
+            added_at: crate::scanner::roms::file_created_secs(std::path::Path::new(&rom_path)),
             manual_exe: false,
         });
     }
@@ -642,6 +644,7 @@ pub fn scan_installed_epic_games(
             release_year: None,
             region: None,
             rom_mtime: file_mtime_secs(std::path::Path::new(&rom_path)),
+            added_at: crate::scanner::roms::file_created_secs(std::path::Path::new(&rom_path)),
             manual_exe: false,
         });
     }
@@ -760,6 +763,7 @@ if let Some(eg) = existing {
                 release_year: None,
                 region: None,
             rom_mtime: file_mtime_secs(std::path::Path::new(&rom_path)),
+            added_at: crate::scanner::roms::file_created_secs(std::path::Path::new(&rom_path)),
             manual_exe: false,
             });
         }

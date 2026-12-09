@@ -15,8 +15,9 @@ function makeHandlers(overrides: Partial<GamepadHandlers> = {}): GamepadHandlers
   };
 }
 
-function makePad(pressed: boolean[], axes: number[] = [0, 0]) {
+function makePad(pressed: boolean[], axes: number[] = [0, 0], index = 0) {
   return {
+    index,
     id: "Xbox 360 Controller (XInput STANDARD GAMEPAD)",
     connected: true,
     buttons: pressed.map((p) => ({ pressed: p })),
@@ -132,6 +133,42 @@ describe("useGamepad re-arm", () => {
     stepFrames(1);
     expect(handlers.onNextTab).toHaveBeenCalledTimes(1);
 
+    unmount();
+  });
+
+  it("ignores brief disconnect/reconnect micro-drops without spamming toasts or killing polling", () => {
+    vi.useFakeTimers();
+    const toasts: string[] = [];
+    const onToast = (e: Event) => toasts.push((e as CustomEvent<string>).detail);
+    window.addEventListener("app-error", onToast);
+
+    const handlers = makeHandlers();
+    const { unmount } = renderHook(() => useGamepad(handlers, true));
+    stepFrames(2);
+
+    const pad = makePad(padState.pressed, padState.axes, 0);
+    const discEv = new Event("gamepaddisconnected") as GamepadEvent;
+    Object.defineProperty(discEv, "gamepad", { value: pad });
+    window.dispatchEvent(discEv);
+
+    vi.advanceTimersByTime(400);
+
+    const connEv = new Event("gamepadconnected") as GamepadEvent;
+    Object.defineProperty(connEv, "gamepad", { value: pad });
+    window.dispatchEvent(connEv);
+
+    vi.advanceTimersByTime(2000);
+
+    // No disconnect/reconnect toast spam
+    expect(toasts).toEqual([]);
+
+    // Polling is still alive and responsive
+    padState.pressed[0] = true;
+    stepFrames(1);
+    expect(handlers.onConfirm).toHaveBeenCalledTimes(1);
+
+    window.removeEventListener("app-error", onToast);
+    vi.useRealTimers();
     unmount();
   });
 });

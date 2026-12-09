@@ -1,4 +1,4 @@
-use crate::emulator::downloader::download_file;
+use crate::emulator::downloader::{download_file, download_file_with_progress};
 use crate::emulator::versions::{
     fetch_latest_azahar, fetch_latest_eden, fetch_latest_retroarch, fetch_latest_rpcs3,
     fetch_latest_sunshine, load_manifest, now_secs, save_manifest, LatestRelease,
@@ -15,8 +15,40 @@ use tauri::Emitter;
 // ponytail: un solo flag global; sin colas ni workers. Un update por vez.
 static UPDATE_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct UpdateProgressEvent {
+    pub id: String,
+    pub stage: String,
+    pub message: String,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub percent: Option<f32>,
+}
+
 fn emit_status(app: &tauri::AppHandle, msg: &str) {
     let _ = app.emit("setup-status", msg);
+}
+
+fn emit_progress(
+    app: &tauri::AppHandle,
+    id: &str,
+    stage: &str,
+    message: &str,
+    downloaded_bytes: u64,
+    total_bytes: Option<u64>,
+    percent: Option<f32>,
+) {
+    let _ = app.emit(
+        "emulator-update-progress",
+        UpdateProgressEvent {
+            id: id.to_string(),
+            stage: stage.to_string(),
+            message: message.to_string(),
+            downloaded_bytes,
+            total_bytes,
+            percent,
+        },
+    );
 }
 
 fn guard_idle() -> Result<(), String> {
@@ -47,6 +79,7 @@ impl Drop for UpdateGuard {
 fn record_installed(id: &str, version: &str) {
     let mut m = load_manifest();
     m.installed.insert(id.into(), version.into());
+    m.latest.insert(id.into(), version.into());
     m.last_check_secs = now_secs();
     save_manifest(&m);
 }
@@ -222,32 +255,82 @@ fn temp_workdir(prefix: &str) -> Result<PathBuf, String> {
 
 pub fn update_retroarch(app: &tauri::AppHandle) -> Result<String, String> {
     let _g = take_guard()?;
+    emit_progress(
+        app,
+        "retroarch",
+        "checking",
+        "Comprobando última versión de RetroArch...",
+        0,
+        None,
+        None,
+    );
     let latest =
         fetch_latest_retroarch().ok_or("No se pudo averiguar la última versión (¿sin red?)")?;
     let exe = crate::emulator::get_retroarch_exe();
-    let current = crate::emulator::versions::parse_retroarch_version(
-        &crate::emulator::versions::raw_version_output(&exe),
-    );
+    let current = crate::emulator::versions::detect_version_from_binary("retroarch", &exe)
+        .or_else(|| {
+            let probe_exe = exe
+                .parent()
+                .map(|p| p.join("retroarch_debug.exe"))
+                .filter(|p| p.is_file())
+                .unwrap_or_else(|| exe.clone());
+            crate::emulator::versions::parse_retroarch_version(
+                &crate::emulator::versions::raw_version_output(&probe_exe),
+            )
+        })
+        .or_else(|| load_manifest().installed.get("retroarch").cloned());
     if current.as_deref() == Some(latest.as_str()) {
+        record_installed("retroarch", &latest);
+        emit_progress(app, "retroarch", "done", "", 0, None, Some(100.0));
         return Ok(format!("RetroArch ya está al día ({})", latest));
     }
 
-    emit_status(app, &format!("Descargando RetroArch {}...", latest));
+    let dl_msg = format!("Descargando RetroArch {}...", latest);
+    emit_status(app, &dl_msg);
     let url = format!(
         "https://buildbot.libretro.com/stable/{}/windows/x86_64/RetroArch.7z",
         latest
     );
     let work = temp_workdir("retroarch")?;
     let archive = work.join("RetroArch.7z");
-    download_file(&url, &archive)?;
+    if let Err(e) = download_file_with_progress(&url, &archive, |dl, total| {
+        let pct = total.filter(|&t| t > 0).map(|t| (dl as f32 / t as f32) * 100.0);
+        emit_progress(app, "retroarch", "downloading", &dl_msg, dl, total, pct);
+    }) {
+        emit_progress(app, "retroarch", "error", &e, 0, None, None);
+        return Err(e);
+    }
     emit_status(app, "Extrayendo RetroArch...");
+    emit_progress(
+        app,
+        "retroarch",
+        "extracting",
+        "Extrayendo RetroArch...",
+        0,
+        None,
+        None,
+    );
     let extracted = work.join("extracted");
-    extract_7z(&archive, &extracted)?;
+    if let Err(e) = extract_7z(&archive, &extracted) {
+        emit_progress(app, "retroarch", "error", &e, 0, None, None);
+        return Err(e);
+    }
     let fresh = resolve_root(&extracted, &["retroarch.exe"]);
     if !fresh.join("retroarch.exe").exists() {
-        return Err("El paquete no contiene retroarch.exe".into());
+        let msg = "El paquete no contiene retroarch.exe".to_string();
+        emit_progress(app, "retroarch", "error", &msg, 0, None, None);
+        return Err(msg);
     }
 
+    emit_progress(
+        app,
+        "retroarch",
+        "installing",
+        "Instalando y preservando BIOS/configuración...",
+        0,
+        None,
+        Some(95.0),
+    );
     let target = get_binaries_dir().join("RetroArch");
     let bak = stage_swap(&target, &fresh)?;
     merge_system_dir(&bak.join("system"), &target.join("system"));
@@ -255,6 +338,7 @@ pub fn update_retroarch(app: &tauri::AppHandle) -> Result<String, String> {
     let _ = fs::remove_dir_all(&work);
     record_installed("retroarch", &latest);
     emit_status(app, "");
+    emit_progress(app, "retroarch", "done", "", 0, None, Some(100.0));
     Ok(format!("RetroArch actualizado a {}", latest))
 }
 
@@ -267,30 +351,55 @@ fn update_standalone_inner(
     exe_names: &[&str],
     preserve: &[&str],
 ) -> Result<String, String> {
-    emit_status(app, &format!("Descargando {} {}...", display, latest.tag));
+    let dl_msg = format!("Descargando {} {}...", display, latest.tag);
+    emit_status(app, &dl_msg);
     let work = temp_workdir(id)?;
     let archive = work.join(&latest.asset_name);
-    download_file(&latest.asset_url, &archive)?;
-    emit_status(app, &format!("Extrayendo {}...", display));
+    if let Err(e) = download_file_with_progress(&latest.asset_url, &archive, |dl, total| {
+        let pct = total.filter(|&t| t > 0).map(|t| (dl as f32 / t as f32) * 100.0);
+        emit_progress(app, id, "downloading", &dl_msg, dl, total, pct);
+    }) {
+        emit_progress(app, id, "error", &e, 0, None, None);
+        return Err(e);
+    }
+    let ext_msg = format!("Extrayendo {}...", display);
+    emit_status(app, &ext_msg);
+    emit_progress(app, id, "extracting", &ext_msg, 0, None, None);
     let extracted = work.join("extracted");
-    if latest.asset_name.ends_with(".zip") {
-        extract_zip_all(&archive, &extracted)?;
+    let ext_res = if latest.asset_name.ends_with(".zip") {
+        extract_zip_all(&archive, &extracted)
     } else {
-        extract_7z(&archive, &extracted)?;
+        extract_7z(&archive, &extracted)
+    };
+    if let Err(e) = ext_res {
+        emit_progress(app, id, "error", &e, 0, None, None);
+        return Err(e);
     }
     let fresh = resolve_root(&extracted, exe_names);
     if !exe_names.iter().any(|e| fresh.join(e).exists()) {
-        return Err(format!(
+        let msg = format!(
             "El paquete no contiene el ejecutable esperado ({})",
             exe_names.join("/")
-        ));
+        );
+        emit_progress(app, id, "error", &msg, 0, None, None);
+        return Err(msg);
     }
+    emit_progress(
+        app,
+        id,
+        "installing",
+        &format!("Instalando {}...", display),
+        0,
+        None,
+        Some(95.0),
+    );
     let bak = stage_swap(target_dir, &fresh)?;
     preserve_paths(&bak, target_dir, preserve);
     let _ = fs::remove_dir_all(&bak);
     let _ = fs::remove_dir_all(&work);
     record_installed(id, &crate::emulator::versions::normalize_tag(&latest.tag));
     emit_status(app, "");
+    emit_progress(app, id, "done", "", 0, None, Some(100.0));
     Ok(format!("{} actualizado a {}", display, latest.tag))
 }
 
@@ -372,20 +481,29 @@ pub fn update_all_cores(app: &tauri::AppHandle) -> Result<Vec<String>, String> {
     let total = cores.len();
     let mut updated = Vec::new();
     for (i, core) in cores.iter().enumerate() {
-        emit_status(
+        let msg = format!("Actualizando core {}/{}: {}...", i + 1, total, core);
+        emit_status(app, &msg);
+        emit_progress(
             app,
-            &format!("Actualizando core {}/{}: {}...", i + 1, total, core),
+            "cores",
+            "downloading",
+            &msg,
+            (i + 1) as u64,
+            Some(total as u64),
+            Some(((i as f32) / (total.max(1) as f32)) * 100.0),
         );
         // Descarga primero y reemplaza al final: si falla la red, el core viejo sigue intacto.
         match redownload_core(core) {
             Ok(_) => updated.push(core.clone()),
             Err(e) => {
                 emit_status(app, "");
+                emit_progress(app, "cores", "error", &e, 0, None, None);
                 return Err(format!("Falló el core {}: {}", core, e));
             }
         }
     }
     emit_status(app, "");
+    emit_progress(app, "cores", "done", "", total as u64, Some(total as u64), Some(100.0));
     Ok(updated)
 }
 

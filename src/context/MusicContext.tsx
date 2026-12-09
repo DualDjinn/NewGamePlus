@@ -12,11 +12,14 @@ export interface MusicContextType {
   volume: number;
   isMuted: boolean;
   coverUrl: string | null;
+  currentTime: number;
+  duration: number;
   togglePlay: () => void;
   handleNextTrack: () => void;
   handlePrevTrack: () => void;
   handleVolumeChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   toggleMute: () => void;
+  seekTo: (seconds: number) => void;
 }
 
 const MusicContext = createContext<MusicContextType | null>(null);
@@ -28,7 +31,7 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
   );
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [volume, setVolume] = useState<number>(() => {
-    const saved = localStorage.getItem("gameflix_music_volume");
+    const saved = localStorage.getItem("newgameplus_music_volume");
     if (saved !== null) {
       const parsed = parseFloat(saved);
       if (!isNaN(parsed)) return Math.max(0, Math.min(1, parsed));
@@ -37,6 +40,8 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
   });
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [currentTime, setCurrentTime] = useState<number>(0);
+  const [duration, setDuration] = useState<number>(0);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const wasPlayingBeforeGameRef = useRef<boolean>(false);
@@ -53,8 +58,10 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
   const isMutedRef = useRef<boolean>(isMuted);
   isMutedRef.current = isMuted;
   const fadeGenRef = useRef<number>(0);
+  const pendingFadeInRef = useRef<boolean>(false);
 
   const clearFade = () => {
+    pendingFadeInRef.current = false;
     if (fadeIntervalRef.current !== null) {
       clearInterval(fadeIntervalRef.current);
       fadeIntervalRef.current = null;
@@ -64,6 +71,7 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
   const fadeIn = (audio: HTMLAudioElement, targetVol: number, durationMs: number = 800) => {
     clearFade();
     const gen = ++fadeGenRef.current;
+    pendingFadeInRef.current = true;
     const effectiveTarget = isMutedRef.current ? 0 : Math.max(0, Math.min(1, targetVol));
     if (isMutedRef.current || effectiveTarget <= 0) {
       audio.volume = 0;
@@ -77,7 +85,11 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
     if (playPromise !== undefined) {
       playPromise
         .then(() => {
-          if (fadeGenRef.current !== gen) return;
+          if (fadeGenRef.current !== gen) {
+            audio.pause();
+            return;
+          }
+          pendingFadeInRef.current = false;
           setIsPlaying(true);
           const steps = 16;
           const stepTime = durationMs / steps;
@@ -153,7 +165,7 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
         if (typeof savedVol === "number" && !isNaN(savedVol)) {
           const clamped = Math.max(0, Math.min(1, savedVol));
           setVolume(clamped);
-          localStorage.setItem("gameflix_music_volume", clamped.toString());
+          localStorage.setItem("newgameplus_music_volume", clamped.toString());
           if (audioRef.current && fadeIntervalRef.current === null) {
             audioRef.current.volume = isMuted ? 0 : clamped;
           }
@@ -259,6 +271,8 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
     const targetSrc = getTrackAudioSrc(currentTrack);
     clearFade();
     ++fadeGenRef.current;
+    setCurrentTime(0);
+    setDuration(0);
     audio.src = targetSrc;
     audio.load();
     // Start at 0 before play() so there is never an abrupt volume spike before fadeIn
@@ -296,8 +310,9 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
       if (audio) {
         // Increment session ID for this new game session
         const sessionId = ++gameSessionRef.current;
-        // Record if music was actively playing when THIS game session launched
-        const currentlyPlaying = (!audio.paused && !audio.ended) || isPlayingRef.current;
+        // Record if music was actively playing (or fading back in) when THIS game session launched
+        const currentlyPlaying =
+          (!audio.paused && !audio.ended) || isPlayingRef.current || pendingFadeInRef.current;
         wasPlayingBeforeGameRef.current = currentlyPlaying;
         wasPlayingSessionRef.current = sessionId;
         clearFade();
@@ -368,7 +383,7 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
   const handleVolumeChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const newVol = parseFloat(e.target.value);
     setVolume(newVol);
-    localStorage.setItem("gameflix_music_volume", newVol.toString());
+    localStorage.setItem("newgameplus_music_volume", newVol.toString());
     saveMusicVolume(newVol).catch(console.error);
     window.dispatchEvent(new CustomEvent("music-volume-changed", { detail: newVol }));
     if (newVol > 0 && isMuted) {
@@ -384,6 +399,15 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
     setIsMuted((prev) => !prev);
   }, []);
 
+  const seekTo = useCallback((seconds: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const maxDur = Number.isFinite(audio.duration) ? audio.duration : 0;
+    const clamped = Math.max(0, maxDur > 0 ? Math.min(maxDur, seconds) : seconds);
+    audio.currentTime = clamped;
+    setCurrentTime(clamped);
+  }, []);
+
   const contextValue = useMemo<MusicContextType>(
     () => ({
       tracks,
@@ -393,11 +417,14 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
       volume,
       isMuted,
       coverUrl,
+      currentTime,
+      duration,
       togglePlay,
       handleNextTrack,
       handlePrevTrack,
       handleVolumeChange,
       toggleMute,
+      seekTo,
     }),
     [
       tracks,
@@ -407,17 +434,33 @@ export const MusicProvider: React.FC<{ games: Game[]; children: React.ReactNode 
       volume,
       isMuted,
       coverUrl,
+      currentTime,
+      duration,
       togglePlay,
       handleNextTrack,
       handlePrevTrack,
       handleVolumeChange,
       toggleMute,
+      seekTo,
     ]
   );
 
   return (
     <MusicContext.Provider value={contextValue}>
-      <audio ref={audioRef} onEnded={handleNextTrack} preload="auto" />
+      <audio
+        ref={audioRef}
+        onEnded={handleNextTrack}
+        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          setDuration(Number.isFinite(d) ? d : 0);
+        }}
+        onDurationChange={(e) => {
+          const d = e.currentTarget.duration;
+          setDuration(Number.isFinite(d) ? d : 0);
+        }}
+        preload="auto"
+      />
       {children}
     </MusicContext.Provider>
   );

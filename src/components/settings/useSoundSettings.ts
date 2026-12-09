@@ -19,12 +19,12 @@ export function useSoundSettings({ onRemoveFolderRequest }: UseSoundSettingsProp
   const [refreshingAudio, setRefreshingAudio] = useState(false);
 
   const [musicVolume, setMusicVolume] = useState<number>(() => {
-    const saved = localStorage.getItem("gameflix_music_volume");
+    const saved = localStorage.getItem("newgameplus_music_volume");
     return saved !== null ? parseFloat(saved) : 0.3;
   });
 
   const [sfxVolume, setSfxVolume] = useState<number>(() => {
-    const saved = localStorage.getItem("gameflix_sfx_volume");
+    const saved = localStorage.getItem("newgameplus_sfx_volume");
     return saved !== null ? parseFloat(saved) : 0.5;
   });
 
@@ -34,10 +34,10 @@ export function useSoundSettings({ onRemoveFolderRequest }: UseSoundSettingsProp
   const [musicFeedback, setMusicFeedback] = useState<string | null>(null);
 
   const [previewVideoMuted, setPreviewVideoMuted] = useState<boolean>(() => {
-    return localStorage.getItem("gameflix_preview_video_muted") !== "false";
+    return localStorage.getItem("newgameplus_preview_video_muted") !== "false";
   });
   const [previewVideoVolume, setPreviewVideoVolume] = useState<number>(() => {
-    const saved = localStorage.getItem("gameflix_preview_video_volume");
+    const saved = localStorage.getItem("newgameplus_preview_video_volume");
     return saved !== null ? parseFloat(saved) : 0.5;
   });
 
@@ -102,19 +102,19 @@ export function useSoundSettings({ onRemoveFolderRequest }: UseSoundSettingsProp
 
   function handleMusicVolumeChange(val: number) {
     setMusicVolume(val);
-    localStorage.setItem("gameflix_music_volume", val.toString());
+    localStorage.setItem("newgameplus_music_volume", val.toString());
     saveMusicVolume(val).catch(console.error);
     window.dispatchEvent(new CustomEvent("music-volume-changed", { detail: val }));
   }
 
   function handleSfxVolumeChange(val: number) {
     setSfxVolume(val);
-    localStorage.setItem("gameflix_sfx_volume", val.toString());
+    localStorage.setItem("newgameplus_sfx_volume", val.toString());
   }
 
   function handlePreviewVideoMutedChange(muted: boolean) {
     setPreviewVideoMuted(muted);
-    localStorage.setItem("gameflix_preview_video_muted", muted ? "true" : "false");
+    localStorage.setItem("newgameplus_preview_video_muted", muted ? "true" : "false");
     window.dispatchEvent(
       new CustomEvent("preview-audio-settings-changed", { detail: { muted } })
     );
@@ -122,7 +122,7 @@ export function useSoundSettings({ onRemoveFolderRequest }: UseSoundSettingsProp
 
   function handlePreviewVideoVolumeChange(val: number) {
     setPreviewVideoVolume(val);
-    localStorage.setItem("gameflix_preview_video_volume", val.toString());
+    localStorage.setItem("newgameplus_preview_video_volume", val.toString());
     window.dispatchEvent(
       new CustomEvent("preview-audio-settings-changed", { detail: { volume: val } })
     );

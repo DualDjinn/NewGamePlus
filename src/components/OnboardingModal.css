@@ -228,7 +228,7 @@
   border-radius: 8px;
   padding: 8px 14px;
   font-size: 0.85rem;
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   color: #cbd5e1;
   word-break: break-all;
 }

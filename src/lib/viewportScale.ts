@@ -3,17 +3,19 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 
 /**
  * Reference logical viewport (maximized 2560x1440 window minus taskbar/titlebar).
- * Every screen resolution and Windows DPI scaling factor is proportionally scaled
- * against this baseline so typography, cards, and wheel titles match the 1440p layout.
+ * Desktop/laptop viewports <= 1440p stay at native 1.0 zoom (respecting Windows DPI
+ * and responsive CSS layouts), while ultra-high-res displays (> 1440p / 4K TVs)
+ * scale up proportionally so 10-foot UI stays comfortable from a distance.
  */
 export const BASE_VIEWPORT_WIDTH = 2560;
 export const BASE_VIEWPORT_HEIGHT = 1360;
-export const MIN_ZOOM = 0.5;
-export const MAX_ZOOM = 2.0;
+export const MIN_ZOOM = 1.0;
+export const MAX_ZOOM = 1.75;
 
 /**
- * Computes the WebView zoom factor needed so the current window renders with the
- * same visual proportions as a 1920x1080 (100% DPI) maximized desktop display.
+ * Computes the WebView zoom factor. Never scales below 1.0 (native OS DPI) so
+ * desktop windows and smaller screens stay crisp and readable via responsive CSS;
+ * scales up smoothly on 4K/5K displays.
  * Returns `null` when dimensions are invalid (e.g., window is minimized).
  */
 export function computeProportionalZoom(

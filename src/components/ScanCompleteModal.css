@@ -97,7 +97,7 @@
 .scan-modal-stat-value {
   color: #f8fafc;
   font-weight: 700;
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 .scan-modal-cores-notice {

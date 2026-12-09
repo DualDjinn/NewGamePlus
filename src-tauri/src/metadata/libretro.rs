@@ -610,6 +610,62 @@ pub fn query_metadata_by_serial(
     Some(meta)
 }
 
+/// Rango de años de lanzamiento plausibles por consola para evitar años contaminados
+/// por reediciones (Virtual Console, Switch Online, PS2 Classics, etc.).
+pub fn platform_year_bounds(platform: &str) -> Option<(i32, i32)> {
+    match platform.trim().to_uppercase().as_str() {
+        "NES" | "FDS" => Some((1983, 1996)),
+        "SMS" | "MASTER_SYSTEM" => Some((1985, 1996)),
+        "GB" => Some((1989, 2003)),
+        "GENESIS" | "MEGA_DRIVE" | "MD" => Some((1988, 1999)),
+        "SNES" | "SFC" => Some((1990, 2000)),
+        "NEOGEO" => Some((1990, 2005)),
+        "PS1" | "PSX" | "PLAYSTATION" => Some((1994, 2006)),
+        "N64" => Some((1996, 2003)),
+        "GBC" => Some((1998, 2003)),
+        "DREAMCAST" | "DC" => Some((1998, 2003)),
+        "PS2" => Some((2000, 2014)),
+        "GBA" => Some((2001, 2009)),
+        "GAMECUBE" | "GC" => Some((2001, 2008)),
+        "XBOX" => Some((2001, 2009)),
+        "NDS" => Some((2004, 2015)),
+        "PSP" => Some((2004, 2016)),
+        "XBOX360" => Some((2005, 2018)),
+        "PS3" => Some((2006, 2018)),
+        "WII" => Some((2006, 2019)),
+        "3DS" => Some((2011, 2021)),
+        "WIIU" => Some((2012, 2019)),
+        "SWITCH" => Some((2017, 2030)),
+        _ => None,
+    }
+}
+
+pub fn is_valid_year_for_platform(platform: &str, year: i32) -> bool {
+    if !(1970..=2030).contains(&year) {
+        return false;
+    }
+    match platform_year_bounds(platform) {
+        Some((min_y, max_y)) => (min_y..=max_y).contains(&year),
+        None => true,
+    }
+}
+
+fn is_rerelease_title(dname: &str) -> bool {
+    let lower = dname.to_lowercase();
+    let markers = [
+        "virtual console",
+        "switch online",
+        "classic mini",
+        "arcade archives",
+        "aca neogeo",
+        "evercade",
+        "(wii)",
+        "(wii u)",
+        "(3ds)",
+    ];
+    markers.iter().any(|m| lower.contains(m))
+}
+
 fn metadata_completeness(meta: &GameMetadata) -> (usize, i32) {
     let mut count = 0;
     if meta.developer.is_some() {
@@ -639,7 +695,13 @@ pub fn query_game_metadata_comprehensive(
 ) -> Option<GameMetadata> {
     // 1. Intentar por serial si existe en roms table
     if let Some(serial) = find_rom_serial(conn, rom_name, rom_path) {
-        if let Some(meta) = query_metadata_by_serial(conn, &serial, rom_name) {
+        if let Some(mut meta) = query_metadata_by_serial(conn, &serial, rom_name) {
+            if let Some(y) = meta.release_year {
+                let dname = meta.display_name.as_deref().unwrap_or("");
+                if !is_valid_year_for_platform(platform, y) || is_rerelease_title(dname) {
+                    meta.release_year = None;
+                }
+            }
             if meta.genre.is_some() || meta.release_year.is_some() || meta.developer.is_some() {
                 return Some(meta);
             }
@@ -686,7 +748,7 @@ pub fn query_game_metadata_comprehensive(
                 OR g.display_name LIKE ?5
                 OR g.display_name LIKE ?6
               )
-            ORDER BY (g.developer_id IS NOT NULL) DESC, (g.genre_id IS NOT NULL) DESC, (g.release_year IS NOT NULL) DESC, g.id ASC
+            ORDER BY (g.developer_id IS NOT NULL) DESC, (g.genre_id IS NOT NULL) DESC, (g.release_year IS NOT NULL) DESC, COALESCE(g.release_year, 9999) ASC, g.id ASC
             LIMIT 100
         ";
         let like_plat = format!("{}%", plat_name);
@@ -715,8 +777,13 @@ pub fn query_game_metadata_comprehensive(
                 },
             ) {
                 let mut best: Option<(i32, GameMetadata)> = None;
-                for meta in rows.flatten() {
+                for mut meta in rows.flatten() {
                     let dname = meta.display_name.as_deref().unwrap_or("");
+                    if let Some(y) = meta.release_year {
+                        if !is_valid_year_for_platform(platform, y) || is_rerelease_title(dname) {
+                            meta.release_year = None;
+                        }
+                    }
                     let db_base = base_title(dname);
                     let db_canon = canonical_title(dname);
                     let db_sequel = sequel_number(&db_base);
@@ -817,7 +884,7 @@ pub fn query_game_metadata_comprehensive(
             OR g.display_name LIKE ?3
             OR g.display_name LIKE ?4
         )
-        ORDER BY (g.developer_id IS NOT NULL) DESC, (g.genre_id IS NOT NULL) DESC, (g.release_year IS NOT NULL) DESC, g.id ASC
+        ORDER BY (g.developer_id IS NOT NULL) DESC, (g.genre_id IS NOT NULL) DESC, (g.release_year IS NOT NULL) DESC, COALESCE(g.release_year, 9999) ASC, g.id ASC
         LIMIT 100
     ";
     if let Ok(mut stmt) = conn.prepare(query_cross) {
@@ -838,8 +905,13 @@ pub fn query_game_metadata_comprehensive(
             },
         ) {
             let mut best: Option<(i32, GameMetadata)> = None;
-            for meta in rows.flatten() {
+            for mut meta in rows.flatten() {
                 let dname = meta.display_name.as_deref().unwrap_or("");
+                if let Some(y) = meta.release_year {
+                    if !is_valid_year_for_platform(platform, y) || is_rerelease_title(dname) {
+                        meta.release_year = None;
+                    }
+                }
                 let db_base = base_title(dname);
                 let db_canon = canonical_title(dname);
                 let db_sequel = sequel_number(&db_base);
@@ -933,7 +1005,7 @@ pub fn query_game_metadata_comprehensive(
 
 static HTTP_CLIENT: LazyLock<reqwest::blocking::Client> = LazyLock::new(|| {
     reqwest::blocking::Client::builder()
-        .user_agent("gameFlix/1.0 (Windows)")
+        .user_agent("NewGamePlus/1.0 (Windows)")
         .timeout(std::time::Duration::from_secs(4))
         .build()
         .unwrap_or_default()

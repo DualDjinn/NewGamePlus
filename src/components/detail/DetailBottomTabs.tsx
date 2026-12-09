@@ -2,6 +2,7 @@ import type { GameAchievementProgress } from "../../types";
 import type { SaveSlot } from "../../lib/tauri";
 import AchievementList from "../AchievementList";
 import SlotList from "../SlotList";
+import { SaveIcon, TrophyIcon } from "../icons";
 
 interface DetailBottomTabsProps {
   bottomTab: "saves" | "achievements";
@@ -45,7 +46,9 @@ export default function DetailBottomTabs({
             }}
             onClick={() => setBottomTab("achievements")}
           >
-            🏆 RetroAchievements
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <TrophyIcon size={14} /> RetroAchievements
+            </span>
           </button>
         )}
         <button
@@ -63,7 +66,9 @@ export default function DetailBottomTabs({
           }}
           onClick={() => setBottomTab("saves")}
         >
-          💾 Partidas Guardadas ({saveSlots.length})
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <SaveIcon size={14} /> Partidas Guardadas ({saveSlots.length})
+          </span>
         </button>
       </div>
 

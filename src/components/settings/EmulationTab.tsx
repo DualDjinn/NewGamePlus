@@ -1,6 +1,7 @@
-﻿import { useCallback, useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { listen } from "@tauri-apps/api/event";
 import { PLATFORM_CORES } from "../../lib/cores";
 import { GamepadIcon } from "../icons";
 import ControllerMappingModal from "../ControllerMappingModal";
@@ -18,11 +19,30 @@ import {
   importEdenKeysFrom,
   importEdenFirmwareFrom,
   getEdenDlcStatus,
-  stageEdenUpdateFiles,
   openEdenGui,
+  installEdenNspFiles,
+  listEdenInstalledNsp,
+  uninstallEdenNsp,
   type EdenRequirements,
   type EdenDlcStatus,
+  type InstalledNspRecord,
+  type NspInstallProgress,
 } from "../../lib/tauri";
+
+interface EmulatorUpdateProgress {
+  id: string;
+  stage: "checking" | "downloading" | "extracting" | "installing" | "done" | "error" | string;
+  message: string;
+  downloaded_bytes: number;
+  total_bytes: number | null;
+  percent: number | null;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export interface EmulationTabProps {
   connectedGamepads: string[];
@@ -47,14 +67,85 @@ export default function EmulationTab({
   const [checking, setChecking] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [updatingCores, setUpdatingCores] = useState(false);
+  const [progress, setProgress] = useState<EmulatorUpdateProgress | null>(null);
   const [message, setMessage] = useState("");
+  const [messageIsError, setMessageIsError] = useState(false);
+  const autoCheckedOnceRef = useRef(false);
+  const showOk = useCallback((msg: string) => {
+    setMessageIsError(false);
+    setMessage(msg);
+  }, []);
+  const showErr = useCallback((err: unknown) => {
+    setMessageIsError(true);
+    setMessage(err instanceof Error ? err.message : String(err));
+  }, []);
   const [autoCheck, setAutoCheck] = useState(true);
   const [lastCheck, setLastCheck] = useState<number | null>(null);
   const [edenReqs, setEdenReqs] = useState<EdenRequirements | null>(null);
   const [dlcStatus, setDlcStatus] = useState<EdenDlcStatus | null>(null);
+  const [installedNsps, setInstalledNsps] = useState<InstalledNspRecord[]>([]);
+  const [nspProgress, setNspProgress] = useState<NspInstallProgress | null>(null);
+  const [installingNsp, setInstallingNsp] = useState(false);
 
   useEffect(() => {
-    getEmulatorVersions().then(setInfos).catch(() => setInfos([]));
+    let unlisten: (() => void) | undefined;
+    listen<EmulatorUpdateProgress>("emulator-update-progress", (event) => {
+      const p = event.payload;
+      if (p.stage === "done" || p.stage === "error") {
+        setProgress(null);
+      } else {
+        setProgress(p);
+      }
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen<NspInstallProgress>("eden-nsp-install-progress", (event) => {
+      const p = event.payload;
+      if (p.stage === "done") {
+        setNspProgress(null);
+      } else {
+        setNspProgress(p);
+      }
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    getEmulatorVersions()
+      .then((list) => {
+        setInfos(list);
+        const missingLatest = list.some((i) => i.installed && !i.latest_version);
+        if (missingLatest && !autoCheckedOnceRef.current) {
+          autoCheckedOnceRef.current = true;
+          setChecking(true);
+          checkEmulatorUpdates()
+            .then((fresh) => {
+              setInfos(fresh);
+              return getSettings().catch(() => null);
+            })
+            .then((s) => {
+              if (s) setLastCheck(s.last_emulator_check_secs ?? null);
+            })
+            .catch(() => {})
+            .finally(() => setChecking(false));
+        }
+      })
+      .catch(() => setInfos([]));
     getSettings()
       .then((s) => {
         setAutoCheck(s.auto_update_check ?? true);
@@ -69,6 +160,7 @@ export default function EmulationTab({
 
   const refreshDlcStatus = useCallback(() => {
     getEdenDlcStatus().then(setDlcStatus).catch(() => setDlcStatus(null));
+    listEdenInstalledNsp().then(setInstalledNsps).catch(() => setInstalledNsps([]));
   }, []);
 
   const edenInstalled = Boolean(infos?.some((i) => i.id === "eden" && i.installed));
@@ -98,37 +190,64 @@ export default function EmulationTab({
           kind === "keys" ? await importEdenKeysFrom(dir) : await importEdenFirmwareFrom(dir);
         setEdenReqs(reqs);
       } catch (e) {
-        setMessage(e instanceof Error ? e.message : String(e));
+        showErr(e);
       }
     },
-    [t]
+    [t, showErr]
   );
 
-  const handleSelectDlcFiles = useCallback(async () => {
+  const handleInstallNspFiles = useCallback(async () => {
     setMessage("");
     try {
       const picked = await openDialog({
         directory: false,
         multiple: true,
-        title: t("settings.emulators.edenDlc.selectFiles"),
-        filters: [{ name: "Switch update/DLC", extensions: ["nsp", "xci"] }],
+        title: "Instalar Updates / DLC (.nsp)",
+        filters: [{ name: "Switch NSP", extensions: ["nsp"] }],
       });
       const files = Array.isArray(picked) ? picked : picked ? [picked] : [];
       if (files.length === 0) return;
-      setDlcStatus(await stageEdenUpdateFiles(files));
+
+      setInstallingNsp(true);
+      const res = await installEdenNspFiles(files);
+      refreshDlcStatus();
+      const summary = `Instalado${res.installed.length > 1 ? "s" : ""} ${res.installed.length} paquete${res.installed.length > 1 ? "s" : ""} (${res.total_ncas} NCA · ${formatBytes(res.total_bytes)}) directo en la NAND.`;
+      if (res.warnings.length > 0) {
+        showOk(`${summary} Aviso: ${res.warnings[0]}`);
+      } else {
+        showOk(summary);
+      }
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      showErr(e);
+    } finally {
+      setInstallingNsp(false);
+      setNspProgress(null);
     }
-  }, [t]);
+  }, [refreshDlcStatus, showOk, showErr]);
+
+  const handleUninstallNsp = useCallback(
+    async (record: InstalledNspRecord) => {
+      setMessage("");
+      try {
+        const remaining = await uninstallEdenNsp(record.id);
+        setInstalledNsps(remaining);
+        getEdenDlcStatus().then(setDlcStatus).catch(() => {});
+        showOk(`Desinstalado: ${record.file_name}`);
+      } catch (e) {
+        showErr(e);
+      }
+    },
+    [showOk, showErr]
+  );
 
   const handleOpenEdenGui = useCallback(async () => {
     setMessage("");
     try {
-      setMessage(await openEdenGui());
+      showOk(await openEdenGui());
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      showErr(e);
     }
-  }, []);
+  }, [showOk, showErr]);
 
   const handleCheck = useCallback(async () => {
     setChecking(true);
@@ -139,38 +258,56 @@ export default function EmulationTab({
       const s = await getSettings().catch(() => null);
       if (s) setLastCheck(s.last_emulator_check_secs ?? null);
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      showErr(e);
     } finally {
       setChecking(false);
     }
-  }, []);
+  }, [showErr]);
 
   const handleUpdate = useCallback(async (id: string) => {
     setUpdatingId(id);
     setMessage("");
+    setProgress({
+      id,
+      stage: "checking",
+      message: "Preparando actualización...",
+      downloaded_bytes: 0,
+      total_bytes: null,
+      percent: null,
+    });
     try {
       const msg = await updateEmulator(id);
-      setMessage(msg);
+      showOk(msg);
       setInfos(await getEmulatorVersions());
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      showErr(e);
     } finally {
       setUpdatingId(null);
+      setProgress(null);
     }
-  }, []);
+  }, [showOk, showErr]);
 
   const handleUpdateCores = useCallback(async () => {
     setUpdatingCores(true);
     setMessage("");
+    setProgress({
+      id: "cores",
+      stage: "downloading",
+      message: "Preparando actualización de cores...",
+      downloaded_bytes: 0,
+      total_bytes: null,
+      percent: null,
+    });
     try {
       const updated = await updateAllCores();
-      setMessage(`${updated.length} ${t("settings.emulators.coresUpdated")}`);
+      showOk(`${updated.length} ${t("settings.emulators.coresUpdated")}`);
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      showErr(e);
     } finally {
       setUpdatingCores(false);
+      setProgress(null);
     }
-  }, [t]);
+  }, [t, showOk, showErr]);
 
   const handleAutoCheck = useCallback(async (enabled: boolean) => {
     setAutoCheck(enabled);
@@ -178,9 +315,9 @@ export default function EmulationTab({
       await setAutoUpdateCheck(enabled);
     } catch (e) {
       setAutoCheck(!enabled);
-      setMessage(e instanceof Error ? e.message : String(e));
+      showErr(e);
     }
-  }, []);
+  }, [showErr]);
 
   const lastCheckLabel =
     lastCheck && lastCheck > 0
@@ -308,12 +445,20 @@ export default function EmulationTab({
                   </p>
                 </div>
                 <div className="settings-row" style={{ alignItems: "center" }}>
-                  {info.update_available ? (
+                  {!info.installed ? (
+                    <span className="settings-badge-muted">
+                      {t("settings.emulators.notInstalled", { defaultValue: "No instalado" })}
+                    </span>
+                  ) : info.update_available ? (
                     <span className="settings-badge-warn">
                       {t("settings.emulators.updateAvailable")}
                     </span>
-                  ) : (
+                  ) : info.installed_version && info.latest_version ? (
                     <span className="settings-badge-ok">{t("settings.emulators.upToDate")}</span>
+                  ) : !info.latest_version ? (
+                    <span className="settings-badge-muted">Sin comprobar</span>
+                  ) : (
+                    <span className="settings-badge-muted">Versión local desconocida</span>
                   )}
                   {info.installed && (
                     <button
@@ -333,8 +478,44 @@ export default function EmulationTab({
           </div>
         )}
 
+        {progress && (
+          <div className="settings-update-progress" role="status" aria-live="polite">
+            <div className="settings-update-progress-header">
+              <span className="settings-update-progress-label">{progress.message}</span>
+              <span className="settings-update-progress-meta">
+                {progress.id === "cores" && progress.total_bytes
+                  ? `${progress.downloaded_bytes} / ${progress.total_bytes}${
+                      progress.percent != null ? ` • ${Math.round(progress.percent)}%` : ""
+                    }`
+                  : progress.stage === "downloading" && progress.downloaded_bytes > 0
+                    ? progress.total_bytes
+                      ? `${formatBytes(progress.downloaded_bytes)} / ${formatBytes(progress.total_bytes)} • ${Math.round(progress.percent ?? 0)}%`
+                      : formatBytes(progress.downloaded_bytes)
+                    : progress.percent != null
+                      ? `${Math.round(progress.percent)}%`
+                      : "Procesando..."}
+              </span>
+            </div>
+            <div className="settings-update-progress-track">
+              <div
+                className={`settings-update-progress-fill${
+                  progress.percent == null ? " indeterminate" : ""
+                }`}
+                style={
+                  progress.percent != null
+                    ? { width: `${Math.min(100, Math.max(2, progress.percent))}%` }
+                    : undefined
+                }
+              />
+            </div>
+          </div>
+        )}
+
         {message && (
-          <p className="settings-feedback success" id="settings-emulators-message">
+          <p
+            className={`settings-feedback ${messageIsError ? "error" : "success"}`}
+            id="settings-emulators-message"
+          >
             {message}
           </p>
         )}
@@ -455,40 +636,97 @@ export default function EmulationTab({
               <>
                 <p className="settings-option-desc" style={{ marginTop: "6px" }}>
                   <strong>
-                    {t("settings.emulators.edenDlc.installed", {
-                      count: dlcStatus.installed_entries,
-                    })}
+                    {dlcStatus.installed_entries} archivos NCA en NAND
                   </strong>
                   {" • "}
-                  {t("settings.emulators.edenDlc.staged", { count: dlcStatus.staging_count })}{" "}
-                  <code style={{ userSelect: "text" }}>{dlcStatus.staging_dir}</code>
+                  {installedNsps.length} paquete{installedNsps.length === 1 ? "" : "s"} instalado
+                  {installedNsps.length === 1 ? "" : "s"} desde NewGame+
                 </p>
-                <ol className="settings-steps-list">
-                  <li>{t("settings.emulators.edenDlc.step1")}</li>
-                  <li>{t("settings.emulators.edenDlc.step2")}</li>
-                  <li>{t("settings.emulators.edenDlc.step3")}</li>
-                  <li>{t("settings.emulators.edenDlc.step4")}</li>
-                </ol>
-                <p className="settings-hint">{t("settings.emulators.edenDlc.mergedNote")}</p>
+                <p className="settings-hint">
+                  Instalación directa de archivos <code>.nsp</code> (updates y DLC) sin abrir Eden:
+                  extrae los NCA en la NAND y registra las claves usando tu <code>prod.keys</code>.
+                  Para formatos comprimidos (<code>.nsz</code>/<code>.xci</code>) podés usar el
+                  botón de Eden.
+                </p>
+
+                {nspProgress && (
+                  <div className="settings-progress-box" role="status" aria-live="polite">
+                    <div className="settings-progress-header">
+                      <span>
+                        Instalando ({nspProgress.file_index + 1}/{nspProgress.total_files}):{" "}
+                        {nspProgress.file_name}
+                      </span>
+                      <span>
+                        {formatBytes(nspProgress.bytes_done)} / {formatBytes(nspProgress.bytes_total)}{" "}
+                        ({nspProgress.percent}%)
+                      </span>
+                    </div>
+                    <div className="settings-progress-track">
+                      <div
+                        className="settings-progress-fill"
+                        style={{ width: `${nspProgress.percent}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {installedNsps.length > 0 && (
+                  <div className="settings-nsp-list">
+                    {installedNsps.map((rec) => (
+                      <div key={rec.id} className="settings-nsp-row">
+                        <span className={`settings-nsp-badge settings-nsp-badge--${rec.kind}`}>
+                          {rec.kind === "update"
+                            ? "UPDATE"
+                            : rec.kind === "dlc"
+                              ? "DLC"
+                              : rec.kind === "base"
+                                ? "BASE"
+                                : "NSP"}
+                        </span>
+                        <div className="settings-nsp-info">
+                          <span className="settings-nsp-name" title={rec.file_name}>
+                            {rec.file_name}
+                          </span>
+                          <span className="settings-nsp-meta">
+                            {rec.title_id ? `${rec.title_id} • ` : ""}
+                            {rec.nca_count} NCA • {formatBytes(rec.total_bytes)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="settings-btn-secondary"
+                          onClick={() => handleUninstallNsp(rec)}
+                          disabled={installingNsp}
+                        >
+                          Desinstalar
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 <div className="settings-row" style={{ marginTop: "12px" }}>
                   <button
                     type="button"
-                    className="settings-btn-secondary"
-                    onClick={handleSelectDlcFiles}
+                    className="settings-btn-primary"
+                    onClick={handleInstallNspFiles}
+                    disabled={installingNsp}
                   >
-                    {t("settings.emulators.edenDlc.selectFiles")}
+                    {installingNsp ? "Instalando..." : "Instalar Update / DLC (.nsp)"}
                   </button>
                   <button
                     type="button"
                     className="settings-btn-secondary"
                     onClick={handleOpenEdenGui}
+                    disabled={installingNsp}
                   >
-                    {t("settings.emulators.edenDlc.openEden")}
+                    Abrir Eden (.nsz / .xci)
                   </button>
                   <button
                     type="button"
                     className="settings-btn-secondary"
                     onClick={refreshDlcStatus}
+                    disabled={installingNsp}
                   >
                     {t("settings.emulators.edenKeys.recheck")}
                   </button>

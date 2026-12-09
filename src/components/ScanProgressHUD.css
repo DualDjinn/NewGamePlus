@@ -70,7 +70,7 @@
   font-size: 0.85rem;
   font-weight: 800;
   color: var(--primary, #f59e0b);
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 .scan-hud-bar-wrap {

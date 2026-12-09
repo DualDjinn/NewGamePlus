@@ -60,6 +60,7 @@ pub fn is_pc_folder_name(name: &str) -> bool {
 pub fn console_platform_from_folder_name(name: &str) -> Option<&'static str> {
     let lower = name.trim().to_lowercase();
     match lower.as_str() {
+        "xbox" | "xbox classic" | "xbox original" | "og xbox" => Some("XBOX"),
         "xbox 360" | "xbox360" | "xbox_360" | "x360" => Some("XBOX360"),
         "n64" | "nintendo 64" | "nintendo64" => Some("N64"),
         "snes" | "super nintendo" | "sfc" => Some("SNES"),
@@ -75,6 +76,7 @@ pub fn console_platform_from_folder_name(name: &str) -> Option<&'static str> {
         "ps1" | "psx" | "playstation" | "playstation 1" => Some("PS1"),
         "ps2" | "playstation 2" | "playstation2" => Some("PS2"),
         "ps3" | "playstation 3" | "playstation3" => Some("PS3"),
+        "ps4" | "playstation 4" | "playstation4" => Some("PS4"),
         "psp" | "playstation portable" => Some("PSP"),
         "dreamcast" | "dc" => Some("DREAMCAST"),
         "mega drive" | "megadrive" | "mega_drive" | "smd" | "genesis" => Some("MEGA_DRIVE"),
@@ -358,11 +360,11 @@ pub fn find_primary_pc_game_exe(game_dir: &Path) -> Option<PathBuf> {
         return root_candidates.into_iter().next();
     }
 
-    // 2. Si no hay en raíz, buscar en subdirectorios tipo Binaries/Win64, bin, etc. (Unreal Engine u otros)
+    // 2. Si no hay en raíz, buscar en subdirectorios tipo <Juego>/Binaries/Win64, bin, etc. (Unreal Engine u otros)
     let mut nested_candidates: Vec<PathBuf> = Vec::new();
     for entry in walkdir::WalkDir::new(game_dir)
         .min_depth(1)
-        .max_depth(3)
+        .max_depth(5)
         .into_iter()
         .filter_map(|e| e.ok())
     {

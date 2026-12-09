@@ -96,7 +96,7 @@ export default function DetailLeftColumn({
           <span>{t("hero.playNow").toUpperCase()}</span>
         </button>
         {!["pc", "native", "windows"].includes((game.core_name || "").toLowerCase()) &&
-          !["3DS", "SWITCH", "PS2", "PS3", "GAMECUBE", "WII", "XBOX360", "PC", "WINDOWS", "NATIVE"].includes(
+          !["3DS", "SWITCH", "PS2", "PS3", "PS4", "GAMECUBE", "WII", "XBOX", "XBOX360", "PC", "WINDOWS", "NATIVE"].includes(
             (game.platform || "").toUpperCase()
           ) && (
           <button

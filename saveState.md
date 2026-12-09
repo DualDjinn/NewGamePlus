@@ -149,7 +149,7 @@ cuando el usuario lo pide explícitamente.
 ```json
 {
   "label": "ingame",
-  "title": "gameFlix Menu",
+  "title": "NewGame+ Menu",
   "fullscreen": true,
   "transparent": true,
   "decorations": false,

@@ -383,6 +383,10 @@ pub fn add_manual_pc_game(
         release_year: None,
         region: None,
         rom_mtime: None,
+        added_at: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|d| d.as_secs()),
         manual_exe: true,
     };
 
@@ -443,17 +447,70 @@ pub fn ingame_mute() -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn ingame_apply_mapping_seamless(app: tauri::AppHandle) -> Result<String, String> {
+    crate::emulator::ingame_apply_mapping_seamless(app)
+}
+
+#[tauri::command]
 pub fn get_controller_mapping() -> Result<ControllerMapping, String> {
     let state = lock_state();
-    Ok(state.settings.controller_mapping.clone())
+    Ok(state
+        .settings
+        .player_mappings
+        .get(&1)
+        .cloned()
+        .unwrap_or_else(|| state.settings.controller_mapping.clone()))
 }
 
 #[tauri::command]
 pub fn save_controller_mapping(mapping: ControllerMapping) -> Result<(), String> {
-    let mut state = lock_state();
-    state.settings.controller_mapping = mapping;
-    save_state(&state);
+    {
+        let mut state = lock_state();
+        state.settings.controller_mapping = mapping.clone();
+        state.settings.player_mappings.insert(1, mapping);
+        save_state(&state);
+    }
+    let _ = crate::emulator::sync_all_emulators_controls();
     Ok(())
+}
+
+#[tauri::command]
+pub fn get_all_controller_mappings() -> Result<crate::state::models::ControllerConfigBundle, String> {
+    let state = lock_state();
+    let mut players = state.settings.player_mappings.clone();
+    players
+        .entry(1)
+        .or_insert_with(|| state.settings.controller_mapping.clone());
+    for p in 2u8..=4u8 {
+        players.entry(p).or_default();
+    }
+    Ok(crate::state::models::ControllerConfigBundle {
+        players,
+        auto_console_mapping: state.settings.auto_console_mapping,
+        platform_overrides: state.settings.platform_controller_overrides.clone(),
+    })
+}
+
+#[tauri::command]
+pub fn save_all_controller_mappings(
+    bundle: crate::state::models::ControllerConfigBundle,
+) -> Result<crate::emulator::ControllerSyncStatus, String> {
+    {
+        let mut state = lock_state();
+        if let Some(p1) = bundle.players.get(&1) {
+            state.settings.controller_mapping = p1.clone();
+        }
+        state.settings.player_mappings = bundle.players;
+        state.settings.auto_console_mapping = bundle.auto_console_mapping;
+        state.settings.platform_controller_overrides = bundle.platform_overrides;
+        save_state(&state);
+    }
+    Ok(crate::emulator::sync_all_emulators_controls())
+}
+
+#[tauri::command]
+pub fn get_controller_sync_status() -> Result<crate::emulator::ControllerSyncStatus, String> {
+    Ok(crate::emulator::get_controller_sync_status())
 }
 
 pub fn resolve_game_video(
@@ -549,6 +606,37 @@ pub fn scan_local_videos() -> Result<crate::state::models::LocalVideoStats, Stri
 }
 
 #[tauri::command]
+pub fn find_rom_by_crc32(platform: String, crc32: String) -> Option<String> {
+    let target_crc = crc32.trim().to_uppercase();
+    if target_crc.is_empty() {
+        return None;
+    }
+    let target_plat = platform.trim().to_uppercase();
+    let candidates: Vec<String> = {
+        let state = crate::state::lock_state();
+        state
+            .games
+            .iter()
+            .filter(|g| g.platform.to_uppercase() == target_plat)
+            .map(|g| g.rom_path.clone())
+            .collect()
+    };
+
+    for rom_path in candidates {
+        let p = Path::new(&rom_path);
+        if !p.is_file() {
+            continue;
+        }
+        if let Some(crc) = crate::emulator::compute_rom_crc32(p) {
+            if crc.eq_ignore_ascii_case(&target_crc) {
+                return Some(rom_path);
+            }
+        }
+    }
+    None
+}
+
+#[tauri::command]
 pub fn netplay_create_room(
     app: AppHandle,
     core_name: String,
@@ -573,4 +661,125 @@ pub fn netplay_join_room(
 #[tauri::command]
 pub fn netplay_stop() -> Result<(), String> {
     crate::emulator::retroarch::stop_netplay()
+}
+
+#[tauri::command]
+pub fn fetch_game_details(
+    game_id: String,
+    force: Option<bool>,
+) -> Result<crate::metadata::game_info::GameDetailsPayload, String> {
+    let (title, platform) = {
+        let state = lock_state();
+        let game = state
+            .games
+            .iter()
+            .find(|g| g.id == game_id)
+            .ok_or_else(|| format!("Juego no encontrado: {}", game_id))?;
+        let title = game
+            .display_name
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(&game.name)
+            .to_string();
+        (title, game.platform.clone())
+    };
+    Ok(crate::metadata::game_info::get_or_fetch_game_details(
+        &game_id,
+        &title,
+        &platform,
+        force.unwrap_or(false),
+    ))
+}
+
+#[tauri::command]
+pub fn save_user_review(
+    game_id: String,
+    review: String,
+    recommended: bool,
+) -> Result<crate::metadata::game_info::GameDetailsPayload, String> {
+    Ok(crate::metadata::game_info::save_user_review(
+        &game_id,
+        review,
+        recommended,
+    ))
+}
+
+#[tauri::command]
+pub fn get_play_sessions(days: Option<u32>) -> Vec<crate::state::models::PlaySession> {
+    let state = crate::state::lock_state();
+    let profile_name = &state.settings.current_profile;
+    let Some(profile) = state
+        .settings
+        .profiles
+        .iter()
+        .find(|p| &p.name == profile_name)
+    else {
+        return Vec::new();
+    };
+
+    let window_days = days.unwrap_or(84).clamp(1, 400) as u64;
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let cutoff = now_secs.saturating_sub(window_days * 86_400);
+
+    profile
+        .play_sessions
+        .iter()
+        .filter(|s| s.started_at >= cutoff)
+        .cloned()
+        .collect()
+}
+
+#[tauri::command]
+pub async fn fetch_eden_rooms(
+    lobby_url_override: Option<String>,
+) -> Result<Vec<crate::emulator::eden_rooms::EdenRoom>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::emulator::eden_rooms::fetch_eden_rooms(lobby_url_override)
+    })
+    .await
+    .map_err(|e| format!("Error interno al consultar salas de Eden: {}", e))?
+}
+
+#[tauri::command]
+pub async fn launch_eden_multiplayer(
+    app: tauri::AppHandle,
+    rom_path: String,
+    address: String,
+    port: u16,
+    nickname: String,
+    password: Option<String>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::emulator::eden_rooms::launch_eden_multiplayer_runner(
+            app, rom_path, address, port, nickname, password,
+        )
+    })
+    .await
+    .map_err(|e| format!("Error interno al lanzar Eden multijugador: {}", e))?
+}
+
+#[tauri::command]
+pub async fn start_eden_room(
+    config: crate::emulator::eden_rooms::EdenHostRoomConfig,
+) -> Result<crate::emulator::eden_rooms::EdenHostRoomStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::emulator::eden_rooms::start_eden_room(config)
+    })
+    .await
+    .map_err(|e| format!("Error interno al iniciar sala de Eden: {}", e))?
+}
+
+#[tauri::command]
+pub fn stop_eden_room() -> Result<(), String> {
+    crate::emulator::eden_rooms::stop_eden_room()
+}
+
+#[tauri::command]
+pub async fn get_eden_room_status() -> Result<crate::emulator::eden_rooms::EdenHostRoomStatus, String> {
+    tauri::async_runtime::spawn_blocking(crate::emulator::eden_rooms::get_eden_room_status)
+        .await
+        .map_err(|e| format!("Error interno al consultar sala de Eden: {}", e))
 }

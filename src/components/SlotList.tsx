@@ -1,5 +1,6 @@
 import React from "react";
 import type { SaveSlot } from "../lib/tauri";
+import { CloseIcon, FolderOpenIcon, SaveIcon } from "./icons";
 import "./GameDetailModal.css";
 
 interface SlotListProps {
@@ -79,7 +80,7 @@ export const SlotList: React.FC<SlotListProps> = ({
                 />
               ) : (
                 <div className="save-thumb-placeholder">
-                  <span className="save-empty-icon">💾</span>
+                  <span className="save-empty-icon"><SaveIcon size={28} /></span>
                   <span className="save-empty-text">
                     {hasSave ? "Sin miniatura" : "Ranura libre"}
                   </span>
@@ -110,7 +111,7 @@ export const SlotList: React.FC<SlotListProps> = ({
                     }}
                     title={`Cargar Ranura ${num}`}
                   >
-                    📂 Cargar
+                    <FolderOpenIcon size={13} /> Cargar
                   </button>
                 )}
                 {onDelete && (
@@ -124,7 +125,7 @@ export const SlotList: React.FC<SlotListProps> = ({
                     }}
                     title={`Eliminar Ranura ${num}`}
                   >
-                    ✕
+                    <CloseIcon size={13} />
                   </button>
                 )}
               </div>

@@ -1,11 +1,24 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { listen } from "@tauri-apps/api/event";
+import type { Game } from "../types";
 import type { CloudProfile, LiveGamePresence, LivePresenceState } from "../types/social";
 
 export interface GameStartedEventPayload {
   game_id: string;
   title: string;
   platform: string;
+}
+
+interface GameLaunchedEventDetail {
+  romPath?: string;
+  game_id?: string;
+  title?: string;
+  platform?: string;
+}
+
+export interface UseLocalGamePresenceOptions {
+  gamesRef?: RefObject<Game[]>;
+  onActiveGameChange?: (game: LiveGamePresence | null) => void;
 }
 
 /**
@@ -40,49 +53,101 @@ export function buildPresencePayload(
 const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
- * Tracks the currently running game via Tauri events (`game-started`, `retroarch-exited`)
- * and user inactivity so SocialContext can publish accurate real-time presence.
+ * Tracks the currently running game via both immediate DOM launch events
+ * (`game-launched`, `game-closed`) and Tauri backend events (`game-started`,
+ * `retroarch-exited`) plus user inactivity so SocialContext can publish
+ * accurate real-time presence even before the main window hides.
  */
-export function useLocalGamePresence() {
+export function useLocalGamePresence(options?: UseLocalGamePresenceOptions) {
   const [activeGame, setActiveGame] = useState<LiveGamePresence | null>(null);
   const [isIdle, setIsIdle] = useState(false);
 
+  const activeGameRef = useRef<LiveGamePresence | null>(null);
+  const onChangeRef = useRef(options?.onActiveGameChange);
+  const gamesRef = options?.gamesRef;
+  onChangeRef.current = options?.onActiveGameChange;
+
   useEffect(() => {
-    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
+    if (typeof window === "undefined") {
       return;
     }
+
+    const applyActiveGame = (title: string, platform: string) => {
+      const prev = activeGameRef.current;
+      const next: LiveGamePresence =
+        prev && prev.title === title && prev.platform === platform
+          ? prev
+          : {
+              title,
+              platform,
+              started_at: new Date().toISOString(),
+            };
+      activeGameRef.current = next;
+      setActiveGame(next);
+      onChangeRef.current?.(next);
+    };
+
+    const clearActiveGame = () => {
+      if (activeGameRef.current === null) return;
+      activeGameRef.current = null;
+      setActiveGame(null);
+      onChangeRef.current?.(null);
+    };
+
+    // Synchronous DOM events fired by launchGame() BEFORE invoke("launch_game") hides the window
+    const handleGameLaunched = (event: Event) => {
+      const detail = (event as CustomEvent<GameLaunchedEventDetail>).detail;
+      if (!detail) return;
+      if (detail.title) {
+        applyActiveGame(detail.title, detail.platform || "");
+        return;
+      }
+      if (detail.romPath && gamesRef?.current) {
+        const matched = gamesRef.current.find((g) => g.rom_path === detail.romPath);
+        if (matched) {
+          applyActiveGame(matched.display_name || matched.name, matched.platform || "");
+        }
+      }
+    };
+
+    const handleGameClosed = () => {
+      clearActiveGame();
+    };
+
+    window.addEventListener("game-launched", handleGameLaunched);
+    window.addEventListener("game-closed", handleGameClosed);
 
     let disposed = false;
     const unlisteners: Array<() => void> = [];
 
-    void listen<GameStartedEventPayload>("game-started", (event) => {
-      if (disposed) return;
-      const p = event.payload;
-      if (p?.title) {
-        setActiveGame({
-          title: p.title,
-          platform: p.platform || "",
-          started_at: new Date().toISOString(),
-        });
-      }
-    }).then((unlisten) => {
-      if (disposed) unlisten();
-      else unlisteners.push(unlisten);
-    });
+    if ("__TAURI_INTERNALS__" in window) {
+      void listen<GameStartedEventPayload>("game-started", (event) => {
+        if (disposed) return;
+        const p = event.payload;
+        if (p?.title) {
+          applyActiveGame(p.title, p.platform || "");
+        }
+      }).then((unlisten) => {
+        if (disposed) unlisten();
+        else unlisteners.push(unlisten);
+      });
 
-    void listen<string>("retroarch-exited", () => {
-      if (disposed) return;
-      setActiveGame(null);
-    }).then((unlisten) => {
-      if (disposed) unlisten();
-      else unlisteners.push(unlisten);
-    });
+      void listen<string>("retroarch-exited", () => {
+        if (disposed) return;
+        clearActiveGame();
+      }).then((unlisten) => {
+        if (disposed) unlisten();
+        else unlisteners.push(unlisten);
+      });
+    }
 
     return () => {
       disposed = true;
+      window.removeEventListener("game-launched", handleGameLaunched);
+      window.removeEventListener("game-closed", handleGameClosed);
       for (const fn of unlisteners) fn();
     };
-  }, []);
+  }, [gamesRef]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;

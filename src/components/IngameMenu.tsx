@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { GamepadIcon, PlayIcon, SaveIcon, ZapIcon } from "./icons";
 import {
   runningGame,
   listSlots,
@@ -10,12 +11,23 @@ import {
   ingameQuit,
   ingameVolume,
   ingameMute,
+  ingameApplyMappingSeamless,
+  getControllerMapping,
+  saveControllerMapping,
   launchGame,
   isGameRunning,
   type SaveSlot,
   type RunningGameInfo,
 } from "../lib/tauri";
-import ControllerMappingModal from "./ControllerMappingModal";
+import type { ControllerMapping } from "../types";
+import {
+  DEFAULT_MAPPING,
+  normalizeMapping,
+  sampleGamepadTelemetry,
+  type GamepadKey,
+} from "../lib/gamepadInput";
+import ControllerMappingModal, { BUILTIN_PROFILES } from "./ControllerMappingModal";
+import GamepadSvg from "./GamepadSvg";
 import "./IngameMenu.css";
 
 /** Helper to identify platform name from ROM path */
@@ -124,6 +136,9 @@ export const IngameMenu: React.FC = () => {
   const [mappingSaved, setMappingSaved] = useState<boolean>(false);
   const [confirmRelaunch, setConfirmRelaunch] = useState<boolean>(false);
   const [relaunching, setRelaunching] = useState<boolean>(false);
+  const [quickMapping, setQuickMapping] = useState<ControllerMapping>(DEFAULT_MAPPING);
+  const [livePressedKeys, setLivePressedKeys] = useState<Set<GamepadKey>>(new Set());
+  const [connectedPadName, setConnectedPadName] = useState<string | null>(null);
   const [sessionSeconds, setSessionSeconds] = useState<number>(0);
   const [status, setStatus] = useState<{
     type: "success" | "error" | "info";
@@ -172,10 +187,72 @@ export const IngameMenu: React.FC = () => {
         const loadedSlots = await listSlots(activeGame.game_id);
         setSlots(loadedSlots);
       }
+      const cfg = await getControllerMapping().catch(() => null);
+      if (cfg) setQuickMapping(normalizeMapping(cfg));
     } catch (err) {
       console.error("Error refreshing in-game data:", err);
     }
   }, []);
+
+  // Live button highlights when the "Mando" tab is open
+  useEffect(() => {
+    if (activeTab !== "gamepad" || showMapping) {
+      setLivePressedKeys(new Set());
+      return;
+    }
+    let animId = 0;
+    let lastTick = 0;
+    const tick = (now: number) => {
+      if (now - lastTick >= 40) {
+        lastTick = now;
+        const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        const pad = pads[0] || pads.find((p) => p !== null) || null;
+        const sample = sampleGamepadTelemetry(pad, quickMapping);
+        setConnectedPadName(sample.connected ? sample.id : null);
+        setLivePressedKeys(sample.pressedKeys);
+      }
+      animId = requestAnimationFrame(tick);
+    };
+    animId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(animId);
+  }, [activeTab, showMapping, quickMapping]);
+
+  const handleQuickMappingPatch = async (patch: Partial<ControllerMapping>) => {
+    const next = normalizeMapping({ ...quickMapping, ...patch });
+    setQuickMapping(next);
+    try {
+      await saveControllerMapping(next);
+      setMappingSaved(true);
+      setConfirmRelaunch(false);
+    } catch (err: any) {
+      showStatus(`✕ Error al guardar mapeo: ${err?.toString() || err}`, "error");
+    }
+  };
+
+  const handleApplySeamless = async () => {
+    if (busy || relaunching || !game) return;
+    setRelaunching(true);
+    setBusy(true);
+    showStatus("Guardando punto exacto y aplicando controles...", "info", 10000);
+    try {
+      const result = await ingameApplyMappingSeamless();
+      if (result === "fallback_restart_required") {
+        setConfirmRelaunch(true);
+        showStatus("Este core no permitió savestate automático. Podés reiniciar desde el inicio o aplicar más tarde.", "info", 5500);
+      } else {
+        setMappingSaved(false);
+        setConfirmRelaunch(false);
+        try {
+          await getCurrentWindow().hide();
+        } catch {}
+      }
+    } catch (err: any) {
+      showStatus(`✕ Error al aplicar controles: ${err?.toString() || err}`, "error");
+    } finally {
+      setRelaunching(false);
+      setBusy(false);
+    }
+  };
 
   // Listen to focus changes (when F9 shows and focuses the window)
   useEffect(() => {
@@ -447,7 +524,7 @@ export const IngameMenu: React.FC = () => {
             onClick={handleContinue}
             title="Volver a la partida (ESC / F9)"
           >
-            <span className="ingame-resume-icon">▶</span>
+            <span className="ingame-resume-icon"><PlayIcon size={15} /></span>
             <span>Continuar</span>
             <span className="ingame-resume-key">ESC / F9</span>
           </button>
@@ -471,7 +548,7 @@ export const IngameMenu: React.FC = () => {
             onClick={() => setActiveTab("slots")}
             disabled={busy}
           >
-            💾 Ranuras
+            <SaveIcon size={14} /> Ranuras
           </button>
           <button
             type="button"
@@ -481,7 +558,7 @@ export const IngameMenu: React.FC = () => {
             onClick={() => setActiveTab("gamepad")}
             disabled={busy}
           >
-            🎮 Mando
+            <GamepadIcon size={14} /> Mando
           </button>
         </nav>
 
@@ -559,7 +636,7 @@ export const IngameMenu: React.FC = () => {
                         />
                       ) : (
                         <div className="igm-thumb-fallback">
-                          <span className="igm-fallback-icon">🎮</span>
+                          <span className="igm-fallback-icon"><GamepadIcon size={28} /></span>
                           <span className="igm-fallback-text">Partida guardada</span>
                         </div>
                       )
@@ -620,7 +697,7 @@ export const IngameMenu: React.FC = () => {
                             <span className="igm-spinner-label">Cargando...</span>
                           ) : (
                             <>
-                              <span className="igm-load-bolt">⚡</span>
+                              <span className="igm-load-bolt"><ZapIcon size={14} /></span>
                               <span>Cargar</span>
                             </>
                           )}
@@ -709,74 +786,154 @@ export const IngameMenu: React.FC = () => {
           )}
 
           {activeTab === "gamepad" && (
-          <div className="ingame-gamepad-tab">
-            <div className="ingame-slots-header">
-              <h2 className="ingame-slots-title">Mando &amp; RetroPad</h2>
-              <span className="ingame-slots-subtitle">
-                Reasigna los botones de tu mando. El mapeo es global y se aplica al reiniciar el juego.
-              </span>
+          <div className="ingame-gamepad-tab ingame-gamepad-grid">
+            {/* Left: Lightweight 2.5D Live Schematic */}
+            <div className="ingame-gamepad-visual-card">
+              <div className="ingame-gamepad-device-row">
+                <span className={`ingame-pad-dot ${connectedPadName ? "online" : ""}`} />
+                <span className="ingame-pad-name">
+                  {connectedPadName
+                    ? `${connectedPadName.replace(/\s*\(STANDARD GAMEPAD.*\)/i, "").slice(0, 34)} · Jugador 1`
+                    : "Conectá un mando para probar"}
+                </span>
+              </div>
+              <GamepadSvg
+                mapping={quickMapping}
+                highlightedKey={null}
+                livePressedKeys={livePressedKeys}
+                analogDpadMode={quickMapping.analog_dpad_mode}
+                consoleScope={platform.tag}
+                showRadars={false}
+              />
             </div>
 
-            <button
-              type="button"
-              className="igm-btn-save-here ingame-open-mapping-btn"
-              onClick={() => setShowMapping(true)}
-              disabled={busy}
-            >
-              <span>🎮</span>
-              <span>Personalizar mapeo</span>
-            </button>
-
-            {mappingSaved && !confirmRelaunch && (
-              <div className="igm-confirm-box overwrite ingame-relaunch-hint">
-                <span className="igm-confirm-msg">Mapeo guardado. Para aplicarlo hay que reiniciar el juego desde el inicio.</span>
-                <div className="igm-confirm-buttons">
-                  <button
-                    type="button"
-                    className="igm-btn-confirm-yes"
-                    onClick={() => setConfirmRelaunch(true)}
-                    disabled={busy}
-                  >
-                    Reiniciar y aplicar
-                  </button>
-                  <button
-                    type="button"
-                    className="igm-btn-confirm-no"
-                    onClick={() => {
-                      setMappingSaved(false);
-                      showStatus("Mapeo guardado. Se aplicará la próxima vez que inicies el juego.", "info");
-                    }}
-                    disabled={busy}
-                  >
-                    Más tarde
-                  </button>
-                </div>
+            {/* Right: Quick Controls + Seamless Apply */}
+            <div className="ingame-gamepad-controls-card">
+              <div className="ingame-slots-header">
+                <h2 className="ingame-slots-title">Mando &amp; RetroPad</h2>
+                <span className="ingame-slots-subtitle">
+                  Ajustá el perfil o toggles al vuelo y aplicalos sin perder tu progreso.
+                </span>
               </div>
-            )}
 
-            {confirmRelaunch && (
-              <div className="igm-confirm-box delete ingame-relaunch-hint">
-                <span className="igm-confirm-msg">¿Reiniciar el juego ahora? Se perderá el progreso no guardado.</span>
-                <div className="igm-confirm-buttons">
-                  <button
-                    type="button"
-                    className="igm-btn-confirm-delete"
-                    onClick={handleRelaunchToApply}
-                    disabled={busy}
-                  >
-                    {relaunching ? "Reiniciando..." : "Sí, reiniciar"}
-                  </button>
-                  <button
-                    type="button"
-                    className="igm-btn-confirm-no"
-                    onClick={() => setConfirmRelaunch(false)}
-                    disabled={busy}
-                  >
-                    Cancelar
-                  </button>
-                </div>
+              {/* Quick Profile Pills */}
+              <div className="ingame-quick-profiles">
+                {Object.entries(BUILTIN_PROFILES).map(([name, prof]) => {
+                  const isActive =
+                    quickMapping.swap_ab_xy === prof.swap_ab_xy &&
+                    quickMapping.analog_dpad_mode === prof.analog_dpad_mode;
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      className={`ingame-profile-pill ${isActive ? "active" : ""}`}
+                      onClick={() => handleQuickMappingPatch(prof)}
+                      disabled={busy}
+                    >
+                      {name}
+                    </button>
+                  );
+                })}
               </div>
-            )}
+
+              {/* Instant Toggles */}
+              <div className="ingame-quick-toggles">
+                <label className="ingame-toggle-item">
+                  <div>
+                    <strong>Stick Izq. como Cruceta</strong>
+                    <span>Usá el analógico izquierdo en juegos 2D</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={quickMapping.analog_dpad_mode === "1"}
+                    disabled={busy}
+                    onChange={(e) =>
+                      handleQuickMappingPatch({ analog_dpad_mode: e.target.checked ? "1" : "0" })
+                    }
+                  />
+                </label>
+
+                <label className="ingame-toggle-item">
+                  <div>
+                    <strong>Invertir A/B · X/Y (Nintendo)</strong>
+                    <span>Intercambia botones frontales al estilo Nintendo</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={quickMapping.swap_ab_xy}
+                    disabled={busy}
+                    onChange={(e) => handleQuickMappingPatch({ swap_ab_xy: e.target.checked })}
+                  />
+                </label>
+              </div>
+
+              {/* Seamless Hot-Apply Banner */}
+              {mappingSaved && !confirmRelaunch && (
+                <div className="ingame-seamless-banner">
+                  <div className="ingame-seamless-copy">
+                    <strong>Cambios listos para aplicar</strong>
+                    <span>Se guardará tu punto exacto automáticamente antes de recargar el mando.</span>
+                  </div>
+                  <div className="ingame-seamless-actions">
+                    <button
+                      type="button"
+                      className="ingame-btn-seamless"
+                      onClick={handleApplySeamless}
+                      disabled={busy}
+                    >
+                      {relaunching ? "Aplicando..." : "⚡ Aplicar sin perder progreso"}
+                    </button>
+                    <button
+                      type="button"
+                      className="igm-btn-confirm-no"
+                      onClick={() => {
+                        setMappingSaved(false);
+                        showStatus("Mapeo guardado. Se aplicará al próximo inicio.", "info");
+                      }}
+                      disabled={busy}
+                    >
+                      Más tarde
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {confirmRelaunch && (
+                <div className="igm-confirm-box delete ingame-relaunch-hint">
+                  <span className="igm-confirm-msg">
+                    Este core no soportó savestate automático. ¿Reiniciar desde el inicio para aplicar?
+                  </span>
+                  <div className="igm-confirm-buttons">
+                    <button
+                      type="button"
+                      className="igm-btn-confirm-delete"
+                      onClick={handleRelaunchToApply}
+                      disabled={busy}
+                    >
+                      {relaunching ? "Reiniciando..." : "Sí, reiniciar"}
+                    </button>
+                    <button
+                      type="button"
+                      className="igm-btn-confirm-no"
+                      onClick={() => setConfirmRelaunch(false)}
+                      disabled={busy}
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                className="ingame-btn-edit-full"
+                onClick={() => setShowMapping(true)}
+                disabled={busy}
+              >
+                <GamepadIcon size={18} />
+                <span>Editar mapeo completo (P1–P4, sticks y ejes)</span>
+              </button>
+            </div>
           </div>
           )}
         </main>
@@ -898,15 +1055,17 @@ export const IngameMenu: React.FC = () => {
           </div>
         </footer>
 
-        {/* Controller mapping overlay (Mando tab) */}
+        {/* Controller mapping overlay (Mando tab, lightweight 2D mode over fullscreen RetroArch) */}
         <ControllerMappingModal
           isOpen={showMapping}
           onClose={() => setShowMapping(false)}
           currentPlatform={platform.name}
+          prefer2D={true}
           onSaved={() => {
             setShowMapping(false);
             setMappingSaved(true);
             setConfirmRelaunch(false);
+            refreshData();
           }}
         />
       </div>

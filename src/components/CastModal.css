@@ -149,7 +149,7 @@
 }
 
 .cast-network-code {
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-weight: 700;
   color: #38bdf8;
   background: rgba(56, 189, 248, 0.1);

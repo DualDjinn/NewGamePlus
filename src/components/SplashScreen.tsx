@@ -20,6 +20,9 @@ export const SplashScreen: React.FC<Props> = ({
   const exitTimeoutRef = useRef<number | null>(null);
   const autoFinishTimeoutRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
+  const initialSoundOptionsRef = useRef({ enabled: soundEnabled, volume });
 
   const handleFinish = useCallback(() => {
     if (finishedRef.current) return;
@@ -28,13 +31,13 @@ export const SplashScreen: React.FC<Props> = ({
 
     // Give 350ms for the smooth fade-out / zoom expansion transition
     exitTimeoutRef.current = window.setTimeout(() => {
-      onFinish();
+      onFinishRef.current();
     }, 350);
-  }, [onFinish]);
+  }, []);
 
-  // Trigger boot sound and set automatic timer
+  // Trigger boot sound and set automatic timer once per mount
   useEffect(() => {
-    playBootSound({ enabled: soundEnabled, volume });
+    const stopBootSound = playBootSound(initialSoundOptionsRef.current);
 
     // Total duration: 2.2 seconds (starts exit transition at 1.85s)
     autoFinishTimeoutRef.current = window.setTimeout(() => {
@@ -45,8 +48,9 @@ export const SplashScreen: React.FC<Props> = ({
       if (autoFinishTimeoutRef.current) clearTimeout(autoFinishTimeoutRef.current);
       if (exitTimeoutRef.current) clearTimeout(exitTimeoutRef.current);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (!finishedRef.current) stopBootSound();
     };
-  }, [handleFinish, soundEnabled, volume]);
+  }, [handleFinish]);
 
   // Keyboard skip
   useEffect(() => {

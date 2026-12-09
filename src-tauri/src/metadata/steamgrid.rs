@@ -34,7 +34,7 @@ pub fn fetch_steamgrid_boxart(api_key: &str, game_name: &str, dest_path: &Path) 
     );
 
     let client = reqwest::blocking::Client::builder()
-        .user_agent("gameFlix/1.0 (Windows)")
+        .user_agent("NewGamePlus/1.0 (Windows)")
         .timeout(std::time::Duration::from_secs(4))
         .build()
         .ok()?;

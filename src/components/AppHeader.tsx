@@ -9,6 +9,7 @@ import { ConsoleIcon } from "./ConsoleIcon";
 import { VinylPlayer } from "./VinylPlayer";
 import { GearIcon, SearchIcon, CloseIcon, CastIcon, MaximizeIcon, MinimizeIcon } from "./icons";
 import { useSocial } from "../context/SocialContext";
+import { useGameEditor } from "../context/GameEditorContext";
 import "./social/Social.css";
 
 export interface AppHeaderProps {
@@ -43,6 +44,8 @@ export interface AppHeaderProps {
 // ponytail: extraído de App.tsx sin cambios de lógica; solo recibe props.
 export default function AppHeader(props: AppHeaderProps) {
   const { t, i18n } = useTranslation();
+  const { openEdenRooms, isEdenRoomsOpen } = useGameEditor();
+
   const {
     profile: socialProfile,
     drawerOpen: socialDrawerOpen,
@@ -73,6 +76,23 @@ export default function AppHeader(props: AppHeaderProps) {
       )}
     </button>
   );
+
+  const edenRoomsTriggerBtn = (
+    <button
+      type="button"
+      className={`social-header-btn ${isEdenRoomsOpen ? "active" : ""}`}
+      onClick={() => openEdenRooms(null)}
+      title="Salas Switch (Eden LAN / Online)"
+      aria-label="Salas Switch (Eden LAN / Online)"
+    >
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="10" />
+        <line x1="2" y1="12" x2="22" y2="12" />
+        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+      </svg>
+    </button>
+  );
+
   const {
     section, setSection, layoutStyle, games,
     searchQuery, setSearchQuery, searchDropdownOpen, setSearchDropdownOpen,
@@ -294,10 +314,12 @@ export default function AppHeader(props: AppHeaderProps) {
         {layoutStyle === "immersive" || layoutStyle === "arcade" ? (
           <>
             <VinylPlayer games={games} mode="navbar" />
+            {edenRoomsTriggerBtn}
             {socialTriggerBtn}
           </>
         ) : (
           <div className="app-header-actions">
+            {edenRoomsTriggerBtn}
             {socialTriggerBtn}
             <button
               type="button"
@@ -329,7 +351,15 @@ export default function AppHeader(props: AppHeaderProps) {
                 }}
                 title={`${t("settings.tabs.profiles")}: ${currentProfile}`}
               >
-                {currentProfile.charAt(0).toUpperCase()}
+                {socialProfile?.avatar_url ? (
+                  <img
+                    src={socialProfile.avatar_url}
+                    alt={currentProfile}
+                    className="app-profile-img"
+                  />
+                ) : (
+                  currentProfile.charAt(0).toUpperCase()
+                )}
               </div>
               {profileDropdownOpen && (
                 <div className="app-profile-dropdown" onClick={(e) => e.stopPropagation()}>

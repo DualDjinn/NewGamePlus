@@ -6,16 +6,27 @@ use std::collections::{HashMap, HashSet};
 #[tauri::command]
 pub fn create_profile(name: String) -> Result<(), String> {
     let mut state = lock_state();
-    if state.settings.profiles.iter().any(|p| p.name == name) {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err("Profile name cannot be empty".into());
+    }
+    if state
+        .settings
+        .profiles
+        .iter()
+        .any(|p| p.name.eq_ignore_ascii_case(&name))
+    {
         return Err("Profile already exists".into());
     }
+    let is_first = state.settings.profiles.is_empty() || state.settings.current_profile.is_empty();
     let current_theme = state.settings.theme.clone();
     let current_style = state.settings.layout_style.clone();
     state.settings.profiles.push(Profile {
-        name,
+        name: name.clone(),
         favorites: HashSet::new(),
         last_played: HashMap::new(),
         play_time_secs: HashMap::new(),
+        play_sessions: Vec::new(),
         theme: current_theme,
         layout_style: current_style,
         ra_username: None,
@@ -28,6 +39,9 @@ pub fn create_profile(name: String) -> Result<(), String> {
         screenscraper_dev_id: None,
         screenscraper_dev_pass: None,
     });
+    if is_first {
+        state.settings.current_profile = name;
+    }
     save_state(&state);
     Ok(())
 }
