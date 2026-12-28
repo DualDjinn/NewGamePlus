@@ -1,9 +1,28 @@
-# NewGame+ v2.0.0
+# NewGame+ v2.1.0
 
 Launcher/frontend de emulación retro y juegos de PC para Windows con experiencia tipo streaming, multijugador integrado y funciones sociales opcionales.
 Biblioteca, metadatos, partidas guardadas y configuración 100% locales en disco.
 
 Stack: **Tauri 2 (Rust) + React 19 + TypeScript + Vite**.
+
+## Novedades en v2.1.0
+
+- **Sidebar unificado y rediseñado en los 3 estilos:** única barra lateral (`68px`) compartida entre **Bento Dashboard**, **Estilo Inmersivo** y **Arcade Wheel** con el logo real de NewGame+, 3 zonas claras (*Marca → Navegación → Utilidades y Ajustes*) y soporte automático de modo claro/oscuro. Se retira el antiguo *Estilo Clásico* con migración automática a Bento.
+- **Biblioteca unificada con Géneros integrados y paginación:**
+  - El filtro de **Géneros** vive directamente dentro de Biblioteca (junto a Consola, Estado y Orden), eliminando la sección separada de Géneros.
+  - **Paginación configurable (`25 / 50 / 100` juegos)** con **switch *Mostrar todos*** para evitar scroll infinito en consolas con cientos de títulos.
+  - Filtros de ancho fijo sin saltos de layout y **preview de video gameplay en loop al hacer hover** sobre cualquier tarjeta.
+- **Estadísticas en los 3 estilos + Detalle por Consola:**
+  - Acceso completo a **Estadísticas** también desde *Estilo Inmersivo* y *Arcade Wheel*.
+  - Nueva vista dedicada de **Detalle de Consola** al hacer click en cualquier consola: KPIs propios, Top juegos, géneros, distribución por década (con fila *Sin año*), sesiones recientes (con fallback *Últimas partidas*), backlog de pendientes, selector rápido de consola y acceso directo a Biblioteca.
+  - Línea de sesiones cronológica (primera a última del día) y barra resumen diaria en la pestaña *Actividad*.
+- **Motor unificado de metadatos (`enricher.rs`) y búsqueda por plataforma:**
+  - Enriquecimiento automático en segundo plano para ROMs nuevos y juegos manuales `.exe` combinando `libretrodb` (normalización mejorada), catálogo curado, **ScreenScraper** (`dates`/`genres`/`developpeur`/`editeur`), **Steam Store** y **Wikipedia**.
+  - Búsqueda de *Acerca de* consciente de la consola para distinguir remakes y remasters (ej. *Ocarina of Time 3D* en 3DS o *Link's Awakening* en Switch vs las versiones originales).
+  - Botón manual **Completar metadatos faltantes** con barra de progreso en *Configuración → Biblioteca → Descarga Multimedia*.
+- **Configuración unificada y rendimiento (0 freezes):**
+  - Buscador de configuraciones disponible también en modo Bento.
+  - 7 comandos Tauri de red/disco pasados a `async` + `spawn_blocking`, deduplicación *Single-Flight* en `fetchGameDetails`, eliminación de ~360 líneas de código/CSS muerto y `0` warnings de `layout-transition`.
 
 ## Novedades en v2.0.0
 
