@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Game } from "../../types";
 import type { FriendEntry, FriendProfileDetail } from "../../types/social";
-import { ConsoleIcon } from "../ConsoleIcon";
+import { UserHoverCardSurface } from "../social/ProfileHoverCard";
+import { MessageCircleIcon, SendIcon, UserIcon } from "../icons";
 import { getGameImageUrl, getGameTitle } from "./bentoUtils";
 
 interface BentoFriendPopoverProps {
@@ -17,18 +18,6 @@ interface BentoFriendPopoverProps {
 }
 
 const profileCache = new Map<string, FriendProfileDetail>();
-
-function formatElapsed(startedAtIso?: string | null): string {
-  if (!startedAtIso) return "00:00";
-  const start = Date.parse(startedAtIso);
-  if (Number.isNaN(start)) return "00:00";
-  const diffSec = Math.max(0, Math.floor((Date.now() - start) / 1000));
-  const hrs = Math.floor(diffSec / 3600);
-  const mins = Math.floor((diffSec % 3600) / 60);
-  const secs = diffSec % 60;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
-}
 
 function findLocalHeroByTitle(title: string | null | undefined, localGames: Game[]): string | null {
   if (!title) return null;
@@ -57,33 +46,41 @@ export default function BentoFriendPopover({
   const [detail, setDetail] = useState<FriendProfileDetail | null>(
     () => profileCache.get(entry.profile.id) ?? null
   );
-  const [, setTick] = useState(0);
+  const [loadingDetail, setLoadingDetail] = useState(!profileCache.has(entry.profile.id));
 
   const name = entry.profile.display_name || entry.profile.handle;
   const currentGame = entry.presence?.current_game ?? null;
-  const status = currentGame
-    ? "ingame"
-    : entry.presence?.status === "online"
-      ? "online"
-      : entry.presence?.status === "away"
-        ? "away"
-        : "offline";
+  const statusMode = entry.presence ? entry.presence.status : "offline";
+  const statusLabel = currentGame
+    ? "Jugando ahora"
+    : statusMode === "online"
+      ? "En línea"
+      : statusMode === "away"
+        ? "Ausente"
+        : "Desconectado";
 
   useEffect(() => {
     const cached = profileCache.get(entry.profile.id);
     if (cached) {
       setDetail(cached);
+      setLoadingDetail(false);
       return;
     }
     let cancelled = false;
+    setLoadingDetail(true);
     fetchFriendProfile(entry.profile.id)
       .then((res) => {
-        if (!cancelled && res.data) {
-          profileCache.set(entry.profile.id, res.data);
-          setDetail(res.data);
+        if (!cancelled) {
+          if (res.data) {
+            profileCache.set(entry.profile.id, res.data);
+            setDetail(res.data);
+          }
+          setLoadingDetail(false);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setLoadingDetail(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -110,26 +107,32 @@ export default function BentoFriendPopover({
     };
   }, [onClose]);
 
-  useEffect(() => {
-    if (!currentGame) return;
-    const id = window.setInterval(() => setTick((t) => t + 1), 1000);
-    return () => window.clearInterval(id);
-  }, [currentGame]);
+  const recentGame = detail?.recent_games?.[0] ?? null;
+  const fallbackLibGame = detail?.library?.[0] ?? null;
+  const activeOrRecentTitle =
+    currentGame?.title || recentGame?.title || fallbackLibGame?.title || null;
+  const activeOrRecentPlatform =
+    currentGame?.platform || recentGame?.platform || fallbackLibGame?.platform || null;
+  const playTimeSecs = !currentGame
+    ? (recentGame?.play_time_secs ?? fallbackLibGame?.play_time_secs ?? null)
+    : null;
 
-  const lastPlayed = detail?.recent_games?.[0] ?? null;
+  const heroSrc = useMemo(() => {
+    const localHero = findLocalHeroByTitle(activeOrRecentTitle, localGames);
+    if (localHero) return localHero;
+    return recentGame?.cover_url || fallbackLibGame?.cover_url || null;
+  }, [activeOrRecentTitle, recentGame, fallbackLibGame, localGames]);
 
-  const heroBannerUrl = useMemo(() => {
-    if (currentGame) {
-      const localHero = findLocalHeroByTitle(currentGame.title, localGames);
-      if (localHero) return localHero;
-    }
-    if (lastPlayed) {
-      const localHero = findLocalHeroByTitle(lastPlayed.title, localGames);
-      if (localHero) return localHero;
-      if (lastPlayed.cover_url) return lastPlayed.cover_url;
-    }
-    return null;
-  }, [currentGame, lastPlayed, localGames]);
+  const unlockedAchievementsCount = useMemo(() => {
+    if (!detail?.achievements) return null;
+    return detail.achievements.reduce((sum, a) => sum + Math.max(0, a.unlocked || 0), 0);
+  }, [detail]);
+
+  const emptyGameLabel = loadingDetail
+    ? "Cargando actividad..."
+    : detail && !detail.privacy.recent_visible
+      ? "Actividad reciente privada"
+      : "Sin partidas recientes aún";
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -150,145 +153,73 @@ export default function BentoFriendPopover({
 
   return (
     <div
-      className="bento-friend-popover"
+      className="bento-friend-popover bento-friend-popover--unified"
       ref={cardRef}
       role="dialog"
       aria-label={`Perfil de ${name}`}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
-      {/* Discord-style Hero Banner (uses current or last-played game art!) */}
-      <div className="bento-fp-banner">
-        {heroBannerUrl && (
-          <>
-            <img src={heroBannerUrl} alt="" className="bento-fp-banner-img" />
-            <div className="bento-fp-banner-scrim" />
-          </>
-        )}
-        <div className="bento-fp-banner-actions">
-          <button
-            type="button"
-            className="bento-fp-icon-btn"
-            onClick={() => {
-              onViewProfile(entry.profile.id);
-              onClose();
-            }}
-            title="Ver perfil completo"
-            aria-label="Ver perfil completo"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-              <circle cx="12" cy="7" r="4" />
-            </svg>
+      <div className="bento-fp-quick-actions">
+        <button
+          type="button"
+          className="bento-fp-action-btn"
+          title="Ver perfil completo"
+          aria-label="Ver perfil completo"
+          onClick={() => {
+            onClose();
+            onViewProfile(entry.profile.id);
+          }}
+        >
+          <UserIcon size={15} />
+        </button>
+        <button
+          type="button"
+          className="bento-fp-action-btn"
+          title="Abrir chat completo"
+          aria-label="Abrir chat completo"
+          onClick={() => {
+            onClose();
+            onOpenFullChat(entry.profile.id);
+          }}
+        >
+          <MessageCircleIcon size={15} />
+        </button>
+      </div>
+
+      <UserHoverCardSurface
+        displayName={name}
+        subtitleTag={`@${entry.profile.handle}`}
+        avatarUrl={entry.profile.avatar_url}
+        bio={entry.profile.bio}
+        statusMode={statusMode}
+        statusLabel={statusLabel}
+        heroSrc={heroSrc}
+        fallbackHeroSrc={recentGame?.cover_url || fallbackLibGame?.cover_url || null}
+        gameTitle={activeOrRecentTitle}
+        gamePlatform={activeOrRecentPlatform}
+        isPlayingNow={Boolean(currentGame)}
+        playTimeSecs={playTimeSecs}
+        unlockedAchievementsCount={unlockedAchievementsCount}
+        emptyGameLabel={emptyGameLabel}
+      />
+
+      <form className="bento-fp-msg-form bento-fp-msg-form--docked" onSubmit={handleSend}>
+        <input
+          type="text"
+          className="bento-fp-msg-input"
+          aria-label={`Enviar mensaje a ${name}`}
+          placeholder={sentNotice ? "Mensaje enviado" : `Enviar mensaje a @${name}`}
+          value={msg}
+          onChange={(e) => setMsg(e.target.value)}
+          disabled={sending}
+        />
+        {msg.trim().length > 0 && (
+          <button type="submit" className="bento-fp-msg-send" disabled={sending} aria-label="Enviar">
+            <SendIcon size={14} />
           </button>
-          <button
-            type="button"
-            className="bento-fp-icon-btn"
-            onClick={() => {
-              onOpenFullChat(entry.profile.id);
-              onClose();
-            }}
-            title="Abrir chat completo"
-            aria-label="Abrir chat completo"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-            </svg>
-          </button>
-        </div>
-      </div>
-
-      {/* Overlapping Avatar */}
-      <div className="bento-fp-avatar-row">
-        <div className={`bento-fp-avatar is-${status}`}>
-          {entry.profile.avatar_url ? (
-            <img src={entry.profile.avatar_url} alt={name} />
-          ) : (
-            <span>{name.slice(0, 2).toUpperCase()}</span>
-          )}
-          <span className={`bento-fp-status-dot is-${status}`} />
-        </div>
-      </div>
-
-      {/* Identity & Bio */}
-      <div className="bento-fp-body">
-        <div className="bento-fp-identity">
-          <h3 className="bento-fp-name">{name}</h3>
-          <span className="bento-fp-handle">@{entry.profile.handle}</span>
-        </div>
-
-        {entry.profile.bio && <p className="bento-fp-bio">{entry.profile.bio}</p>}
-
-        {/* Playing Now OR Last Played Game Card */}
-        {currentGame ? (
-          <div className="bento-fp-activity">
-            <div className="bento-fp-activity-head">
-              <span>Jugando ahora</span>
-              <span className="bento-fp-activity-badge">{currentGame.platform}</span>
-            </div>
-            <div className="bento-fp-activity-body">
-              <div className="bento-fp-activity-icon">
-                <ConsoleIcon platform={currentGame.platform} size={24} />
-              </div>
-              <div className="bento-fp-activity-info">
-                <strong>{currentGame.title}</strong>
-                <span className="bento-fp-timer">
-                  🎮 {formatElapsed(currentGame.started_at)}
-                </span>
-              </div>
-            </div>
-          </div>
-        ) : lastPlayed ? (
-          <div className="bento-fp-activity">
-            <div className="bento-fp-activity-head">
-              <span>Último juego jugado</span>
-              <span className="bento-fp-activity-badge">{lastPlayed.platform}</span>
-            </div>
-            <div className="bento-fp-activity-body">
-              <div className="bento-fp-activity-icon">
-                {lastPlayed.cover_url ? (
-                  <img src={lastPlayed.cover_url} alt={lastPlayed.title} className="bento-fp-activity-cover" />
-                ) : (
-                  <ConsoleIcon platform={lastPlayed.platform} size={22} />
-                )}
-              </div>
-              <div className="bento-fp-activity-info">
-                <strong>{lastPlayed.title}</strong>
-                <span className="bento-fp-handle">
-                  {status === "online" ? "En línea" : status === "away" ? "Ausente" : "Desconectado"}
-                </span>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="bento-fp-status-pill">
-            <span className={`bento-fp-mini-dot is-${status}`} />
-            {status === "online"
-              ? "En línea en NewGame+"
-              : status === "away"
-                ? "Ausente"
-                : "Desconectado"}
-          </div>
         )}
-
-        {/* Quick message input (Discord style) */}
-        <form className="bento-fp-msg-form" onSubmit={handleSend}>
-          <input
-            type="text"
-            className="bento-fp-msg-input"
-            aria-label={`Enviar mensaje a ${name}`}
-            placeholder={sentNotice ? "Mensaje enviado ✓" : `Enviar mensaje a @${name}`}
-            value={msg}
-            onChange={(e) => setMsg(e.target.value)}
-            disabled={sending}
-          />
-          {msg.trim().length > 0 && (
-            <button type="submit" className="bento-fp-msg-send" disabled={sending} aria-label="Enviar">
-              ➤
-            </button>
-          )}
-        </form>
-      </div>
+      </form>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Game } from "../../types";
+import { TitleTooltip } from "../TitleTooltip";
 import pkg from "../../../package.json";
 
 export interface SystemTabProps {
@@ -59,8 +60,10 @@ export default function SystemTab({
   return (
     <div className="settings-tab-panel">
       <div className="settings-panel-header">
-        <h2>{t("settings.systemPanel.panelTitle")}</h2>
-        <p>{t("settings.systemPanel.panelDesc")}</p>
+        <h2 className="title-with-tooltip">
+          <span>{t("settings.systemPanel.panelTitle")}</span>
+          <TitleTooltip text={t("settings.systemPanel.panelDesc")} />
+        </h2>
       </div>
 
       {/* Perfil Actual y Gestión (fusionado desde ProfilesTab) */}

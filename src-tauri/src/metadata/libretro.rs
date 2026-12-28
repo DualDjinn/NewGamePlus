@@ -81,6 +81,24 @@ pub fn canonical_title(name: &str) -> String {
     let no_bracket = no_paren.split(" [").next().unwrap_or(no_paren);
     let mut lower = no_bracket.trim().to_lowercase();
 
+    // Limpiar sufijos de región sueltos sin paréntesis (ej. "Punch Out USA")
+    for trail in [" usa", " eur", " europe", " jpn", " japan", " world"] {
+        if let Some(stripped) = lower.strip_suffix(trail) {
+            if !stripped.trim().is_empty() {
+                lower = stripped.trim().to_string();
+                break;
+            }
+        }
+    }
+
+    // Limpiar prefijos de editorial frecuentes en No-Intro ("Disney's ", "Sega's ")
+    for prefix in ["disney's ", "disneys ", "sega's ", "tom clancy's "] {
+        if let Some(stripped) = lower.strip_prefix(prefix) {
+            lower = stripped.trim().to_string();
+            break;
+        }
+    }
+
     if let Some(rest) = lower.strip_suffix(", the") {
         lower = format!("the {}", rest.trim());
     } else if let Some(rest) = lower.strip_suffix(", a") {
@@ -99,7 +117,13 @@ pub fn canonical_title(name: &str) -> String {
         &lower
     };
 
-    let normalized = without_lead.replace(" of the ", " of ");
+    let normalized = without_lead
+        .replace(" of the ", " of ")
+        .replace('-', " ")
+        .replace('!', "")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     normalized.trim().to_string()
 }
 
@@ -258,6 +282,19 @@ pub fn plausible_match(rom_name: &str, display_name: &str) -> bool {
     }
 
     if canonical_title(rom_name) == canonical_title(display_name) {
+        return true;
+    }
+
+    // Coincidencia alfanumérica compacta (ej. "Duck Tales" vs "DuckTales")
+    let compact_r: String = canonical_title(rom_name)
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect();
+    let compact_d: String = canonical_title(display_name)
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect();
+    if !compact_r.is_empty() && compact_r == compact_d {
         return true;
     }
 
@@ -635,7 +672,9 @@ pub fn platform_year_bounds(platform: &str) -> Option<(i32, i32)> {
         "WII" => Some((2006, 2019)),
         "3DS" => Some((2011, 2021)),
         "WIIU" => Some((2012, 2019)),
+        "PS4" => Some((2013, 2026)),
         "SWITCH" => Some((2017, 2030)),
+        "SWITCH2" => Some((2025, 2035)),
         _ => None,
     }
 }

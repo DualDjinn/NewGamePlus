@@ -199,6 +199,16 @@ pub fn download_game_media_sync(
     let media_urls =
         screenscraper::fetch_game_media(dev_id, dev_pass, user, pass, rom_p, platform, game_name)?;
 
+    if let Some(ref players_val) = media_urls.players {
+        let mut state = lock_state();
+        if let Some(g) = state.games.iter_mut().find(|g| g.id == game_id) {
+            if g.players.as_deref() != Some(players_val.as_str()) {
+                g.players = Some(players_val.clone());
+                save_state(&state);
+            }
+        }
+    }
+
     if let Some(ref cb) = progress_fn {
         cb(15, "starting_download");
     }
@@ -337,6 +347,16 @@ pub fn scrape_game_video(
         &platform,
         &game_name,
     )?;
+
+    if let Some(ref players_val) = media_urls.players {
+        let mut state = lock_state();
+        if let Some(g) = state.games.iter_mut().find(|g| g.id == game_id) {
+            if g.players.as_deref() != Some(players_val.as_str()) {
+                g.players = Some(players_val.clone());
+                save_state(&state);
+            }
+        }
+    }
 
     let _ = app.emit(
         "scrape-video-progress",
@@ -523,6 +543,16 @@ pub fn download_screenscraper_video_by_id(
         pass.as_deref(),
         &ss_game_id,
     )?;
+
+    if let Some(ref players_val) = media_urls.players {
+        let mut state = lock_state();
+        if let Some(g) = state.games.iter_mut().find(|g| g.id == game_id) {
+            if g.players.as_deref() != Some(players_val.as_str()) {
+                g.players = Some(players_val.clone());
+                save_state(&state);
+            }
+        }
+    }
 
     let _ = app.emit(
         "scrape-video-progress",

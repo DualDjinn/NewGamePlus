@@ -21,7 +21,7 @@ function HeroBanner({
   allGames = [],
   onSelect,
   onFavoriteChanged,
-  layoutStyle = "classic",
+  layoutStyle = "immersive",
 }: Props) {
   const { t } = useTranslation();
   const [current, setCurrent] = useState(0);

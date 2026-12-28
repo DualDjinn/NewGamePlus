@@ -1,6 +1,6 @@
-import { lazy, Suspense, memo, type Dispatch, type SetStateAction } from "react";
+import { lazy, Suspense, memo, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
-import type { Game, LayoutStyle } from "../types";
+import type { Game, LayoutStyle, Section } from "../types";
 import HeroBanner from "../components/HeroBanner";
 import CategoryRow from "../components/CategoryRow";
 
@@ -19,15 +19,18 @@ interface HomeViewProps {
   featured: Game[];
   layoutStyle: LayoutStyle;
   handleLayoutStyleChange: (style: LayoutStyle) => void;
-  searchQuery: string;
-  searchResults: Game[];
+  activeSection?: Section;
+  navTick?: number;
+  onNavigateSection?: (section: Section) => void;
   homeRows: HomeRowItem[];
   homeFocus: { row: number; col: number };
   showNavFocus: boolean;
-  flatFocusIdx: number;
   onSelectGame: (game: Game) => void;
   onFavoriteChanged: (gameId: string, isFav: boolean) => void;
   onOpenSettings: () => void;
+  onExitSettings?: () => void;
+  isSettingsActive?: boolean;
+  settingsNode?: ReactNode;
   onOpenOnboarding: () => void;
   currentProfile?: string;
   onScan?: () => void;
@@ -39,15 +42,18 @@ function HomeView({
   featured,
   layoutStyle,
   handleLayoutStyleChange,
-  searchQuery,
-  searchResults,
+  activeSection,
+  navTick,
+  onNavigateSection,
   homeRows,
   homeFocus,
   showNavFocus,
-  flatFocusIdx,
   onSelectGame,
   onFavoriteChanged,
   onOpenSettings,
+  onExitSettings,
+  isSettingsActive = false,
+  settingsNode,
   onOpenOnboarding,
   currentProfile = "",
   onScan,
@@ -84,9 +90,15 @@ function HomeView({
           games={games}
           featured={featured}
           currentProfile={currentProfile}
+          activeSection={activeSection}
+          navTick={navTick}
+          onNavigateSection={onNavigateSection}
           onSelectGame={onSelectGame}
           onFavoriteChanged={onFavoriteChanged}
           onOpenSettings={onOpenSettings}
+          onExitSettings={onExitSettings}
+          isSettingsActive={isSettingsActive}
+          settingsNode={settingsNode}
           onOpenOnboarding={onOpenOnboarding}
           onScan={onScan}
         />
@@ -114,7 +126,7 @@ function HomeView({
               prev.map((g) => (g.id === gameId ? { ...g, logo_path: newLogoPath } : g))
             );
           }}
-          onBack={() => handleLayoutStyleChange("classic")}
+          onBack={() => handleLayoutStyleChange("bento")}
         />
       </Suspense>
     );
@@ -130,48 +142,23 @@ function HomeView({
         layoutStyle={layoutStyle}
       />
 
-      {layoutStyle === "classic" && searchQuery.trim() ? (
-        <div style={{ padding: "0 48px 48px" }}>
-          {searchResults.length > 0 ? (
-            <CategoryRow
-              title={t("search.searchResultsWithCount", { count: searchResults.length })}
-              games={searchResults.slice(0, 60)}
-              onSelect={onSelectGame}
-              onFavoriteChanged={onFavoriteChanged}
-              focusedId={showNavFocus ? searchResults[flatFocusIdx]?.id : null}
-            />
-          ) : (
-            <p
-              style={{
-                color: "#777",
-                padding: "32px 0",
-                textAlign: "center",
-                fontSize: "16px",
-              }}
-            >
-              {t("search.noResults", { query: searchQuery })}
-            </p>
-          )}
-        </div>
-      ) : (
-        homeRows.map((row, rowIdx) => {
-          const isRowActive = homeFocus.row === rowIdx;
-          const focusedIdInRow =
-            showNavFocus && isRowActive && row.games.length > 0
-              ? row.games[Math.min(homeFocus.col, row.games.length - 1)]?.id
-              : null;
-          return (
-            <CategoryRow
-              key={row.id}
-              title={row.title}
-              games={row.games}
-              onSelect={onSelectGame}
-              onFavoriteChanged={onFavoriteChanged}
-              focusedId={focusedIdInRow}
-            />
-          );
-        })
-      )}
+      {homeRows.map((row, rowIdx) => {
+        const isRowActive = homeFocus.row === rowIdx;
+        const focusedIdInRow =
+          showNavFocus && isRowActive && row.games.length > 0
+            ? row.games[Math.min(homeFocus.col, row.games.length - 1)]?.id
+            : null;
+        return (
+          <CategoryRow
+            key={row.id}
+            title={row.title}
+            games={row.games}
+            onSelect={onSelectGame}
+            onFavoriteChanged={onFavoriteChanged}
+            focusedId={focusedIdInRow}
+          />
+        );
+      })}
     </>
   );
 }

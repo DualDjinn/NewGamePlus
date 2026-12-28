@@ -20,12 +20,34 @@ import {
   useAssetVersion,
 } from "../../lib/gameAssets";
 import { useGameEditor } from "../../context/GameEditorContext";
+import { isSwitchGame as checkIsSwitchGame } from "../../lib/edenRooms";
 import AchievementList from "../AchievementList";
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  EditIcon,
+  FilmIcon,
+  GearIcon,
+  HeartIcon,
+  ImageIcon,
+  RefreshIcon,
+  SaveIcon,
+  SearchIcon,
+  SparklesIcon,
+  ThumbDownIcon,
+  ThumbUpIcon,
+  VolumeIcon,
+  VolumeOffIcon,
+} from "../icons";
+import NetplayModal from "../NetplayModal";
+import RemoteCoopModal from "../RemoteCoopModal";
 import {
   formatPlatformName,
   formatPlayTimeHours,
   formatRelativeDay,
   gameDedupeKey,
+  getBentoMultiplayerInfo,
   getGameImageUrl,
   getGameTitle,
   localizeGenre,
@@ -61,6 +83,17 @@ export default function BentoGameDetailSubView({
   const [savedNotice, setSavedNotice] = useState(false);
   const [nspStatus, setNspStatus] = useState<string | null>(null);
   const [installingNsp, setInstallingNsp] = useState(false);
+  const [showNetplay, setShowNetplay] = useState(false);
+  const [showRemoteCoop, setShowRemoteCoop] = useState(false);
+  const multiplayerInfo = useMemo(
+    () => getBentoMultiplayerInfo(game, details?.players),
+    [game, details?.players]
+  );
+
+  useEffect(() => {
+    setShowNetplay(false);
+    setShowRemoteCoop(false);
+  }, [game.id]);
 
   const { openFixMatch, openHeroPicker, openLogoPicker, openVideoPicker } = useGameEditor();
   const assetVersion = useAssetVersion(game.id);
@@ -82,8 +115,7 @@ export default function BentoGameDetailSubView({
   // Personal sessions for this game
   const [gameSessions, setGameSessions] = useState<PlaySession[]>([]);
 
-  const isSwitchGame =
-    game.platform.toLowerCase() === "switch" || game.core_name.toLowerCase() === "eden";
+  const isSwitchGame = checkIsSwitchGame(game);
 
   useEffect(() => {
     if (!isSwitchGame) return;
@@ -216,8 +248,8 @@ export default function BentoGameDetailSubView({
       const res = await installEdenNspFiles(files);
       setNspStatus(
         res.warnings.length > 0
-          ? `Instalado (${res.total_ncas} NCA) ⚠`
-          : `Instalado (${res.total_ncas} NCA) ✓`
+          ? `Instalado (${res.total_ncas} NCA, con avisos)`
+          : `Instalado (${res.total_ncas} NCA)`
       );
       window.setTimeout(() => setNspStatus(null), 4000);
     } catch (err) {
@@ -366,7 +398,7 @@ export default function BentoGameDetailSubView({
         <div className="bento-detail-hero-inner">
           <div className="bento-detail-top-row">
             <button type="button" className="bento-btn-glass" onClick={onBack}>
-              ← Volver
+              <ArrowLeftIcon size={15} /> Volver
             </button>
             <div className="bento-detail-options-wrap" ref={optionsMenuRef}>
               <button
@@ -376,7 +408,7 @@ export default function BentoGameDetailSubView({
                 aria-haspopup="menu"
                 aria-expanded={optionsOpen}
               >
-                ⚙ Opciones ▾
+                <GearIcon size={15} /> Opciones <ChevronDownIcon size={14} />
               </button>
               {optionsOpen && (
                 <div className="bento-detail-options-menu" role="menu">
@@ -389,7 +421,7 @@ export default function BentoGameDetailSubView({
                       openVideoPicker(game);
                     }}
                   >
-                    <span>🎬</span> Buscar gameplay
+                    <FilmIcon size={15} /> Buscar gameplay
                   </button>
                   <button
                     type="button"
@@ -400,7 +432,7 @@ export default function BentoGameDetailSubView({
                       openFixMatch(game);
                     }}
                   >
-                    <span>✎</span> Editar datos y carátula
+                    <EditIcon size={15} /> Editar datos y carátula
                   </button>
                   <button
                     type="button"
@@ -411,7 +443,7 @@ export default function BentoGameDetailSubView({
                       openHeroPicker(game);
                     }}
                   >
-                    <span>🖼</span> Cambiar fondo (Hero)
+                    <ImageIcon size={15} /> Cambiar fondo (Hero)
                   </button>
                   <button
                     type="button"
@@ -422,7 +454,7 @@ export default function BentoGameDetailSubView({
                       openLogoPicker(game);
                     }}
                   >
-                    <span>✨</span> Cambiar logo
+                    <SparklesIcon size={15} /> Cambiar logo
                   </button>
                   <div className="bento-detail-options-sep" />
                   <button
@@ -434,7 +466,7 @@ export default function BentoGameDetailSubView({
                       onOpenClassicModal(game);
                     }}
                   >
-                    <span>💾</span> Partidas guardadas
+                    <SaveIcon size={15} /> Partidas guardadas
                   </button>
                 </div>
               )}
@@ -478,17 +510,56 @@ export default function BentoGameDetailSubView({
                       className={`bento-btn-glass ${game.favorite ? "bento-btn-fav-active" : ""}`}
                       onClick={() => onToggleFavorite(game)}
                     >
-                      {game.favorite ? "♥ Favorito" : "♡ Favorito"}
+                      <HeartIcon size={14} filled={game.favorite} /> Favorito
                     </button>
 
-                    {isSwitchGame && onOpenEdenRooms && (
+                    {multiplayerInfo.confirmedMultiplayer && multiplayerInfo.mode === "eden" && onOpenEdenRooms && (
                       <button
                         type="button"
                         className="bento-btn-glass"
                         onClick={() => onOpenEdenRooms(game)}
-                        title="Explorar salas públicas, conexión directa o crear sala LAN/Online de Switch"
+                        title={multiplayerInfo.title}
                       >
-                        🌐 Salas Online / LAN
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="12" r="10" />
+                          <line x1="2" y1="12" x2="22" y2="12" />
+                          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+                        </svg>
+                        {multiplayerInfo.label}
+                      </button>
+                    )}
+
+                    {multiplayerInfo.confirmedMultiplayer && multiplayerInfo.mode === "netplay" && (
+                      <button
+                        type="button"
+                        className="bento-btn-glass"
+                        onClick={() => setShowNetplay(true)}
+                        title={multiplayerInfo.title}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                          <circle cx="9" cy="7" r="4" />
+                          <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                        </svg>
+                        {multiplayerInfo.label}
+                      </button>
+                    )}
+
+                    {multiplayerInfo.confirmedMultiplayer && multiplayerInfo.mode === "remote_coop" && (
+                      <button
+                        type="button"
+                        className="bento-btn-glass"
+                        onClick={() => setShowRemoteCoop(true)}
+                        title={multiplayerInfo.title}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                          <circle cx="9" cy="7" r="4" />
+                          <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                        </svg>
+                        {multiplayerInfo.label}
                       </button>
                     )}
 
@@ -523,14 +594,14 @@ export default function BentoGameDetailSubView({
             <section className="bento-detail-panel bento-detail-panel--video">
               <div className="bento-detail-panel-head">
                 <h2>Gameplay</h2>
-                {videoChecked && (
+                {videoChecked && !videoUrl && (
                   <button
                     type="button"
                     className="bento-btn-glass bento-btn-xs"
                     onClick={() => openVideoPicker(game)}
-                    title="Buscar o cambiar video de gameplay en ScreenScraper"
+                    title="Buscar video de gameplay en ScreenScraper"
                   >
-                    {videoUrl ? "↻ Cambiar" : "🔍 Buscar gameplay"}
+                    <SearchIcon size={13} /> Buscar gameplay
                   </button>
                 )}
               </div>
@@ -556,7 +627,15 @@ export default function BentoGameDetailSubView({
                         aria-label={videoMuted ? "Activar sonido" : "Silenciar"}
                         title={videoMuted ? "Activar sonido" : "Silenciar"}
                       >
-                        {videoMuted ? "🔇 Sin sonido" : "🔊 Con sonido"}
+                        {videoMuted ? (
+                          <>
+                            <VolumeOffIcon size={13} /> Sin sonido
+                          </>
+                        ) : (
+                          <>
+                            <VolumeIcon size={13} /> Con sonido
+                          </>
+                        )}
                       </button>
                     </div>
                   </>
@@ -595,7 +674,7 @@ export default function BentoGameDetailSubView({
                     title="Actualizar información desde Wikipedia / Steam / ScreenScraper"
                     aria-label="Actualizar información del juego"
                   >
-                    ↻
+                    <RefreshIcon size={14} />
                   </button>
                 </div>
               </div>
@@ -644,7 +723,11 @@ export default function BentoGameDetailSubView({
           <div className="bento-detail-panel bento-detail-activity-card">
             <div className="bento-detail-panel-head">
               <h2>Tu actividad</h2>
-              {game.favorite && <span className="bento-detail-source">♥ Favorito</span>}
+              {game.favorite && (
+                <span className="bento-detail-source">
+                  <HeartIcon size={11} filled /> Favorito
+                </span>
+              )}
             </div>
             <div className="bento-meta-rows">
               <div className="bento-meta-row">
@@ -743,6 +826,13 @@ export default function BentoGameDetailSubView({
                   <span className="bento-meta-label">Core / Motor</span>
                   <span className="bento-meta-val">{game.core_name}</span>
                 </div>
+
+                {multiplayerInfo.playersLabel && (
+                  <div className="bento-meta-row">
+                    <span className="bento-meta-label">Jugadores</span>
+                    <span className="bento-meta-val">{multiplayerInfo.playersLabel}</span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -825,39 +915,79 @@ export default function BentoGameDetailSubView({
                   className={`bento-rec-pill ${recommended ? "active-yes" : ""}`}
                   onClick={() => setRecommended(true)}
                 >
-                  👍 Recomiendo
+                  <ThumbUpIcon size={13} /> Recomiendo
                 </button>
                 <button
                   type="button"
                   className={`bento-rec-pill ${!recommended ? "active-no" : ""}`}
                   onClick={() => setRecommended(false)}
                 >
-                  👎 No recomiendo
+                  <ThumbDownIcon size={13} /> No recomiendo
                 </button>
               </div>
             </div>
 
             <div className="bento-detail-review-row">
-              <textarea
-                className="bento-detail-textarea"
-                rows={2}
-                aria-label="Tu reseña personal"
-                placeholder="Escribí una reseña o notas personales sobre este juego..."
-                value={reviewText}
-                onChange={(e) => setReviewText(e.target.value)}
-              />
+              <div className="bento-detail-textarea-wrap">
+                <textarea
+                  className="bento-detail-textarea"
+                  rows={2}
+                  maxLength={255}
+                  aria-label="Tu reseña personal"
+                  placeholder="Escribí una reseña o notas personales sobre este juego..."
+                  value={reviewText}
+                  onChange={(e) => setReviewText(e.target.value.slice(0, 255))}
+                />
+                {reviewText.length >= 205 && (
+                  <span
+                    className={`bento-review-char-count ${
+                      reviewText.length >= 255 ? "is-limit" : ""
+                    }`}
+                    aria-live="polite"
+                  >
+                    {reviewText.length} / 255
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 className="bento-btn-primary bento-detail-save-btn"
                 onClick={handleSaveReview}
                 disabled={savingReview}
               >
-                {savingReview ? "..." : savedNotice ? "Guardado ✓" : "Guardar"}
+                {savingReview ? (
+                  "..."
+                ) : savedNotice ? (
+                  <>
+                    Guardado <CheckIcon size={13} />
+                  </>
+                ) : (
+                  "Guardar"
+                )}
               </button>
             </div>
           </section>
         </aside>
       </div>
+
+      {showNetplay && (
+        <NetplayModal
+          isOpen={showNetplay}
+          onClose={() => setShowNetplay(false)}
+          game={game}
+          coreName={game.core_name}
+        />
+      )}
+
+      {showRemoteCoop && (
+        <RemoteCoopModal
+          mode="host"
+          isOpen={showRemoteCoop}
+          onClose={() => setShowRemoteCoop(false)}
+          game={game}
+          onLaunchGame={() => onPlay(game)}
+        />
+      )}
     </div>
   );
 }

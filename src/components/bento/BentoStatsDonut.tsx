@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Game, GameAchievementProgress, PlaySession } from "../../types";
 import { getCachedAchievementsSummary, getPlaySessions } from "../../lib/tauri";
+import { ChevronRightIcon } from "../icons";
 import {
   type ActivityCell,
   type BentoStatsSummary,
@@ -141,7 +142,7 @@ export default function BentoStatsDonut({
           onClick={onOpenStats}
           aria-label="Ver todas las estadísticas"
         >
-          Ver todo ›
+          Ver todo <ChevronRightIcon size={13} />
         </button>
       </div>
 

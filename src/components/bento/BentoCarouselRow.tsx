@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Game, GameDetailsPayload } from "../../types";
 import { fetchGameDetails } from "../../lib/tauri";
 import {
@@ -6,8 +6,10 @@ import {
   resolveSharedGameVideoUrl,
   useAssetVersion,
 } from "../../lib/gameAssets";
+import { ChevronLeftIcon, ChevronRightIcon } from "../icons";
 import {
   formatPlatformName,
+  getBentoMultiplayerInfo,
   getGameImageUrl,
   getGameTitle,
   localizeGenre,
@@ -35,7 +37,16 @@ export default function BentoCarouselRow({
   const [hoveredDetails, setHoveredDetails] = useState<Record<string, GameDetailsPayload>>({});
   const [loadingIds, setLoadingIds] = useState<Record<string, boolean>>({});
   const [videoUrls, setVideoUrls] = useState<Record<string, string | null>>({});
+  const hoverTimerRef = useRef<number | null>(null);
   useAssetVersion();
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current !== null) {
+        window.clearTimeout(hoverTimerRef.current);
+      }
+    };
+  }, []);
 
   const maxOffset = Math.max(0, games.length - VISIBLE_COUNT);
   const safeOffset = Math.min(offset, maxOffset);
@@ -43,31 +54,40 @@ export default function BentoCarouselRow({
   const handleCardEnter = useCallback(
     (game: Game) => {
       setHoveredId(game.id);
-
-      // 1. Lazy-fetch synopsis/review
-      if (!hoveredDetails[game.id] && !loadingIds[game.id]) {
-        setLoadingIds((prev) => ({ ...prev, [game.id]: true }));
-        fetchGameDetails(game.id)
-          .then((res) => {
-            setHoveredDetails((prev) => ({ ...prev, [game.id]: res }));
-          })
-          .catch(() => {})
-          .finally(() => {
-            setLoadingIds((prev) => ({ ...prev, [game.id]: false }));
-          });
+      if (hoverTimerRef.current !== null) {
+        window.clearTimeout(hoverTimerRef.current);
       }
 
-      // 2. Lazy-check local gameplay preview video via shared resolver
-      resolveSharedGameVideoUrl(game)
-        .then((url) => {
-          setVideoUrls((prev) => (prev[game.id] === url ? prev : { ...prev, [game.id]: url }));
-        })
-        .catch(() => {});
+      // Hover intent delay (150ms) so fast mouse travel or immediate clicks don't spam requests
+      hoverTimerRef.current = window.setTimeout(() => {
+        hoverTimerRef.current = null;
+        if (!hoveredDetails[game.id] && !loadingIds[game.id]) {
+          setLoadingIds((prev) => ({ ...prev, [game.id]: true }));
+          fetchGameDetails(game.id)
+            .then((res) => {
+              setHoveredDetails((prev) => ({ ...prev, [game.id]: res }));
+            })
+            .catch(() => {})
+            .finally(() => {
+              setLoadingIds((prev) => ({ ...prev, [game.id]: false }));
+            });
+        }
+
+        resolveSharedGameVideoUrl(game)
+          .then((url) => {
+            setVideoUrls((prev) => (prev[game.id] === url ? prev : { ...prev, [game.id]: url }));
+          })
+          .catch(() => {});
+      }, 150);
     },
-    [hoveredDetails, loadingIds, videoUrls]
+    [hoveredDetails, loadingIds]
   );
 
   const handleCardLeave = useCallback((gameId: string) => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
     setHoveredId((cur) => (cur === gameId ? null : cur));
   }, []);
 
@@ -87,7 +107,7 @@ export default function BentoCarouselRow({
             onClick={() => setOffset((o) => Math.max(0, o - 1))}
             aria-label="Anterior"
           >
-            ‹
+            <ChevronLeftIcon size={18} />
           </button>
         )}
 
@@ -107,6 +127,7 @@ export default function BentoCarouselRow({
               const isLoading = Boolean(loadingIds[game.id]);
               const isHovered = hoveredId === game.id;
               const videoUrl = videoUrls[game.id] ?? null;
+              const mpInfo = getBentoMultiplayerInfo(game);
 
               const previewText =
                 det?.user_review ||
@@ -217,6 +238,17 @@ export default function BentoCarouselRow({
                             {localizeGenre(game.genre) || formatPlatformName(game.platform)}
                             {game.release_year ? ` • ${game.release_year}` : ""}
                           </span>
+                          {mpInfo.badgeLabel && (
+                            <span className="bento-game-card-mp-badge" title={mpInfo.title}>
+                              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                                <circle cx="9" cy="7" r="4" />
+                                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                              </svg>
+                              {mpInfo.badgeLabel}
+                            </span>
+                          )}
                           {det?.rating != null && (
                             <span className="bento-game-card-rating">
                               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
@@ -247,7 +279,7 @@ export default function BentoCarouselRow({
             onClick={() => setOffset((o) => Math.min(maxOffset, o + 1))}
             aria-label="Siguiente"
           >
-            ›
+            <ChevronRightIcon size={18} />
           </button>
         )}
       </div>

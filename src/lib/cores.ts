@@ -9,6 +9,7 @@ export const PLATFORM_CORES: Record<string, string[]> = {
   NDS: ["melonds", "melondsds", "desmume"],
   "3DS": ["citra", "lime3ds"],
   SWITCH: ["eden"],
+  SWITCH2: ["pc"],
   GAMECUBE: ["dolphin"],
   WII: ["dolphin"],
   MEGA_DRIVE: ["genesis_plus_gx", "picodrive", "blastem"],

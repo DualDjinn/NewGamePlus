@@ -34,7 +34,7 @@ const EdenKeysModal = lazy(() => import("./components/EdenKeysModal"));
 const BiosRequiredModal = lazy(() => import("./components/BiosRequiredModal"));
 const ScanCompleteModal = lazy(() => import("./components/ScanCompleteModal"));
 const LibraryView = lazy(() => import("./views/LibraryView"));
-const GenresView = lazy(() => import("./views/GenresView"));
+const StatsView = lazy(() => import("./views/StatsView"));
 import HomeView from "./views/HomeView";
 import { MusicProvider } from "./context/MusicContext";
 import { SocialProvider } from "./context/SocialContext";
@@ -209,7 +209,6 @@ function App() {
     dismissScanCompleted,
     handleProfilesChange,
     handlePlatformCoreChange,
-    handleProfileSwitch,
   } = useLibraryGames({
     onRetroarchExitedCallback: (updatedGames) => {
       setSelectedGame((prev) => {
@@ -257,15 +256,8 @@ function App() {
 
   // Hook 2: Genre Catalog & Dynamic Categories
   const {
-    selectedGenre,
-    setSelectedGenre,
     selectedCompany,
     setSelectedCompany,
-    effectiveCompany,
-    availableCompanies,
-    genreList,
-    activeGenreGames,
-    activeGenreSections,
     randomHomeCategories,
     selectRandomHomeCategories,
     homeRows,
@@ -280,19 +272,19 @@ function App() {
   const {
     searchQuery,
     setSearchQuery,
-    debouncedQuery,
     searchInputRef,
     searchDropdownOpen,
     setSearchDropdownOpen,
     searchResults,
     navbarSearchResults,
     libraryGames,
-    librarySections,
   } = useGameSearch({
     games,
     sortGames,
     selectedCompany,
   });
+
+  const [libraryInitialPlatform, setLibraryInitialPlatform] = useState<string>("all");
 
   const handleFavoriteChanged = useCallback(
     (gameId: string, isFav: boolean) => {
@@ -504,9 +496,6 @@ function App() {
     if (section === "search") {
       return searchResults[flatFocusIdx] ?? null;
     }
-    if (section === "genre" && selectedGenre) {
-      return activeGenreGames[flatFocusIdx] ?? null;
-    }
     return null;
   }, [
     section,
@@ -515,8 +504,6 @@ function App() {
     libraryGames,
     favorites,
     searchResults,
-    selectedGenre,
-    activeGenreGames,
     flatFocusIdx,
   ]);
 
@@ -554,13 +541,11 @@ function App() {
           ? favorites
           : section === "search"
           ? searchResults
-          : section === "genre" && selectedGenre
-          ? activeGenreGames
           : [];
 
       if (currentList.length === 0) return;
 
-      const GRID_COLS = section === "library" || section === "genre" ? 5 : currentList.length;
+      const GRID_COLS = section === "library" ? 5 : currentList.length;
 
       setFlatFocusIdx((prev) => {
         let idx = Math.min(Math.max(0, prev), currentList.length - 1);
@@ -576,10 +561,10 @@ function App() {
         return idx;
       });
     },
-    [section, homeRows, libraryGames, favorites, searchResults, selectedGenre, activeGenreGames]
+    [section, homeRows, libraryGames, favorites, searchResults]
   );
 
-  const SECTIONS: Section[] = ["home", "library", "favorites", "genres", "settings"];
+  const SECTIONS: Section[] = ["home", "library", "favorites", "stats", "settings"];
   const SETTINGS_TABS: SettingsTab[] = [
     "library",
     "appearance",
@@ -798,6 +783,8 @@ function App() {
     return () => window.removeEventListener("mousemove", onMouseMove);
   }, []);
 
+  const [navTick, setNavTick] = useState(0);
+
   function handleNavigate(s: Section) {
     if (s === "home") {
       setSelectedCompany("all");
@@ -806,12 +793,11 @@ function App() {
         setHomeFocus({ row: 0, col: 0 });
       }
     }
+    if (s === "library" || s === "favorites") {
+      setLibraryInitialPlatform("all");
+    }
     setSection(s);
-  }
-
-  function handleSelectGenre(name: string) {
-    setSelectedGenre(name);
-    setSection("genre");
+    setNavTick((n) => n + 1);
   }
 
   const handleScanWrapper = useCallback(
@@ -862,7 +848,7 @@ function App() {
       >
         {setupStatus && <div className="app-setup-banner">{setupStatus}</div>}
         {errorMsg && (
-          <div className={`app-error-banner ${errorMsg.includes("🎮") ? "is-info" : ""}`}>
+          <div className={`app-error-banner ${errorMsg.startsWith("Control ") ? "is-info" : ""}`}>
             {errorMsg}
           </div>
         )}
@@ -874,35 +860,27 @@ function App() {
           </div>
         )}
 
-        {!(section === "home" && layoutStyle === "bento") && (
-          <Sidebar
-            section={section}
-            onNavigate={handleNavigate}
-            collapsed={sidebarCollapsed}
-            onToggle={() => setSidebarCollapsed((v) => !v)}
-            genres={genreList}
-            selectedGenre={selectedGenre}
-            onSelectGenre={handleSelectGenre}
-            company={effectiveCompany !== "all" ? effectiveCompany : undefined}
-            games={games}
-            layoutStyle={layoutStyle}
-            currentProfile={currentProfile}
-            profiles={profiles}
-            onProfileSwitch={handleProfileSwitch}
-            onCreateProfile={() => setCreateUserOpen(true)}
-            onOpenCast={() => setCastModalOpen(true)}
-            onOpenGuide={() => setOnboardingOpen(true)}
-            isFullscreen={isFullscreen}
-            onToggleFullscreen={handleToggleFullscreen}
-            settingsBadge={emulatorUpdates && section !== "settings"}
-          />
-        )}
+        <Sidebar
+          section={section}
+          onNavigate={handleNavigate}
+          layoutStyle={layoutStyle}
+          onOpenCast={() => setCastModalOpen(true)}
+          onScan={() => handleScanWrapper(folders)}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={handleToggleFullscreen}
+          settingsBadge={emulatorUpdates && section !== "settings"}
+        />
 
         <div className="app-main">
-          {!(section === "home" && layoutStyle === "bento") && (
+          {!(
+            layoutStyle === "bento" &&
+            (section === "home" ||
+              section === "library" ||
+              section === "favorites" ||
+              section === "stats")
+          ) && (
             <AppHeader
               section={section}
-              setSection={setSection}
               layoutStyle={layoutStyle}
               games={games}
               searchQuery={searchQuery}
@@ -919,14 +897,6 @@ function App() {
               filteredSettingsOptions={filteredSettingsOptions}
               handleSelectSettingsOption={handleSelectSettingsOption}
               settingsSearchInputRef={settingsSearchInputRef}
-              isFullscreen={isFullscreen}
-              handleToggleFullscreen={handleToggleFullscreen}
-              setCastModalOpen={setCastModalOpen}
-              currentProfile={currentProfile}
-              profiles={profiles}
-              handleProfileSwitch={handleProfileSwitch}
-              profileDropdownOpen={profileDropdownOpen}
-              setProfileDropdownOpen={setProfileDropdownOpen}
             />
           )}
 
@@ -969,60 +939,62 @@ function App() {
               </Suspense>
             )}
 
-            {loaded === true && section === "home" && (
+            {loaded === true &&
+              (section === "home" ||
+                (layoutStyle === "bento" &&
+                  (section === "library" ||
+                    section === "favorites" ||
+                    section === "stats"))) && (
               <HomeView
                 games={games}
                 setGames={setGames}
                 featured={featured}
                 layoutStyle={layoutStyle}
                 handleLayoutStyleChange={handleLayoutStyleChange}
-                searchQuery={debouncedQuery}
-                searchResults={searchResults}
+                activeSection={section}
+                navTick={navTick}
+                onNavigateSection={handleNavigate}
                 homeRows={homeRows}
                 homeFocus={homeFocus}
                 showNavFocus={showNavFocus}
-                flatFocusIdx={flatFocusIdx}
                 onSelectGame={setSelectedGame}
                 onFavoriteChanged={handleFavoriteChanged}
                 onOpenSettings={() => setSection("settings")}
+                onExitSettings={() => setSection("home")}
                 onOpenOnboarding={() => setOnboardingOpen(true)}
                 currentProfile={currentProfile}
                 onScan={() => handleScanWrapper(folders)}
               />
             )}
 
-            {loaded === true && section === "library" && (
+            {loaded === true &&
+              (section === "library" || section === "favorites") &&
+              layoutStyle !== "bento" && (
+                <Suspense fallback={null}>
+                  <LibraryView
+                    games={games}
+                    initialFilter={section === "favorites" ? "favorites" : "all"}
+                    initialPlatform={section === "favorites" ? "all" : libraryInitialPlatform}
+                    searchQuery={searchQuery}
+                    onSelectGame={setSelectedGame}
+                    onFavoriteChanged={handleFavoriteChanged}
+                  />
+                </Suspense>
+              )}
+
+            {loaded === true && section === "stats" && layoutStyle !== "bento" && (
               <Suspense fallback={null}>
-                <LibraryView
-                  availableCompanies={availableCompanies}
-                  selectedCompany={selectedCompany}
-                  setSelectedCompany={setSelectedCompany}
-                  librarySections={librarySections}
-                  libraryGames={libraryGames}
+                <StatsView
+                  games={games}
                   onSelectGame={setSelectedGame}
-                  onFavoriteChanged={handleFavoriteChanged}
-                  showNavFocus={showNavFocus}
-                  flatFocusIdx={flatFocusIdx}
+                  onFilterPlatform={(platform) => {
+                    setSelectedCompany("all");
+                    setLibraryInitialPlatform(platform);
+                    setSection("library");
+                    setNavTick((n) => n + 1);
+                  }}
                 />
               </Suspense>
-            )}
-
-            {loaded === true && section === "favorites" && (
-              <div style={{ padding: "48px" }}>
-                {favorites.length > 0 ? (
-                  <CategoryRow
-                    title={t("library.favorites")}
-                    games={favorites}
-                    onSelect={setSelectedGame}
-                    onFavoriteChanged={handleFavoriteChanged}
-                    focusedId={showNavFocus ? favorites[flatFocusIdx]?.id : null}
-                  />
-                ) : (
-                  <p style={{ color: "#555", padding: "48px", textAlign: "center" }}>
-                    {t("library.noFavoritesYet")}
-                  </p>
-                )}
-              </div>
             )}
 
             {loaded === true && section === "search" && (
@@ -1041,25 +1013,6 @@ function App() {
                   </p>
                 )}
               </div>
-            )}
-
-            {loaded === true && (section === "genres" || (section === "genre" && selectedGenre)) && (
-              <Suspense fallback={null}>
-                <GenresView
-                  section={section}
-                  effectiveCompany={effectiveCompany}
-                  genreList={genreList}
-                  selectedGenre={selectedGenre}
-                  activeGenreGames={activeGenreGames}
-                  activeGenreSections={activeGenreSections}
-                  onSelectGenre={handleSelectGenre}
-                  onBackToGenres={() => setSection("genres")}
-                  onSelectGame={setSelectedGame}
-                  onFavoriteChanged={handleFavoriteChanged}
-                  showNavFocus={showNavFocus}
-                  flatFocusIdx={flatFocusIdx}
-                />
-              </Suspense>
             )}
           </main>
         </div>

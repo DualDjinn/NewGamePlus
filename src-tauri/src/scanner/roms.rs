@@ -47,6 +47,56 @@ pub fn file_created_secs(path: &Path) -> Option<u64> {
         .map(|d| d.as_secs())
 }
 
+fn detect_custom_platform(
+    path: &Path,
+    custom_platforms: &[crate::state::models::CustomPlatform],
+) -> Option<(String, String)> {
+    if custom_platforms.is_empty() {
+        return None;
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    if ext.is_empty() {
+        return None;
+    }
+    let mut ancestors: Vec<String> = Vec::new();
+    let mut curr = path.parent();
+    while let Some(dir) = curr {
+        if let Some(n) = dir.file_name().and_then(|s| s.to_str()) {
+            ancestors.push(n.trim().to_lowercase());
+        }
+        curr = dir.parent();
+    }
+    for cp in custom_platforms {
+        let id_lower = cp.id.to_lowercase();
+        let name_lower = cp.name.to_lowercase();
+        let in_folder = ancestors.iter().any(|a| {
+            let a_norm = a.replace([' ', '-'], "_");
+            *a == id_lower || *a == name_lower || a_norm == id_lower
+        });
+        if !in_folder {
+            continue;
+        }
+        let ext_match = if cp.extensions.is_empty() {
+            ext == "exe" || ext == "lnk"
+        } else {
+            cp.extensions.iter().any(|e| e == &ext)
+        };
+        if ext_match {
+            let core = cp
+                .core_name
+                .clone()
+                .filter(|c| !c.trim().is_empty())
+                .unwrap_or_else(|| "pc".to_string());
+            return Some((cp.id.clone(), core));
+        }
+    }
+    None
+}
+
 pub fn scan_and_fetch_cores_inner(
     app: tauri::AppHandle,
     folders: Vec<String>,
@@ -58,6 +108,7 @@ pub fn scan_and_fetch_cores_inner(
 
     let state = lock_state();
     let existing_games = state.games.clone();
+    let custom_platforms = state.settings.custom_platforms.clone();
     let (profile_favs, profile_last_played, profile_play_time) = state
         .settings
         .profiles
@@ -211,7 +262,9 @@ pub fn scan_and_fetch_cores_inner(
                 {
                     continue;
                 }
-                if platforms::detect_platform(&p.to_string_lossy()).is_some() {
+                if platforms::detect_platform(&p.to_string_lossy()).is_some()
+                    || detect_custom_platform(p, &custom_platforms).is_some()
+                {
                     let pb = p.to_path_buf();
                     seen_roms.insert(pb.clone());
                     roms.push(pb);
@@ -268,7 +321,24 @@ pub fn scan_and_fetch_cores_inner(
                     );
                 }
 
-                let info = platforms::detect_platform(&rom_path)?;
+                let (detected_platform_owned, detected_core_owned) =
+                    if let Some(pinfo) = platforms::detect_platform(&rom_path) {
+                        (pinfo.platform.to_string(), pinfo.core_name.to_string())
+                    } else if let Some((plat, core)) =
+                        detect_custom_platform(path, &custom_platforms)
+                    {
+                        (plat, core)
+                    } else {
+                        return None;
+                    };
+                struct LocalPlatformInfo<'a> {
+                    platform: &'a str,
+                    core_name: &'a str,
+                }
+                let info = LocalPlatformInfo {
+                    platform: &detected_platform_owned,
+                    core_name: &detected_core_owned,
+                };
                 let (resolved_name, local_cover) = if info.platform == "PS3" {
                     platforms::resolve_ps3_game_info(path)
                 } else if info.core_name == "pc" {
@@ -296,9 +366,11 @@ pub fn scan_and_fetch_cores_inner(
                         .cloned()
                     {
                         // Actualizar plataforma y core por si la detección mejoró
-                        // (e.g. RVZ reclasificado de GAMECUBE a WII)
-                        g.platform = info.platform.into();
-                        g.core_name = info.core_name.into();
+                        // (e.g. RVZ reclasificado de GAMECUBE a WII), respetando juegos manuales
+                        if !g.manual_exe {
+                            g.platform = info.platform.into();
+                            g.core_name = info.core_name.into();
+                        }
 
                         let current_mtime = file_mtime_secs(path);
                         if current_mtime.is_some() && g.rom_mtime == current_mtime {
@@ -635,6 +707,7 @@ pub fn scan_and_fetch_cores_inner(
                                     .map(|d| d.as_secs())
                             }),
                             manual_exe: false,
+                            players: None,
                         })
                     }
                 })
@@ -726,6 +799,16 @@ pub fn scan_and_fetch_cores_inner(
         state.games = all_games.clone();
         state.settings.folders = folders;
         save_state(&state);
+    }
+
+    // Completar metadatos faltantes en segundo plano (sin bloquear el escaneo)
+    let incomplete_ids: Vec<String> = all_games
+        .iter()
+        .filter(|g| crate::metadata::enricher::game_needs_metadata(g))
+        .map(|g| g.id.clone())
+        .collect();
+    if !incomplete_ids.is_empty() {
+        crate::metadata::enricher::spawn_background_enrichment(app.clone(), incomplete_ids);
     }
 
     Ok(ScanResult {

@@ -1,19 +1,97 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import type { Game, SortKey } from "../../types";
+import type { CustomPlatform, Game, SortKey } from "../../types";
+import { TitleTooltip } from "../TitleTooltip";
 import {
   getGames,
+  getSettings,
   associatePcExe,
   clearPcExe,
   addManualPcGame,
+  updateGamePlatform,
+  setPlatformLogo,
+  clearPlatformLogo,
+  upsertCustomPlatform,
+  deleteCustomPlatform,
+  backfillMissingMetadata,
+  onMetadataBackfillProgress,
+  type BackfillMetadataResult,
+  type MetadataBackfillProgressEvent,
   type LocalVideoStats,
   type BatchScrapeProgressEvent,
   type SteamGridBatchProgressEvent,
 } from "../../lib/tauri";
+import {
+  PLATFORM_COLORS,
+  applyCustomPlatformSettings,
+  getAllPlatformOptions,
+  getPlatformCompany,
+  getPlatformLogo,
+} from "../../lib/platforms";
 import { CloseIcon } from "../icons";
 
-export type LibrarySubTab = "general" | "media" | "pcexe";
+function guessPlatformFromPath(filePath: string): string {
+  const parts = filePath.split(/[\\/]+/).slice(0, -1).reverse();
+  for (const seg of parts) {
+    const s = seg.trim().toLowerCase();
+    if (s === "switch 2" || s === "switch2" || s === "nintendo switch 2" || s === "ns2") return "SWITCH2";
+    if (s === "switch" || s === "nintendo switch") return "SWITCH";
+    if (s === "xbox 360" || s === "xbox360" || s === "x360") return "XBOX360";
+    if (s === "xbox" || s === "xbox classic" || s === "og xbox") return "XBOX";
+    if (s === "ps4" || s === "playstation 4") return "PS4";
+    if (s === "ps3" || s === "playstation 3") return "PS3";
+    if (s === "ps2" || s === "playstation 2") return "PS2";
+    if (s === "ps1" || s === "psx" || s === "playstation") return "PS1";
+    if (s === "wii" || s === "nintendo wii") return "WII";
+    if (s === "gamecube" || s === "ngc" || s === "gc") return "GAMECUBE";
+    if (s === "n64" || s === "nintendo 64") return "N64";
+    if (s === "3ds" || s === "nintendo 3ds") return "3DS";
+    if (s === "pc" || s === "pc games" || s === "juegos pc" || s === "juegos de pc") return "PC";
+  }
+  return "PC";
+}
+
+function guessTitleFromPath(filePath: string): string {
+  const parts = filePath.split(/[\\/]+/).filter(Boolean);
+  const fileName = parts[parts.length - 1] || "";
+  const stem = fileName.replace(/\.[^.]+$/, "").trim();
+  const parent = parts.length >= 2 ? parts[parts.length - 2].trim() : "";
+  const genericDirs = new Set([
+    "pc",
+    "pc games",
+    "pcgames",
+    "juegos pc",
+    "juegos de pc",
+    "windows",
+    "switch 2",
+    "switch2",
+    "switch",
+    "ps4",
+    "ps3",
+    "xbox 360",
+    "xbox360",
+    "xbox",
+    "bin",
+    "binaries",
+    "win64",
+    "win32",
+    "x64",
+    "x86",
+    "desktop",
+    "downloads",
+    "escritorio",
+    "descargas",
+    "program files",
+    "program files (x86)",
+  ]);
+  if (parent && !genericDirs.has(parent.toLowerCase())) {
+    return parent.replace(/\[.*?\]|\(.*?\)/g, "").trim() || stem;
+  }
+  return stem || "PC Game";
+}
+
+export type LibrarySubTab = "general" | "media" | "pcexe" | "consoles";
 
 export interface LibraryTabProps {
   folders: string[];
@@ -113,12 +191,108 @@ export default function LibraryTab({
   const [pcGames, setPcGames] = useState<Game[]>([]);
   const [pcBusy, setPcBusy] = useState<string | null>(null);
   const [pcFilter, setPcFilter] = useState("");
+  const [pendingManualExe, setPendingManualExe] = useState<string | null>(null);
+  const [pendingManualName, setPendingManualName] = useState("");
+  const [pendingManualPlatform, setPendingManualPlatform] = useState("PC");
+
+  // Consoles & custom logos state
+  const [customPlatforms, setCustomPlatforms] = useState<CustomPlatform[]>([]);
+  const [customLogos, setCustomLogos] = useState<Record<string, string>>({});
+  const [platformsVersion, setPlatformsVersion] = useState(0);
+  const [consoleFilter, setConsoleFilter] = useState("");
+  const [consoleBusy, setConsoleBusy] = useState<string | null>(null);
+  const [backfillingMeta, setBackfillingMeta] = useState(false);
+  const [metaBackfillProgress, setMetaBackfillProgress] =
+    useState<MetadataBackfillProgressEvent | null>(null);
+  const [metaBackfillResult, setMetaBackfillResult] =
+    useState<BackfillMetadataResult | null>(null);
+
+  const [missingMetadataCount, setMissingMetadataCount] = useState<number>(0);
+
+  useEffect(() => {
+    let active = true;
+    getGames()
+      .then((list) => {
+        if (!active) return;
+        setMissingMetadataCount(
+          list.filter((g) => !g.release_year || !g.genre || !g.developer).length
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [subTab, metaBackfillResult]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    onMetadataBackfillProgress((ev) => {
+      setMetaBackfillProgress(ev);
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  async function handleBackfillMetadata() {
+    if (backfillingMeta) return;
+    setBackfillingMeta(true);
+    setMetaBackfillResult(null);
+    setMetaBackfillProgress(null);
+    try {
+      const res = await backfillMissingMetadata();
+      setMetaBackfillResult(res);
+    } catch (e) {
+      window.dispatchEvent(new CustomEvent("app-error", { detail: String(e) }));
+    } finally {
+      setBackfillingMeta(false);
+    }
+  }
+  const [newConsoleName, setNewConsoleName] = useState("");
+  const [newConsoleCompany, setNewConsoleCompany] = useState("");
+  const [newConsoleColor, setNewConsoleColor] = useState("#6366f1");
+  const [newConsoleExts, setNewConsoleExts] = useState("");
+  const [newConsoleCore, setNewConsoleCore] = useState("");
 
   useEffect(() => {
     getGames()
-      .then((g) => setPcGames(g.filter((x) => x.platform === "PC")))
+      .then((g) =>
+        setPcGames(
+          g.filter((x) => x.platform === "PC" || x.core_name === "pc" || x.manual_exe)
+        )
+      )
       .catch(() => setPcGames([]));
+    getSettings()
+      .then((s) => {
+        const cps = s.custom_platforms || [];
+        const logos = s.custom_platform_logos || {};
+        setCustomPlatforms(cps);
+        setCustomLogos(logos);
+        applyCustomPlatformSettings(cps, logos);
+        setPlatformsVersion((v) => v + 1);
+      })
+      .catch(() => {});
   }, []);
+
+  const allPlatformOptions = useMemo(
+    () => getAllPlatformOptions(),
+    [platformsVersion]
+  );
+
+  const filteredConsoles = useMemo(() => {
+    const q = consoleFilter.trim().toLowerCase();
+    if (!q) return allPlatformOptions;
+    return allPlatformOptions.filter(
+      (c) =>
+        c.label.toLowerCase().includes(q) ||
+        c.id.toLowerCase().includes(q) ||
+        getPlatformCompany(c.id).toLowerCase().includes(q)
+    );
+  }, [allPlatformOptions, consoleFilter]);
 
   const filteredPcGames = useMemo(() => {
     const q = pcFilter.trim().toLowerCase();
@@ -165,17 +339,36 @@ export default function LibraryTab({
     try {
       const picked = await openDialog({
         multiple: false,
-        title: t("settings.librarySection.addPcGameTitle", "Seleccionar ejecutable del juego de PC"),
+        title: t("settings.librarySection.addPcGameTitle", "Seleccionar ejecutable del juego"),
         filters: [{ name: "Executable", extensions: ["exe", "lnk", "bat", "cmd"] }],
       });
       if (!picked || Array.isArray(picked)) return;
-      setPcBusy("__add__");
-      const added = await addManualPcGame(picked);
+      setPendingManualExe(picked);
+      setPendingManualName(guessTitleFromPath(picked));
+      setPendingManualPlatform(guessPlatformFromPath(picked));
+    } catch (e) {
+      console.error("Failed to pick manual game executable:", e);
+      window.dispatchEvent(new CustomEvent("app-error", { detail: String(e) }));
+    }
+  }
+
+  async function handleConfirmAddManualPcGame() {
+    if (!pendingManualExe) return;
+    setPcBusy("__add__");
+    try {
+      const added = await addManualPcGame(
+        pendingManualExe,
+        pendingManualName.trim() || undefined,
+        pendingManualPlatform
+      );
       setPcGames((prev) =>
         [added, ...prev].sort((a, b) =>
           (a.display_name || a.name).localeCompare(b.display_name || b.name)
         )
       );
+      setPendingManualExe(null);
+      setPendingManualName("");
+      setPendingManualPlatform("PC");
     } catch (e) {
       console.error("Failed to add manual PC game:", e);
       window.dispatchEvent(new CustomEvent("app-error", { detail: String(e) }));
@@ -184,11 +377,116 @@ export default function LibraryTab({
     }
   }
 
+  async function handleChangePlatform(game: Game, newPlatform: string) {
+    if (!newPlatform || newPlatform === game.platform) return;
+    setPcBusy(game.id);
+    try {
+      const updated = await updateGamePlatform(game.id, newPlatform);
+      setPcGames((prev) => prev.map((g) => (g.id === game.id ? updated : g)));
+    } catch (e) {
+      console.error("Failed to update game platform:", e);
+      window.dispatchEvent(new CustomEvent("app-error", { detail: String(e) }));
+    } finally {
+      setPcBusy(null);
+    }
+  }
+
+  async function handlePickConsoleLogo(platformId: string) {
+    try {
+      const picked = await openDialog({
+        multiple: false,
+        title: `Seleccionar logo para ${platformId}`,
+        filters: [{ name: "Imagen", extensions: ["png", "jpg", "jpeg", "webp", "svg", "gif"] }],
+      });
+      if (!picked || Array.isArray(picked)) return;
+      setConsoleBusy(platformId);
+      const savedPath = await setPlatformLogo(platformId, picked);
+      const nextLogos = { ...customLogos, [platformId]: savedPath };
+      setCustomLogos(nextLogos);
+      applyCustomPlatformSettings(customPlatforms, nextLogos);
+      setPlatformsVersion((v) => v + 1);
+    } catch (e) {
+      console.error("Failed to set console logo:", e);
+      window.dispatchEvent(new CustomEvent("app-error", { detail: String(e) }));
+    } finally {
+      setConsoleBusy(null);
+    }
+  }
+
+  async function handleClearConsoleLogo(platformId: string) {
+    setConsoleBusy(platformId);
+    try {
+      await clearPlatformLogo(platformId);
+      const nextLogos = { ...customLogos };
+      delete nextLogos[platformId];
+      setCustomLogos(nextLogos);
+      applyCustomPlatformSettings(customPlatforms, nextLogos);
+      setPlatformsVersion((v) => v + 1);
+    } catch (e) {
+      console.error("Failed to clear console logo:", e);
+      window.dispatchEvent(new CustomEvent("app-error", { detail: String(e) }));
+    } finally {
+      setConsoleBusy(null);
+    }
+  }
+
+  async function handleAddCustomConsole() {
+    const trimmedName = newConsoleName.trim();
+    if (!trimmedName) return;
+    setConsoleBusy("__new_console__");
+    try {
+      const exts = newConsoleExts
+        .split(/[,;\s]+/)
+        .map((e) => e.trim().replace(/^\./, "").toLowerCase())
+        .filter(Boolean);
+      const updatedList = await upsertCustomPlatform({
+        id: "",
+        name: trimmedName,
+        company: newConsoleCompany.trim() || null,
+        color: newConsoleColor || "#6366f1",
+        extensions: exts,
+        core_name: newConsoleCore.trim() || null,
+      });
+      setCustomPlatforms(updatedList);
+      applyCustomPlatformSettings(updatedList, customLogos);
+      setPlatformsVersion((v) => v + 1);
+      setNewConsoleName("");
+      setNewConsoleCompany("");
+      setNewConsoleExts("");
+      setNewConsoleCore("");
+    } catch (e) {
+      console.error("Failed to add custom console:", e);
+      window.dispatchEvent(new CustomEvent("app-error", { detail: String(e) }));
+    } finally {
+      setConsoleBusy(null);
+    }
+  }
+
+  async function handleDeleteCustomConsole(platformId: string) {
+    setConsoleBusy(platformId);
+    try {
+      const updatedList = await deleteCustomPlatform(platformId);
+      const nextLogos = { ...customLogos };
+      delete nextLogos[platformId];
+      setCustomPlatforms(updatedList);
+      setCustomLogos(nextLogos);
+      applyCustomPlatformSettings(updatedList, nextLogos);
+      setPlatformsVersion((v) => v + 1);
+    } catch (e) {
+      console.error("Failed to delete custom console:", e);
+      window.dispatchEvent(new CustomEvent("app-error", { detail: String(e) }));
+    } finally {
+      setConsoleBusy(null);
+    }
+  }
+
   return (
     <div className="settings-tab-panel">
       <div className="settings-panel-header">
-        <h2>{t("settings.librarySection.header")}</h2>
-        <p>{t("settings.librarySection.headerDesc")}</p>
+        <h2 className="title-with-tooltip">
+          <span>{t("settings.librarySection.header")}</span>
+          <TitleTooltip text={t("settings.librarySection.headerDesc")} />
+        </h2>
       </div>
 
       {/* Sub-pestañas internas de Biblioteca para evitar scroll excesivo */}
@@ -230,6 +528,19 @@ export default function LibraryTab({
           <span>{t("settings.tabs.pcexe")}</span>
           {pcGames.length > 0 && (
             <span className="settings-pill-count">{pcGames.length}</span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === "consoles"}
+          className={`settings-console-pill ${subTab === "consoles" ? "active" : ""}`}
+          onClick={() => setSubTab("consoles")}
+        >
+          <span>{t("settings.librarySection.subTabConsoles", "Consolas y Logos")}</span>
+          {customPlatforms.length > 0 && (
+            <span className="settings-pill-count">{customPlatforms.length}</span>
           )}
         </button>
       </div>
@@ -534,6 +845,70 @@ export default function LibraryTab({
       {/* ================= SUB-TAB: DESCARGA MULTIMEDIA ================= */}
       {subTab === "media" && (
         <>
+          {/* Completar Metadatos Faltantes (Año, Género, Desarrollador) */}
+          <section className="settings-card settings-card--wide" id="settings-backfill-metadata">
+            <div className="settings-card-header">
+              <div>
+                <h3>Completar metadatos faltantes</h3>
+                <p>
+                  Completa año de lanzamiento, género, desarrollador y publisher usando
+                  libretrodb, ScreenScraper, Steam y Wikipedia sin sobrescribir datos existentes.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="settings-btn-primary"
+                disabled={backfillingMeta || missingMetadataCount === 0}
+                onClick={handleBackfillMetadata}
+              >
+                {backfillingMeta
+                  ? "Completando..."
+                  : missingMetadataCount === 0
+                    ? "Biblioteca completa"
+                    : `Completar (${missingMetadataCount})`}
+              </button>
+            </div>
+
+            {backfillingMeta && metaBackfillProgress && (
+              <div style={{ marginTop: "12px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    fontSize: "12px",
+                    color: "var(--text-muted)",
+                    marginBottom: "6px",
+                  }}
+                >
+                  <span>{metaBackfillProgress.game_name}</span>
+                  <span>
+                    {metaBackfillProgress.current} / {metaBackfillProgress.total} ({metaBackfillProgress.updated} actualizados)
+                  </span>
+                </div>
+                <div className="settings-progress-track">
+                  <div
+                    className="settings-progress-fill"
+                    style={{
+                      width: `${Math.round(
+                        (metaBackfillProgress.current / Math.max(1, metaBackfillProgress.total)) * 100
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {!backfillingMeta && metaBackfillResult && (
+              <p className="settings-hint" style={{ marginTop: "10px" }}>
+                Revisados: <strong>{metaBackfillResult.checked}</strong> · Actualizados:{" "}
+                <strong>{metaBackfillResult.updated}</strong>
+                {metaBackfillResult.remaining > 0
+                  ? ` · Pendientes sin match: ${metaBackfillResult.remaining}`
+                  : " · ¡Todos los metadatos completos!"}
+              </p>
+            )}
+          </section>
+
           {/* Descarga Masiva de Gameplays (ScreenScraper) */}
           <section className="settings-card" id="settings-batch-screenscraper">
             <div className="settings-card-header">
@@ -806,6 +1181,64 @@ export default function LibraryTab({
             </div>
           </div>
 
+          {pendingManualExe && (
+            <div
+              className="settings-card"
+              style={{
+                marginBottom: "14px",
+                padding: "14px",
+                border: "1px solid rgba(255, 255, 255, 0.14)",
+                background: "rgba(255, 255, 255, 0.04)",
+              }}
+            >
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                <div style={{ fontSize: "12px", opacity: 0.78, wordBreak: "break-all" }}>
+                  <strong>Ruta:</strong> {pendingManualExe}
+                </div>
+                <div className="settings-row" style={{ gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+                  <input
+                    type="text"
+                    className="settings-input"
+                    style={{ flex: "1 1 220px" }}
+                    value={pendingManualName}
+                    onChange={(e) => setPendingManualName(e.target.value)}
+                    placeholder="Nombre del juego"
+                    aria-label="Nombre del juego"
+                  />
+                  <select
+                    className="settings-select"
+                    style={{ flex: "0 1 220px" }}
+                    value={pendingManualPlatform}
+                    onChange={(e) => setPendingManualPlatform(e.target.value)}
+                    aria-label="Consola"
+                  >
+                    {allPlatformOptions.map(({ id, label }) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="settings-btn-primary"
+                    disabled={pcBusy === "__add__"}
+                    onClick={handleConfirmAddManualPcGame}
+                  >
+                    {pcBusy === "__add__" ? "Agregando..." : "Agregar"}
+                  </button>
+                  <button
+                    type="button"
+                    className="settings-btn-secondary"
+                    disabled={pcBusy === "__add__"}
+                    onClick={() => setPendingManualExe(null)}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {pcGames.length === 0 ? (
             <p className="settings-empty">{t("settings.emulators.pcexe.empty")}</p>
           ) : filteredPcGames.length === 0 ? (
@@ -829,7 +1262,24 @@ export default function LibraryTab({
                       {g.rom_path}
                     </span>
                   </div>
-                  <div className="settings-row">
+                  <div className="settings-row" style={{ alignItems: "center", gap: "8px" }}>
+                    <select
+                      className="settings-select"
+                      style={{ maxWidth: "170px", padding: "6px 10px", fontSize: "12px" }}
+                      value={g.platform}
+                      disabled={pcBusy === g.id}
+                      onChange={(e) => handleChangePlatform(g, e.target.value)}
+                      aria-label={`Consola para ${g.display_name || g.name}`}
+                    >
+                      {!allPlatformOptions.some((o) => o.id === g.platform) && (
+                        <option value={g.platform}>{g.platform}</option>
+                      )}
+                      {allPlatformOptions.map(({ id, label }) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
                     <button
                       type="button"
                       className="settings-btn-secondary"
@@ -854,6 +1304,218 @@ export default function LibraryTab({
             </ul>
           )}
         </section>
+      )}
+
+      {/* ================= SUB-TAB: CONSOLAS Y LOGOS ================= */}
+      {subTab === "consoles" && (
+        <>
+          <section className="settings-card settings-card--wide" id="settings-add-console">
+            <div className="settings-card-header">
+              <div>
+                <h3>Agregar consola personalizada</h3>
+                <p>
+                  Creá una consola nueva para sistemas de nicho o ROMs que RetroArch no detecte automáticamente.
+                  Si ponés extensiones y un core de RetroArch, también se escaneará por nombre de carpeta.
+                </p>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              <div className="settings-row" style={{ gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+                <input
+                  type="text"
+                  className="settings-input"
+                  style={{ flex: "1 1 200px" }}
+                  value={newConsoleName}
+                  onChange={(e) => setNewConsoleName(e.target.value)}
+                  placeholder="Nombre (ej. Nintendo Wii U, Atari 2600)"
+                  aria-label="Nombre de la consola"
+                />
+                <input
+                  type="text"
+                  className="settings-input"
+                  style={{ flex: "0 1 160px" }}
+                  value={newConsoleCompany}
+                  onChange={(e) => setNewConsoleCompany(e.target.value)}
+                  placeholder="Compañía (ej. Nintendo)"
+                  aria-label="Compañía"
+                />
+                <label
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    fontSize: "12px",
+                    opacity: 0.85,
+                  }}
+                >
+                  <span>Color</span>
+                  <input
+                    type="color"
+                    value={newConsoleColor}
+                    onChange={(e) => setNewConsoleColor(e.target.value)}
+                    style={{
+                      width: "34px",
+                      height: "34px",
+                      padding: "2px",
+                      borderRadius: "6px",
+                      border: "1px solid rgba(255,255,255,0.15)",
+                      background: "transparent",
+                      cursor: "pointer",
+                    }}
+                    aria-label="Color de la consola"
+                  />
+                </label>
+              </div>
+
+              <div className="settings-row" style={{ gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+                <input
+                  type="text"
+                  className="settings-input"
+                  style={{ flex: "1 1 220px" }}
+                  value={newConsoleExts}
+                  onChange={(e) => setNewConsoleExts(e.target.value)}
+                  placeholder="Extensiones ROM opcionales (ej. a26, wua, d88 — vacío = .exe/.lnk)"
+                  aria-label="Extensiones de ROM"
+                />
+                <input
+                  type="text"
+                  className="settings-input"
+                  style={{ flex: "0 1 220px" }}
+                  value={newConsoleCore}
+                  onChange={(e) => setNewConsoleCore(e.target.value)}
+                  placeholder="Core RetroArch opcional (ej. stella — vacío = ejecutable)"
+                  aria-label="Core de RetroArch"
+                />
+                <button
+                  type="button"
+                  className="settings-btn-primary"
+                  disabled={!newConsoleName.trim() || consoleBusy === "__new_console__"}
+                  onClick={handleAddCustomConsole}
+                >
+                  {consoleBusy === "__new_console__" ? "Guardando..." : "+ Agregar consola"}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section className="settings-card settings-card--wide" id="settings-console-logos">
+            <div className="settings-card-header">
+              <div>
+                <h3>Logos y consolas</h3>
+                <p>
+                  Cambiá el logo de cualquier consola (como Nintendo Switch 2) eligiendo una imagen PNG, WEBP, JPG o SVG.
+                </p>
+              </div>
+              <input
+                type="search"
+                className="settings-input settings-pcexe-search"
+                value={consoleFilter}
+                onChange={(e) => setConsoleFilter(e.target.value)}
+                placeholder="Filtrar consolas..."
+                aria-label="Filtrar consolas"
+              />
+            </div>
+
+            <ul className="settings-folders">
+              {filteredConsoles.map((c) => {
+                const logoUrl = getPlatformLogo(c.id);
+                const hasCustomLogo = Boolean(customLogos[c.id]);
+                const customMeta = customPlatforms.find((cp) => cp.id === c.id);
+                const accent = PLATFORM_COLORS[c.id] || "#6366f1";
+                return (
+                  <li key={c.id} className="settings-folder-item settings-pcexe-item">
+                    <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
+                      <div
+                        style={{
+                          width: "52px",
+                          height: "34px",
+                          borderRadius: "6px",
+                          background: "rgba(255,255,255,0.06)",
+                          border: `1px solid ${accent}55`,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          flexShrink: 0,
+                          overflow: "hidden",
+                          padding: "3px",
+                        }}
+                      >
+                        {logoUrl ? (
+                          <img
+                            src={logoUrl}
+                            alt={c.label}
+                            style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+                          />
+                        ) : (
+                          <span style={{ fontSize: "10px", fontWeight: 700, color: accent }}>
+                            {c.id.slice(0, 6)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="settings-pcexe-info">
+                        <span className="settings-option-title">
+                          {c.label}
+                          {c.isCustom && (
+                            <span className="settings-badge-ok" style={{ marginLeft: "8px" }}>
+                              Personalizada
+                            </span>
+                          )}
+                          {hasCustomLogo && (
+                            <span className="settings-badge-ok" style={{ marginLeft: "6px", opacity: 0.85 }}>
+                              Logo propio
+                            </span>
+                          )}
+                        </span>
+                        <span className="settings-folder-path">
+                          {c.id} · {getPlatformCompany(c.id)}
+                          {customMeta
+                            ? ` · ${
+                                customMeta.extensions.length > 0
+                                  ? customMeta.extensions.map((e) => `.${e}`).join(", ")
+                                  : ".exe / .lnk"
+                              } · core: ${customMeta.core_name || "pc"}`
+                            : ""}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="settings-row" style={{ gap: "8px", alignItems: "center" }}>
+                      <button
+                        type="button"
+                        className="settings-btn-secondary"
+                        disabled={consoleBusy === c.id}
+                        onClick={() => handlePickConsoleLogo(c.id)}
+                      >
+                        Cambiar logo
+                      </button>
+                      {hasCustomLogo && (
+                        <button
+                          type="button"
+                          className="settings-btn-secondary"
+                          disabled={consoleBusy === c.id}
+                          onClick={() => handleClearConsoleLogo(c.id)}
+                        >
+                          Restaurar
+                        </button>
+                      )}
+                      {c.isCustom && (
+                        <button
+                          type="button"
+                          className="settings-btn-delete"
+                          disabled={consoleBusy === c.id}
+                          onClick={() => handleDeleteCustomConsole(c.id)}
+                        >
+                          Eliminar
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </>
       )}
     </div>
   );

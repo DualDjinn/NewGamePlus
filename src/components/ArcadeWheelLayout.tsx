@@ -346,7 +346,7 @@ export default function ArcadeWheelLayout({
     const isNative = ["pc", "native", "windows"].includes(coreLower);
     const platSupportsRA =
       !isNative &&
-      !["PC", "WINDOWS", "NATIVE", "SWITCH", "PS3", "PS4", "WII", "3DS", "XBOX", "XBOX360"].includes(platUpper);
+      !["PC", "WINDOWS", "NATIVE", "SWITCH", "SWITCH2", "PS3", "PS4", "WII", "3DS", "XBOX", "XBOX360"].includes(platUpper);
 
     if (!platSupportsRA) {
       setAchievements(null);
@@ -983,12 +983,12 @@ export default function ArcadeWheelLayout({
     isActiveSwitch ||
     (Boolean(activeGame?.core_name) &&
       !isNativeExecutable &&
-      !["3DS", "SWITCH", "PS2", "PS3", "PS4", "GAMECUBE", "WII", "XBOX", "XBOX360", "PC", "WINDOWS", "NATIVE"].includes(
+      !["3DS", "SWITCH", "SWITCH2", "PS2", "PS3", "PS4", "GAMECUBE", "WII", "XBOX", "XBOX360", "PC", "WINDOWS", "NATIVE"].includes(
         activePlatformUpper
       ));
   const supportsRA =
     !isNativeExecutable &&
-    !["PC", "WINDOWS", "NATIVE", "SWITCH", "PS3", "PS4", "WII", "3DS", "XBOX", "XBOX360"].includes(
+    !["PC", "WINDOWS", "NATIVE", "SWITCH", "SWITCH2", "PS3", "PS4", "WII", "3DS", "XBOX", "XBOX360"].includes(
       activePlatformUpper
     );
   const hasGameAchievements = Boolean(achievements && achievements.total > 0);
@@ -1087,40 +1087,68 @@ export default function ArcadeWheelLayout({
               </span>
             </div>
 
-            <div className="osu-search-input-box">
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t("arcade.searchPlaceholder", "Buscar juego, consola o género...")}
-                className="osu-search-input"
-              />
-              {searchQuery ? (
-                <button
-                  type="button"
-                  className="osu-search-clear-btn"
-                  onClick={() => setSearchQuery("")}
-                  title={t("common.clearSearch")}
-                >
-                  <CloseIcon size={13} />
-                </button>
-              ) : (
+            <div className="osu-search-input-row">
+              <div className="osu-search-input-box">
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t("arcade.searchPlaceholder", "Buscar juego, consola o género...")}
+                  className="osu-search-input"
+                />
+                {searchQuery ? (
+                  <button
+                    type="button"
+                    className="osu-search-clear-btn"
+                    onClick={() => setSearchQuery("")}
+                    title={t("common.clearSearch")}
+                  >
+                    <CloseIcon size={13} />
+                  </button>
+                ) : (
+                  <svg
+                    className="osu-search-mag-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                )}
+              </div>
+
+              <button
+                type="button"
+                className="osu-search-random-btn"
+                onClick={handleRandomGame}
+                title={t("arcade.randomGame", "Elegir un juego al azar (Tecla R)")}
+              >
                 <svg
-                  className="osu-search-mag-icon"
-                  width="18"
-                  height="18"
+                  width="16"
+                  height="16"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2.2"
+                  strokeWidth="2.3"
                   strokeLinecap="round"
                   strokeLinejoin="round"
+                  aria-hidden="true"
                 >
-                  <circle cx="11" cy="11" r="8" />
-                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  <polyline points="16 3 21 3 21 8" />
+                  <line x1="4" y1="20" x2="21" y2="3" />
+                  <polyline points="21 16 21 21 16 21" />
+                  <line x1="15" y1="15" x2="21" y2="21" />
+                  <line x1="4" y1="4" x2="9" y2="9" />
                 </svg>
-              )}
+                <span>{t("arcade.randomGame", "Aleatorio")}</span>
+              </button>
             </div>
           </div>
 
@@ -1308,35 +1336,6 @@ export default function ArcadeWheelLayout({
           BOTTOM BAR: osu! Song Select Action Bar (Random & Options)
          ======================================================== */}
       <footer className="osu-bottom-bar">
-        {/* Actions: Random (Teal/Cyan) & Options (Purple) */}
-        <div className="osu-bottom-center">
-          <button
-            type="button"
-            className="osu-bottom-btn osu-btn-random"
-            onClick={handleRandomGame}
-            title={t("arcade.randomGame", "Elegir un juego al azar (Tecla R)")}
-          >
-            <svg
-              className="osu-btn-icon"
-              width="17"
-              height="17"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <polyline points="16 3 21 3 21 8" />
-              <line x1="4" y1="20" x2="21" y2="3" />
-              <polyline points="21 16 21 21 16 21" />
-              <line x1="15" y1="15" x2="21" y2="21" />
-              <line x1="4" y1="4" x2="9" y2="9" />
-            </svg>
-            <span>{t("arcade.randomGame", "Random")}</span>
-          </button>
-        </div>
-
         {/* Right Actions: Key Hints */}
         <div className="osu-bottom-hints">
           <span>

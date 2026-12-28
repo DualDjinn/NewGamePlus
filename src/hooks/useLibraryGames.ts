@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Game, SortKey, LayoutStyle } from "../types";
 import type { ScanCompleteResult } from "../components/ScanCompleteModal";
+import { applyCustomPlatformSettings } from "../lib/platforms";
 import {
   getGames,
   getSettings,
@@ -22,6 +23,15 @@ interface UseLibraryGamesOptions {
   onRetroarchExitedCallback?: (updatedGames: Game[]) => void;
 }
 
+const VALID_LAYOUT_STYLES: readonly LayoutStyle[] = ["immersive", "arcade", "bento"];
+
+function normalizeLayoutStyle(style?: string | null): LayoutStyle {
+  if (style && (VALID_LAYOUT_STYLES as readonly string[]).includes(style)) {
+    return style as LayoutStyle;
+  }
+  return "bento";
+}
+
 export function useLibraryGames(options?: UseLibraryGamesOptions) {
   const { t } = useTranslation();
   const [games, setGames] = useState<Game[]>([]);
@@ -32,7 +42,7 @@ export function useLibraryGames(options?: UseLibraryGamesOptions) {
   const [scanMessage, setScanMessage] = useState("");
   const [setupStatus, setSetupStatus] = useState("");
   const [theme, setThemeState] = useState<string>("gold");
-  const [layoutStyle, setLayoutStyleState] = useState<LayoutStyle>("classic");
+  const [layoutStyle, setLayoutStyleState] = useState<LayoutStyle>("bento");
   const [scanCores, setScanCores] = useState<{ installed: string[]; needed: string[] } | null>(null);
   const [sortBy, setSortBy] = useState<SortKey>("name");
   const [profiles, setProfiles] = useState<string[]>([]);
@@ -81,11 +91,15 @@ export function useLibraryGames(options?: UseLibraryGamesOptions) {
         setProfiles(settings.profiles.map((p) => p.name));
         setCurrentProfile(settings.current_profile);
         setPlatformCores(settings.platform_cores || {});
+        applyCustomPlatformSettings(
+          settings.custom_platforms,
+          settings.custom_platform_logos
+        );
         if (settings.theme) {
           setThemeState(settings.theme);
         }
         if (settings.layout_style) {
-          setLayoutStyleState(settings.layout_style as LayoutStyle);
+          setLayoutStyleState(normalizeLayoutStyle(settings.layout_style));
         }
         if (savedGames.length > 0) {
           setGames(savedGames);
@@ -347,9 +361,9 @@ export function useLibraryGames(options?: UseLibraryGamesOptions) {
           setThemeState(updatedSettings.theme);
         }
         if (prof?.layout_style) {
-          setLayoutStyleState(prof.layout_style as LayoutStyle);
+          setLayoutStyleState(normalizeLayoutStyle(prof.layout_style));
         } else if (updatedSettings.layout_style) {
-          setLayoutStyleState(updatedSettings.layout_style as LayoutStyle);
+          setLayoutStyleState(normalizeLayoutStyle(updatedSettings.layout_style));
         }
       } catch (e) {
         console.error("Failed to reload state for new profile:", e);
@@ -387,9 +401,9 @@ export function useLibraryGames(options?: UseLibraryGamesOptions) {
           setThemeState(updatedSettings.theme);
         }
         if (prof?.layout_style) {
-          setLayoutStyleState(prof.layout_style as LayoutStyle);
+          setLayoutStyleState(normalizeLayoutStyle(prof.layout_style));
         } else if (updatedSettings.layout_style) {
-          setLayoutStyleState(updatedSettings.layout_style as LayoutStyle);
+          setLayoutStyleState(normalizeLayoutStyle(updatedSettings.layout_style));
         }
       } catch (e) {
         console.error("Switch profile failed:", e);

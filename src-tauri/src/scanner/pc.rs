@@ -70,6 +70,7 @@ pub fn console_platform_from_folder_name(name: &str) -> Option<&'static str> {
         "gb" | "game boy" => Some("GB"),
         "nds" | "ds" | "nintendo ds" => Some("NDS"),
         "3ds" | "nintendo 3ds" => Some("3DS"),
+        "switch 2" | "switch2" | "nintendo switch 2" | "ns2" => Some("SWITCH2"),
         "switch" | "nintendo switch" => Some("SWITCH"),
         "wii" | "nintendo wii" => Some("WII"),
         "gamecube" | "game cube" | "ngc" | "gc" => Some("GAMECUBE"),

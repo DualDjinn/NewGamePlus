@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { TrophyIcon } from "../icons";
+import { TitleTooltip } from "../TitleTooltip";
 
 export interface IntegrationsTabProps {
   raUsername: string;
@@ -85,8 +86,10 @@ export default function IntegrationsTab({
   return (
     <div className="settings-tab-panel">
       <div className="settings-panel-header">
-        <h2>{t("settings.integrations.panelTitle")}</h2>
-        <p>{t("settings.integrations.panelDesc")}</p>
+        <h2 className="title-with-tooltip">
+          <span>{t("settings.integrations.panelTitle")}</span>
+          <TitleTooltip text={t("settings.integrations.panelDesc")} />
+        </h2>
       </div>
 
       {/* RetroAchievements */}
@@ -269,7 +272,7 @@ export default function IntegrationsTab({
                   className="settings-btn-add"
                   onClick={onNavigateToBatchDownload}
                 >
-                  {t("settings.integrations.goToBatchLibrary", "Ir a Descarga Masiva →")}
+                  {t("settings.integrations.goToBatchLibrary", "Ir a Descarga Masiva")}
                 </button>
               )}
               <button

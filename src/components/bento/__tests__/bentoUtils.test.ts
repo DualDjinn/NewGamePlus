@@ -2,15 +2,23 @@ import { describe, it, expect } from "vitest";
 import type { Game, GameAchievementProgress, PlaySession } from "../../../types";
 import {
   buildActivityGrid,
+  buildDayActivityMap,
   buildLastMonthActivity,
+  computeAchievementTotals,
   computeActivityTotalSecs,
   computeBentoStats,
+  computeDecadeBreakdown,
+  computeLongestStreak,
+  computeSessionInsights,
   computeStreak,
   computeWeekSecs,
+  extractClosestAchievements,
   extractRecentAchievements,
   formatPlayTimeHours,
   formatRelativeDay,
+  getBentoMultiplayerInfo,
   getGreetingByHour,
+  parseDateLikeMs,
 } from "../bentoUtils";
 
 function makeGame(overrides: Partial<Game>): Game {
@@ -235,5 +243,171 @@ describe("bentoUtils", () => {
     expect(latest.map((a) => a.title)).toEqual(["Bowser Defeated", "Time Gate", "First Yoshi"]);
     expect(latest[0].hardcore).toBe(true);
     expect(latest[0].badgeUrl).toBe("https://media.retroachievements.org/Badge/1003.png");
+  });
+
+  it("parses Unix seconds, Unix ms, and ISO timestamps for recent sorting", () => {
+    expect(parseDateLikeMs("1798378746")).toBe(1798378746000);
+    expect(parseDateLikeMs("1798378746000")).toBe(1798378746000);
+    expect(parseDateLikeMs("2026-12-27T12:00:00Z")).toBe(Date.parse("2026-12-27T12:00:00Z"));
+    expect(parseDateLikeMs("")).toBeNull();
+    expect(parseDateLikeMs(null)).toBeNull();
+  });
+
+  it("only flags multiplayer when real players metadata confirms 2+ players", () => {
+    // Terranigma (SNES, singleplayer or unknown) must NOT get a Netplay badge
+    const terranigmaUnknown = getBentoMultiplayerInfo(makeGame({ platform: "SNES", core_name: "snes9x", players: null }));
+    expect(terranigmaUnknown.confirmedMultiplayer).toBe(false);
+    expect(terranigmaUnknown.badgeLabel).toBeNull();
+
+    const terranigmaSingle = getBentoMultiplayerInfo(makeGame({ platform: "SNES", core_name: "snes9x", players: "1" }));
+    expect(terranigmaSingle.confirmedMultiplayer).toBe(false);
+    expect(terranigmaSingle.confirmedSingleplayer).toBe(true);
+    expect(terranigmaSingle.playersLabel).toBe("1 jugador");
+    expect(terranigmaSingle.badgeLabel).toBeNull();
+
+    // Super Mario Kart (SNES, 1-2 players) gets Netplay badge
+    const smk = getBentoMultiplayerInfo(makeGame({ platform: "SNES", core_name: "snes9x", players: "1-2" }));
+    expect(smk.mode).toBe("netplay");
+    expect(smk.confirmedMultiplayer).toBe(true);
+    expect(smk.badgeLabel).toBe("Netplay");
+    expect(smk.playersLabel).toBe("1-2 jugadores");
+
+    // Mario Kart 8 Deluxe (Switch, 1-4 players) gets Online / LAN badge
+    const mk8 = getBentoMultiplayerInfo(makeGame({ platform: "SWITCH", core_name: "eden", players: "1-4" }));
+    expect(mk8.mode).toBe("eden");
+    expect(mk8.confirmedMultiplayer).toBe(true);
+    expect(mk8.badgeLabel).toBe("Online / LAN");
+
+    // PC game confirmed via Steam categories
+    const pcCoop = getBentoMultiplayerInfo(makeGame({ platform: "PC", core_name: "pc" }), "Co-op");
+    expect(pcCoop.mode).toBe("remote_coop");
+    expect(pcCoop.confirmedMultiplayer).toBe(true);
+    expect(pcCoop.badgeLabel).toBe("Multijugador");
+  });
+
+  it("computes longest streak, session insights, decade breakdown, and closest achievements", () => {
+    const now = new Date(2026, 5, 10, 15, 0, 0);
+    // 4-day streak in past (June 1..4), gap, then 1 day today (June 10)
+    const sessions: PlaySession[] = [
+      { game_id: "g1", started_at: Math.floor(new Date(2026, 5, 1, 9, 0, 0).getTime() / 1000), secs: 1800 }, // Mon morning
+      { game_id: "g1", started_at: Math.floor(new Date(2026, 5, 2, 15, 0, 0).getTime() / 1000), secs: 3600 }, // Tue afternoon
+      { game_id: "g2", started_at: Math.floor(new Date(2026, 5, 3, 21, 0, 0).getTime() / 1000), secs: 5400 }, // Wed evening
+      { game_id: "g2", started_at: Math.floor(new Date(2026, 5, 4, 2, 0, 0).getTime() / 1000), secs: 1200 }, // Thu night
+      { game_id: "g1", started_at: Math.floor(new Date(2026, 5, 10, 14, 0, 0).getTime() / 1000), secs: 2400 }, // Wed afternoon
+    ];
+    const grid = buildActivityGrid(sessions, [], 4, now);
+    expect(computeStreak(grid)).toBe(1);
+    expect(computeLongestStreak(grid)).toBe(4);
+
+    const insights = computeSessionInsights(sessions);
+    expect(insights.totalSessions).toBe(5);
+    expect(insights.avgSessionSecs).toBe(2880);
+    expect(insights.longestSession?.secs).toBe(5400);
+    expect(insights.weekdays[2].secs).toBe(7800); // Wednesday (5400 + 2400)
+    expect(insights.timeOfDay[0].secs).toBe(1800); // Morning
+    expect(insights.timeOfDay[1].secs).toBe(6000); // Afternoon
+    expect(insights.timeOfDay[2].secs).toBe(5400); // Evening
+    expect(insights.timeOfDay[3].secs).toBe(1200); // Night
+
+    const decades = computeDecadeBreakdown([
+      makeGame({ id: "1", release_year: 1994, play_time_secs: 3600 }),
+      makeGame({ id: "2", release_year: 1998, play_time_secs: 1800 }),
+      makeGame({ id: "3", release_year: 2025, play_time_secs: 900 }),
+      makeGame({ id: "4", release_year: null, play_time_secs: 500 }),
+    ]);
+    expect(decades).toEqual([
+      { decade: 1990, label: "1990s", count: 2, secs: 5400 },
+      { decade: 2020, label: "2020s", count: 1, secs: 900 },
+    ]);
+
+    const achProgress: GameAchievementProgress[] = [
+      {
+        ra_game_id: 1,
+        game_title: "Mastered Game",
+        console_name: "SNES",
+        icon_url: "",
+        total: 10,
+        unlocked: 10,
+        unlocked_hc: 0,
+        completion_pct: 100,
+        achievements: [{ id: 1, title: "A", description: "", points: 25, badge_name: "", date_earned: "2026-06-01 10:00:00", date_earned_hardcore: null }],
+      },
+      {
+        ra_game_id: 2,
+        game_title: "Almost Done",
+        console_name: "GBA",
+        icon_url: "",
+        total: 10,
+        unlocked: 8,
+        unlocked_hc: 0,
+        completion_pct: 80,
+        achievements: [{ id: 2, title: "B", description: "", points: 10, badge_name: "", date_earned: "2026-06-02 10:00:00", date_earned_hardcore: null }],
+      },
+      {
+        ra_game_id: 3,
+        game_title: "Just Started",
+        console_name: "NES",
+        icon_url: "",
+        total: 20,
+        unlocked: 2,
+        unlocked_hc: 0,
+        completion_pct: 10,
+        achievements: [],
+      },
+    ];
+    const closest = extractClosestAchievements(achProgress, 4);
+    expect(closest.map((c) => c.gameTitle)).toEqual(["Almost Done", "Just Started"]);
+    expect(closest[0].completionPct).toBe(80);
+    expect(computeAchievementTotals(achProgress)).toEqual({ earnedPoints: 35, masteredCount: 1 });
+  });
+
+  it("indexes per-day games, durations, last_played fallbacks, and achievements", () => {
+    const g1 = makeGame({ id: "g1", name: "Super Mario World" });
+    const g2 = makeGame({
+      id: "g2",
+      name: "Zelda OOT",
+      last_played: new Date(2026, 11, 20, 15, 0, 0).toISOString(),
+    });
+    const sessions: PlaySession[] = [
+      { game_id: "g1", started_at: Math.floor(new Date(2026, 11, 20, 10, 0, 0).getTime() / 1000), secs: 1200 },
+      { game_id: "g1", started_at: Math.floor(new Date(2026, 11, 20, 18, 0, 0).getTime() / 1000), secs: 1800 },
+    ];
+    const achProgress: GameAchievementProgress[] = [
+      {
+        ra_game_id: 10,
+        game_title: "Super Mario World",
+        console_name: "SNES",
+        icon_url: "",
+        total: 10,
+        unlocked: 1,
+        unlocked_hc: 0,
+        completion_pct: 10,
+        achievements: [
+          {
+            id: 1,
+            title: "First Star",
+            description: "Find a star",
+            points: 5,
+            badge_name: "555",
+            date_earned: new Date(2026, 11, 20, 18, 15, 0).toISOString(),
+            date_earned_hardcore: null,
+          },
+        ],
+      },
+    ];
+
+    const map = buildDayActivityMap(sessions, [g1, g2], achProgress);
+    const day = map.get("2026-12-20");
+    expect(day).toBeDefined();
+    expect(day!.totalSecs).toBe(3000);
+    expect(day!.games).toHaveLength(2);
+    expect(day!.games[0].game.id).toBe("g1");
+    expect(day!.games[0].secs).toBe(3000);
+    expect(day!.games[0].sessions).toBe(2);
+    expect(day!.games[0].approx).toBe(false);
+    expect(day!.games[1].game.id).toBe("g2");
+    expect(day!.games[1].approx).toBe(true);
+    expect(day!.achievements).toHaveLength(1);
+    expect(day!.achievements[0].title).toBe("First Star");
   });
 });

@@ -927,7 +927,7 @@ export default function SocialDrawer() {
                               </span>
                               <span className="social-msg-game-platform">
                                 {netplayPayload.mode === "eden_room"
-                                  ? `${netplayPayload.room_name || "Eden LAN/LDN"} · ${netplayPayload.host_address}:${netplayPayload.port || 24872}${netplayPayload.has_password ? " · 🔒" : ""}`
+                                  ? `${netplayPayload.room_name || "Eden LAN/LDN"} · ${netplayPayload.host_address}:${netplayPayload.port || 24872}${netplayPayload.has_password ? " · Privada" : ""}`
                                   : `${netplayPayload.platform} · ${
                                       netplayPayload.mode === "remote_coop"
                                         ? "Streaming P2P (sin instalar el juego)"

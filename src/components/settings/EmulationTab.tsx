@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { PLATFORM_CORES } from "../../lib/cores";
+import { TitleTooltip } from "../TitleTooltip";
 import { GamepadIcon } from "../icons";
 import ControllerMappingModal from "../ControllerMappingModal";
 import type { EmulatorInfo } from "../../types";
@@ -331,8 +332,10 @@ export default function EmulationTab({
   return (
     <div className="settings-tab-panel">
       <div className="settings-panel-header">
-        <h2>{t("settings.emulation.panelTitle")}</h2>
-        <p>{t("settings.emulation.panelDesc")}</p>
+        <h2 className="title-with-tooltip">
+          <span>{t("settings.emulation.panelTitle")}</span>
+          <TitleTooltip text={t("settings.emulation.panelDesc")} />
+        </h2>
       </div>
 
       {/* Mandos y Gamepads Conectados */}

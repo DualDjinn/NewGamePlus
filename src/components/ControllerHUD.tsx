@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useInputDevice } from "../hooks/useGamepad";
 import type { Section } from "../types";
@@ -16,6 +16,17 @@ interface ActionHint {
   variant?: "confirm" | "cancel" | "action-x" | "action-y" | "bumper" | "dpad" | "special";
 }
 
+function isEditableElement(el: Element | null): boolean {
+  if (!el) return false;
+  const tag = el.tagName;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    (el as HTMLElement).isContentEditable
+  );
+}
+
 export const ControllerHUD: React.FC<ControllerHUDProps> = ({
   section,
   hasModalOpen,
@@ -23,8 +34,19 @@ export const ControllerHUD: React.FC<ControllerHUDProps> = ({
 }) => {
   const { device, controllerType } = useInputDevice();
   const { t } = useTranslation();
+  const [isTyping, setIsTyping] = useState(() => isEditableElement(document.activeElement));
 
-  if (device === "mouse") {
+  useEffect(() => {
+    const sync = () => setIsTyping(isEditableElement(document.activeElement));
+    window.addEventListener("focusin", sync);
+    window.addEventListener("focusout", sync);
+    return () => {
+      window.removeEventListener("focusin", sync);
+      window.removeEventListener("focusout", sync);
+    };
+  }, []);
+
+  if (device === "mouse" || isTyping) {
     return null;
   }
 

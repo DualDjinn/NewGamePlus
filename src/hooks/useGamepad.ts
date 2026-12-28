@@ -99,8 +99,18 @@ export function useGamepad(handlers: GamepadHandlers, enabled: boolean = true) {
   handlersRef.current = handlers;
 
   useEffect(() => {
-    // Keyboard listener to update active input device to keyboard
-    function handleKeyDown() {
+    // Keyboard listener to update active input device to keyboard (ignore typing in form fields)
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
       if (globalInputDevice !== "keyboard") {
         globalInputDevice = "keyboard";
         window.dispatchEvent(
@@ -203,7 +213,7 @@ export function useGamepad(handlers: GamepadHandlers, enabled: boolean = true) {
         if (!wasAlreadyConnected) {
           window.dispatchEvent(
             new CustomEvent("app-error", {
-              detail: `🎮 Control conectado: ${name}`,
+              detail: `Control conectado: ${name}`,
             })
           );
         }
@@ -225,7 +235,7 @@ export function useGamepad(handlers: GamepadHandlers, enabled: boolean = true) {
           if (connectedPads.delete(padIndex)) {
             window.dispatchEvent(
               new CustomEvent("app-error", {
-                detail: `🎮 Control desconectado: ${name}`,
+                detail: `Control desconectado: ${name}`,
               })
             );
           }

@@ -1,3 +1,6 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
+import type { CustomPlatform } from "../types";
+
 export const PLATFORM_COLORS: Record<string, string> = {
   SNES: "#8b45a6",
   NES: "#d42b2b",
@@ -8,6 +11,7 @@ export const PLATFORM_COLORS: Record<string, string> = {
   NDS: "#c83232",
   "3DS": "#e63946",
   SWITCH: "#e60012",
+  SWITCH2: "#e60012",
   WII: "#8b8b8b",
   GAMECUBE: "#6a0dad",
   VB: "#d90429",
@@ -51,6 +55,7 @@ export const PLATFORM_COMPANIES: Record<string, string> = {
   NDS: "Nintendo",
   "3DS": "Nintendo",
   SWITCH: "Nintendo",
+  SWITCH2: "Nintendo",
   WII: "Nintendo",
   GAMECUBE: "Nintendo",
   VB: "Nintendo",
@@ -94,6 +99,7 @@ export const PLATFORM_NAMES: Record<string, string> = {
   NDS: "Nintendo DS (NDS)",
   "3DS": "Nintendo 3DS (3DS)",
   SWITCH: "Nintendo Switch",
+  SWITCH2: "Nintendo Switch 2",
   WII: "Nintendo Wii",
   GAMECUBE: "Nintendo GameCube",
   VB: "Virtual Boy",
@@ -122,12 +128,93 @@ export const PLATFORM_NAMES: Record<string, string> = {
   PC: "Juegos de PC",
 };
 
+let customPlatformsMap: Record<string, CustomPlatform> = {};
+let customLogoUrls: Record<string, string> = {};
+let customLogoVersion = 0;
+
+export function applyCustomPlatformSettings(
+  customPlatforms?: CustomPlatform[] | null,
+  customLogos?: Record<string, string> | null
+): void {
+  // Remove previously registered custom platform colors that aren't built-in
+  for (const oldId of Object.keys(customPlatformsMap)) {
+    if (!PLATFORM_NAMES[oldId]) {
+      delete PLATFORM_COLORS[oldId];
+    }
+  }
+
+  customPlatformsMap = {};
+  if (customPlatforms) {
+    for (const cp of customPlatforms) {
+      const id = cp.id.trim().toUpperCase();
+      if (!id) continue;
+      customPlatformsMap[id] = { ...cp, id };
+      if (cp.color) {
+        PLATFORM_COLORS[id] = cp.color;
+      } else if (!PLATFORM_COLORS[id]) {
+        PLATFORM_COLORS[id] = "#6366f1";
+      }
+    }
+  }
+
+  customLogoVersion += 1;
+  customLogoUrls = {};
+  if (customLogos) {
+    for (const [rawId, filePath] of Object.entries(customLogos)) {
+      const id = rawId.trim().toUpperCase();
+      if (!id || !filePath) continue;
+      try {
+        const src = convertFileSrc(filePath);
+        customLogoUrls[id] = `${src}${src.includes("?") ? "&" : "?"}v=${customLogoVersion}`;
+      } catch {
+        customLogoUrls[id] = filePath;
+      }
+    }
+  }
+}
+
+export function getCustomPlatforms(): CustomPlatform[] {
+  return Object.values(customPlatformsMap);
+}
+
+export function getAllPlatformOptions(): Array<{ id: string; label: string; isCustom: boolean }> {
+  const priority = ["PC", "SWITCH2", "SWITCH", "PS4", "XBOX360", "XBOX"];
+  const builtInIds = Object.keys(PLATFORM_NAMES);
+  const customList = Object.values(customPlatformsMap).sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+  const seen = new Set<string>();
+  const result: Array<{ id: string; label: string; isCustom: boolean }> = [];
+
+  for (const cp of customList) {
+    seen.add(cp.id);
+    result.push({ id: cp.id, label: cp.name, isCustom: true });
+  }
+  for (const id of priority) {
+    if (!seen.has(id) && PLATFORM_NAMES[id]) {
+      seen.add(id);
+      result.push({ id, label: PLATFORM_NAMES[id], isCustom: false });
+    }
+  }
+  const rest = builtInIds
+    .filter((id) => !seen.has(id))
+    .sort((a, b) => PLATFORM_NAMES[a].localeCompare(PLATFORM_NAMES[b]));
+  for (const id of rest) {
+    result.push({ id, label: PLATFORM_NAMES[id], isCustom: false });
+  }
+  return result;
+}
+
 export function getPlatformDisplayName(platform: string): string {
-  return PLATFORM_NAMES[platform.toUpperCase()] || platform.toUpperCase();
+  const upper = platform.toUpperCase();
+  if (customPlatformsMap[upper]?.name) return customPlatformsMap[upper].name;
+  return PLATFORM_NAMES[upper] || upper;
 }
 
 export function getPlatformCompany(platform: string): string {
-  return PLATFORM_COMPANIES[platform.toUpperCase()] || "Otros";
+  const upper = platform.toUpperCase();
+  if (customPlatformsMap[upper]?.company) return customPlatformsMap[upper].company!;
+  return PLATFORM_COMPANIES[upper] || "Otros";
 }
 
 export const PLATFORM_LOGOS: Record<string, string> = {
@@ -150,6 +237,10 @@ export const PLATFORM_LOGOS: Record<string, string> = {
   GC: "/logos/Nintendo/NGC.png",
   SWITCH: "/logos/Nintendo/NintendoSwitch.png",
   NINTENDOSWITCH: "/logos/Nintendo/NintendoSwitch.png",
+  SWITCH2: "/logos/Nintendo/NintendoSwitch.png",
+  SWITCH_2: "/logos/Nintendo/NintendoSwitch.png",
+  NINTENDOSWITCH2: "/logos/Nintendo/NintendoSwitch.png",
+  NS2: "/logos/Nintendo/NintendoSwitch.png",
   SNES: "/logos/Nintendo/SNES.png",
   SFC: "/logos/Nintendo/SNES.png",
   WII: "/logos/Nintendo/WII.png",
@@ -205,10 +296,13 @@ export const PLATFORM_LOGOS: Record<string, string> = {
 export function getPlatformLogo(platform: string): string | null {
   if (!platform) return null;
   const upper = platform.toUpperCase().trim();
-  if (PLATFORM_LOGOS[upper]) return PLATFORM_LOGOS[upper];
   const clean = upper.replace(/[\s\-_]+/g, "");
-  if (PLATFORM_LOGOS[clean]) return PLATFORM_LOGOS[clean];
   const under = upper.replace(/\s+/g, "_");
+  if (customLogoUrls[upper]) return customLogoUrls[upper];
+  if (customLogoUrls[clean]) return customLogoUrls[clean];
+  if (customLogoUrls[under]) return customLogoUrls[under];
+  if (PLATFORM_LOGOS[upper]) return PLATFORM_LOGOS[upper];
+  if (PLATFORM_LOGOS[clean]) return PLATFORM_LOGOS[clean];
   if (PLATFORM_LOGOS[under]) return PLATFORM_LOGOS[under];
   return null;
 }

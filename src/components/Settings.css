@@ -135,11 +135,9 @@
 @keyframes settingsFadeIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -428,7 +426,7 @@
   height: 100%;
   background: linear-gradient(90deg, var(--accent), var(--accent-hover));
   border-radius: 4px;
-  transition: width 0.25s ease;
+  transition: transform 0.25s ease, opacity 0.25s ease;
   box-shadow: 0 0 10px var(--accent-glow);
 }
 
@@ -977,10 +975,6 @@
   color: var(--text-main);
 }
 
-.settings-layout-preview--classic {
-  background: var(--bg-main);
-}
-
 .settings-layout-preview--immersive {
   background: linear-gradient(135deg, var(--bg-main), rgba(var(--accent-rgb), 0.18));
 }
@@ -1230,6 +1224,7 @@
 .settings-main {
   height: 100%;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   max-width: none;
   margin-inline: 0;
   padding: 24px 36px 48px;
@@ -1357,9 +1352,9 @@
 .settings-update-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent, #3b82f6), #60a5fa);
-  box-shadow: 0 0 10px var(--accent-glow, rgba(59, 130, 246, 0.45));
-  transition: width 140ms ease-out;
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+  box-shadow: 0 0 10px var(--accent-glow);
+  transition: transform 140ms ease-out, opacity 140ms ease-out;
 }
 
 .settings-update-progress-fill.indeterminate {

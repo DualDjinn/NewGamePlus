@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { Game } from "../../types";
+import { isSwitchGame } from "../../lib/edenRooms";
 
 export function formatPlayTime(seconds?: number | null): string {
   if (!seconds || seconds <= 0) return "Sin jugar";
@@ -31,6 +32,12 @@ export default function DetailLeftColumn({
   onNetplay,
 }: DetailLeftColumnProps) {
   const { t } = useTranslation();
+  const isSwitch = isSwitchGame(game);
+  const supportsRetroArchNetplay =
+    !["pc", "native", "windows"].includes((game.core_name || "").toLowerCase()) &&
+    !["3DS", "SWITCH", "SWITCH2", "PS2", "PS3", "PS4", "GAMECUBE", "WII", "XBOX", "XBOX360", "PC", "WINDOWS", "NATIVE"].includes(
+      (game.platform || "").toUpperCase()
+    );
 
   return (
     <div className="modal-left-column">
@@ -95,23 +102,28 @@ export default function DetailLeftColumn({
           </svg>
           <span>{t("hero.playNow").toUpperCase()}</span>
         </button>
-        {!["pc", "native", "windows"].includes((game.core_name || "").toLowerCase()) &&
-          !["3DS", "SWITCH", "PS2", "PS3", "PS4", "GAMECUBE", "WII", "XBOX", "XBOX360", "PC", "WINDOWS", "NATIVE"].includes(
-            (game.platform || "").toUpperCase()
-          ) && (
+        {(isSwitch || supportsRetroArchNetplay) && (
           <button
             type="button"
             className={`modal-btn modal-btn-netplay ${modalFocus === "netplay" ? "focused" : ""}`}
             onClick={onNetplay}
-            title={t("netplay.title")}
+            title={isSwitch ? "Salas Switch (Eden LAN / Online)" : t("netplay.title")}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-              <circle cx="9" cy="7" r="4" />
-              <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-            </svg>
-            <span>NETPLAY</span>
+            {isSwitch ? (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="2" y1="12" x2="22" y2="12" />
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+              </svg>
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+            )}
+            <span>{isSwitch ? "SALAS LAN" : "NETPLAY"}</span>
           </button>
         )}
       </div>

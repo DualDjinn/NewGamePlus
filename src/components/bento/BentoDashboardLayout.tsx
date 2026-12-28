@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Game } from "../../types";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Game, Section } from "../../types";
 import { launchGame, toggleFavorite } from "../../lib/tauri";
 import { useSocial } from "../../context/SocialContext";
 import { useGameEditor } from "../../context/GameEditorContext";
 import { ConsoleIcon } from "../ConsoleIcon";
+import {
+  BellIcon,
+  CloseIcon,
+  MessageCircleIcon,
+  SearchIcon,
+  TrophyIcon,
+  UsersIcon,
+} from "../icons";
 import {
   computeBentoStats,
   formatPlatformName,
@@ -11,6 +19,7 @@ import {
   getGameImageUrl,
   getGameTitle,
   getGreetingByHour,
+  parseDateLikeMs,
 } from "./bentoUtils";
 import BentoHeroCard from "./BentoHeroCard";
 import BentoQuickList from "./BentoQuickList";
@@ -23,16 +32,22 @@ import BentoGameDetailSubView from "./BentoGameDetailSubView";
 import BentoFriendPopover from "./BentoFriendPopover";
 import "./BentoDashboardLayout.css";
 
-type BentoSubView = "home" | "library" | "favorites" | "stats" | "detail";
+type BentoSubView = "home" | "library" | "favorites" | "stats" | "detail" | "settings";
 type BentoTone = "dark" | "light";
 
 interface BentoDashboardLayoutProps {
   games: Game[];
   featured: Game[];
   currentProfile: string;
+  activeSection?: Section;
+  navTick?: number;
+  onNavigateSection?: (section: Section) => void;
   onSelectGame: (game: Game) => void;
   onFavoriteChanged: (gameId: string, isFav: boolean) => void;
   onOpenSettings: () => void;
+  onExitSettings?: () => void;
+  isSettingsActive?: boolean;
+  settingsNode?: ReactNode;
   onOpenOnboarding: () => void;
   onScan?: () => void;
 }
@@ -62,15 +77,55 @@ export default function BentoDashboardLayout({
   games,
   featured,
   currentProfile,
+  activeSection = "home",
+  navTick = 0,
+  onNavigateSection,
   onSelectGame,
   onFavoriteChanged,
   onOpenSettings,
-  onOpenOnboarding,
-  onScan,
+  onExitSettings,
+  isSettingsActive = false,
+  settingsNode,
 }: BentoDashboardLayoutProps) {
   const social = useSocial();
 
-  const [subView, setSubView] = useState<BentoSubView>("home");
+  const mapSectionToSubView = (s: Section): BentoSubView => {
+    if (s === "library" || s === "favorites" || s === "stats" || s === "settings") return s;
+    return "home";
+  };
+
+  const [subView, setSubView] = useState<BentoSubView>(() =>
+    isSettingsActive ? "settings" : mapSectionToSubView(activeSection)
+  );
+  const internalNavRef = useRef(false);
+
+  useEffect(() => {
+    if (internalNavRef.current) {
+      internalNavRef.current = false;
+      return;
+    }
+    const target = isSettingsActive ? "settings" : mapSectionToSubView(activeSection);
+    setSubView(target);
+    if (target === "library" || target === "favorites") {
+      setLibraryPlatform("all");
+    }
+  }, [activeSection, isSettingsActive, navTick]);
+
+  const navigateSubView = useCallback(
+    (next: BentoSubView) => {
+      internalNavRef.current = true;
+      setSubView(next);
+      if (next === "detail") return;
+      if (onNavigateSection) {
+        onNavigateSection(next);
+      } else if (next === "settings") {
+        onOpenSettings();
+      } else if (isSettingsActive) {
+        onExitSettings?.();
+      }
+    },
+    [isSettingsActive, onExitSettings, onNavigateSection, onOpenSettings]
+  );
   const [prevSubView, setPrevSubView] = useState<BentoSubView>("home");
   const [detailGameId, setDetailGameId] = useState<string | null>(null);
   const [activeFriendId, setActiveFriendId] = useState<string | null>(null);
@@ -89,7 +144,7 @@ export default function BentoDashboardLayout({
     new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
   );
   const [launchError, setLaunchError] = useState<string | null>(null);
-  const { openEdenRooms, isEdenRoomsOpen } = useGameEditor();
+  const { openEdenRooms } = useGameEditor();
   const [achNotifs, setAchNotifs] = useState<AchievementNotif[]>(() => {
     try {
       const raw = localStorage.getItem(ACH_NOTIFS_KEY);
@@ -304,8 +359,8 @@ export default function BentoDashboardLayout({
     const recent = [...games]
       .filter((g) => Boolean(g.last_played) || (g.play_time_secs ?? 0) > 0)
       .sort((a, b) => {
-        const at = a.last_played ? Date.parse(a.last_played) || 0 : 0;
-        const bt = b.last_played ? Date.parse(b.last_played) || 0 : 0;
+        const at = parseDateLikeMs(a.last_played) ?? 0;
+        const bt = parseDateLikeMs(b.last_played) ?? 0;
         return bt - at || (b.play_time_secs ?? 0) - (a.play_time_secs ?? 0);
       });
     const favs = games.filter((g) => g.favorite);
@@ -363,10 +418,13 @@ export default function BentoDashboardLayout({
       .slice(0, 7);
   }, [games, query]);
 
-  const openLibraryWithPlatform = useCallback((platform: string) => {
-    setLibraryPlatform(platform);
-    setSubView("library");
-  }, []);
+  const openLibraryWithPlatform = useCallback(
+    (platform: string) => {
+      setLibraryPlatform(platform);
+      navigateSubView("library");
+    },
+    [navigateSubView]
+  );
 
   const greeting = getGreetingByHour();
   const displayName = (social.profile?.display_name || currentProfile || "Jugador").toUpperCase();
@@ -413,121 +471,6 @@ export default function BentoDashboardLayout({
 
   return (
     <div className={`bento-shell bento-tone-${tone}`}>
-      {/* Left slim navigation rail */}
-      <aside className="bento-left-rail" aria-label="Navegación Bento">
-        <button
-          type="button"
-          className="bento-brand"
-          onClick={() => setSubView("home")}
-          title="NewGame+ Inicio"
-        >
-          N+
-        </button>
-
-        <nav className="bento-rail-nav">
-          <button
-            type="button"
-            className={`bento-rail-btn ${subView === "home" ? "active" : ""}`}
-            aria-current={subView === "home" ? "page" : undefined}
-            onClick={() => setSubView("home")}
-            title="Inicio"
-            aria-label="Inicio"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-              <polyline points="9 22 9 12 15 12 15 22" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            className={`bento-rail-btn ${subView === "library" ? "active" : ""}`}
-            aria-current={subView === "library" ? "page" : undefined}
-            onClick={() => {
-              setLibraryPlatform("all");
-              setSubView("library");
-            }}
-            title="Biblioteca"
-            aria-label="Biblioteca"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="7" height="7" rx="1.5" />
-              <rect x="14" y="3" width="7" height="7" rx="1.5" />
-              <rect x="14" y="14" width="7" height="7" rx="1.5" />
-              <rect x="3" y="14" width="7" height="7" rx="1.5" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            className={`bento-rail-btn ${subView === "favorites" ? "active" : ""}`}
-            aria-current={subView === "favorites" ? "page" : undefined}
-            onClick={() => {
-              setLibraryPlatform("all");
-              setSubView("favorites");
-            }}
-            title="Favoritos"
-            aria-label="Favoritos"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            className={`bento-rail-btn ${subView === "stats" ? "active" : ""}`}
-            aria-current={subView === "stats" ? "page" : undefined}
-            onClick={() => setSubView("stats")}
-            title="Estadísticas"
-            aria-label="Estadísticas"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="18" y1="20" x2="18" y2="10" />
-              <line x1="12" y1="20" x2="12" y2="4" />
-              <line x1="6" y1="20" x2="6" y2="14" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            className={`bento-rail-btn ${isEdenRoomsOpen ? "active" : ""}`}
-            onClick={() => openEdenRooms(null)}
-            title="Salas Switch (Eden LAN / Online)"
-            aria-label="Salas Switch (Eden LAN / Online)"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10" />
-              <line x1="2" y1="12" x2="22" y2="12" />
-              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            className="bento-rail-btn"
-            onClick={onOpenSettings}
-            title="Ajustes"
-            aria-label="Ajustes"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
-          </button>
-        </nav>
-
-        <button
-          type="button"
-          className="bento-rail-add"
-          onClick={() => (onScan ? onScan() : onOpenOnboarding())}
-          title="Escanear biblioteca"
-          aria-label="Escanear biblioteca"
-        >
-          +
-        </button>
-      </aside>
-
       {/* Center column (Topbar + Content) */}
       <div className="bento-center-col">
         <header className="bento-topbar">
@@ -538,10 +481,7 @@ export default function BentoDashboardLayout({
 
           <div className="bento-topbar-right">
             <div className="bento-search-wrap" ref={searchWrapRef}>
-              <svg className="bento-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
+              <SearchIcon size={15} className="bento-search-icon" />
               <input
                 type="text"
                 className="bento-search-input"
@@ -618,10 +558,7 @@ export default function BentoDashboardLayout({
                 title="Notificaciones"
                 aria-label="Notificaciones"
               >
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                </svg>
+                <BellIcon size={17} />
                 {notifCount > 0 && <span className="bento-notif-badge">{notifCount}</span>}
               </button>
 
@@ -676,7 +613,7 @@ export default function BentoDashboardLayout({
                           return (
                             <div key={item.id} className="bento-notif-item">
                               <span className="bento-notif-text">
-                                🏆 Desbloqueaste <strong>+{ach.count}</strong>{" "}
+                                <TrophyIcon size={14} /> Desbloqueaste <strong>+{ach.count}</strong>{" "}
                                 {ach.count === 1 ? "logro nuevo" : "logros nuevos"}
                                 {ach.gameTitle ? ` en ${ach.gameTitle}` : ""}
                               </span>
@@ -697,7 +634,7 @@ export default function BentoDashboardLayout({
                         return (
                           <div key={item.id} className="bento-notif-item">
                             <span className="bento-notif-text">
-                              💬 <strong>{fname}</strong> te envió{" "}
+                              <MessageCircleIcon size={14} /> <strong>{fname}</strong> te envió{" "}
                               {f.unread_count === 1
                                 ? "1 mensaje sin leer"
                                 : `${f.unread_count} mensajes sin leer`}
@@ -730,16 +667,24 @@ export default function BentoDashboardLayout({
           <div className="bento-error-toast" role="alert">
             <span>{launchError}</span>
             <button type="button" onClick={() => setLaunchError(null)} aria-label="Cerrar aviso">
-              ✕
+              <CloseIcon size={14} />
             </button>
           </div>
         )}
 
         <div
           className={`bento-scroll-body ${
-            subView === "home" || subView === "detail" ? "bento-scroll-body--locked" : ""
+            subView === "home" || subView === "detail"
+              ? "bento-scroll-body--locked"
+              : subView === "stats"
+                ? "bento-scroll-body--locked bento-scroll-body--stats"
+                : subView === "settings"
+                  ? "bento-scroll-body--settings"
+                  : ""
           }`}
         >
+          {subView === "settings" && settingsNode}
+
           {subView === "home" && (
             <div className="bento-home-grid">
               <BentoHeroCard
@@ -772,7 +717,7 @@ export default function BentoDashboardLayout({
                 stats={stats}
                 games={games}
                 unlockedAchievements={social.totalUnlockedAchievements}
-                onOpenStats={() => setSubView("stats")}
+                onOpenStats={() => navigateSubView("stats")}
                 onSelectGame={openInlineDetail}
                 onFilterPlatform={openLibraryWithPlatform}
               />
@@ -794,6 +739,7 @@ export default function BentoDashboardLayout({
           {subView === "stats" && (
             <BentoStatsSubView
               stats={stats}
+              games={games}
               unlockedAchievements={social.totalUnlockedAchievements}
               onSelectGame={openInlineDetail}
               onFilterPlatform={openLibraryWithPlatform}
@@ -839,12 +785,7 @@ export default function BentoDashboardLayout({
             title="Amigos y chat"
             aria-label="Amigos y chat"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-              <circle cx="9" cy="7" r="4" />
-              <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-            </svg>
+            <UsersIcon size={15} />
           </button>
 
           {social.friends.length > 0 ? (

@@ -37,6 +37,8 @@ pub struct Game {
     pub added_at: Option<u64>,
     #[serde(default)]
     pub manual_exe: bool,
+    #[serde(default)]
+    pub players: Option<String>,
 }
 
 pub fn default_theme() -> String {
@@ -44,7 +46,7 @@ pub fn default_theme() -> String {
 }
 
 pub fn default_layout_style() -> String {
-    "classic".into()
+    "bento".into()
 }
 
 pub fn default_aspect_ratio() -> String {
@@ -150,6 +152,20 @@ pub fn default_auto_console_mapping() -> bool {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct CustomPlatform {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub company: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub extensions: Vec<String>,
+    #[serde(default)]
+    pub core_name: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct AppSettings {
     pub folders: Vec<String>,
     pub kiosk_mode: bool,
@@ -185,6 +201,10 @@ pub struct AppSettings {
     pub auto_console_mapping: bool,
     #[serde(default)]
     pub platform_controller_overrides: HashMap<String, ControllerMapping>,
+    #[serde(default)]
+    pub custom_platform_logos: HashMap<String, String>,
+    #[serde(default)]
+    pub custom_platforms: Vec<CustomPlatform>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -413,6 +433,8 @@ impl Default for AppState {
                 player_mappings: HashMap::new(),
                 auto_console_mapping: default_auto_console_mapping(),
                 platform_controller_overrides: HashMap::new(),
+                custom_platform_logos: HashMap::new(),
+                custom_platforms: Vec::new(),
             },
         }
     }

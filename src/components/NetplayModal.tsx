@@ -105,7 +105,7 @@ export default function NetplayModal({
   const handleCopyInvite = () => {
     if (!sessionInfo) return;
     const gameTitle = game?.display_name || game?.name || "";
-    const header = gameTitle ? `🎮 NewGame+ Netplay - ${gameTitle}` : "🎮 NewGame+ Netplay";
+    const header = gameTitle ? `NewGame+ Netplay - ${gameTitle}` : "NewGame+ Netplay";
     const inviteText = `${header}
 • IP: ${effectiveAddress}
 • Puerto: ${sessionInfo.port}`;
@@ -374,7 +374,7 @@ export default function NetplayModal({
                               {st === "sending"
                                 ? "Enviando..."
                                 : st === "sent"
-                                  ? "Enviado ✓"
+                                  ? "Enviado"
                                   : "Invitar"}
                             </button>
                           </div>
@@ -515,7 +515,7 @@ export default function NetplayModal({
                               </span>
                             </div>
                             <span className={`netplay-invite-send-btn ${isSelected ? "sent" : ""}`}>
-                              {isSelected ? "Seleccionado ✓" : "Elegir"}
+                              {isSelected ? "Seleccionado" : "Elegir"}
                             </span>
                           </button>
                         );
