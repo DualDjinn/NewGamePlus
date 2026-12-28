@@ -1,6 +1,6 @@
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Game, ScanResult, AppSettings, GameMetadata, SGDBHero, SGDBLogo, SGDBGrid, FixMatchCandidate, MusicTrack, EmulatorInfo, ControllerMapping, ControllerConfigBundle, ControllerSyncStatus, SaveSlotInfo } from "../types";
+import type { Game, ScanResult, AppSettings, CustomPlatform, GameMetadata, SGDBHero, SGDBLogo, SGDBGrid, FixMatchCandidate, MusicTrack, EmulatorInfo, ControllerMapping, ControllerConfigBundle, ControllerSyncStatus, SaveSlotInfo } from "../types";
 
 export function getCoverUrl(path: string | null | undefined): string {
   if (!path) return "";
@@ -584,8 +584,36 @@ export async function clearPcExe(gameId: string): Promise<Game> {
   return invoke<Game>("clear_pc_exe", { gameId });
 }
 
-export async function addManualPcGame(exePath: string, name?: string): Promise<Game> {
-  return invoke<Game>("add_manual_pc_game", { exePath, name: name ?? null });
+export async function updateGamePlatform(gameId: string, platform: string): Promise<Game> {
+  return invoke<Game>("update_game_platform", { gameId, platform });
+}
+
+export async function addManualPcGame(
+  exePath: string,
+  name?: string,
+  platform?: string
+): Promise<Game> {
+  return invoke<Game>("add_manual_pc_game", {
+    exePath,
+    name: name ?? null,
+    platform: platform ?? null,
+  });
+}
+
+export async function setPlatformLogo(platform: string, imagePath: string): Promise<string> {
+  return invoke<string>("set_platform_logo", { platform, imagePath });
+}
+
+export async function clearPlatformLogo(platform: string): Promise<void> {
+  return invoke("clear_platform_logo", { platform });
+}
+
+export async function upsertCustomPlatform(platform: CustomPlatform): Promise<CustomPlatform[]> {
+  return invoke<CustomPlatform[]>("upsert_custom_platform", { platform });
+}
+
+export async function deleteCustomPlatform(id: string): Promise<CustomPlatform[]> {
+  return invoke<CustomPlatform[]>("delete_custom_platform", { id });
 }
 
 export type { CastNetworkInfo, LanDevice, SunshineStatus } from "./api";
@@ -1058,11 +1086,38 @@ export function onBiosRequired(
   return () => window.removeEventListener("bios-required", handler);
 }
 
+const inFlightGameDetails = new Map<string, Promise<import("../types").GameDetailsPayload>>();
+
 export async function fetchGameDetails(
   gameId: string,
-  force = false
+  force = false,
+  lang?: string
 ): Promise<import("../types").GameDetailsPayload> {
-  return invoke("fetch_game_details", { gameId, force });
+  let activeLang = lang;
+  if (!activeLang) {
+    try {
+      const saved = localStorage.getItem("newgameplus_language") || "es";
+      activeLang = saved.toLowerCase().startsWith("en") ? "en" : "es";
+    } catch {
+      activeLang = "es";
+    }
+  }
+  const key = `${gameId}::${activeLang}`;
+  if (!force) {
+    const pending = inFlightGameDetails.get(key);
+    if (pending) return pending;
+  }
+  const req = invoke<import("../types").GameDetailsPayload>("fetch_game_details", {
+    gameId,
+    force,
+    lang: activeLang,
+  }).finally(() => {
+    if (inFlightGameDetails.get(key) === req) {
+      inFlightGameDetails.delete(key);
+    }
+  });
+  inFlightGameDetails.set(key, req);
+  return req;
 }
 
 export async function saveUserReview(
@@ -1133,4 +1188,29 @@ export async function stopEdenRoom(): Promise<void> {
 
 export async function getEdenRoomStatus(): Promise<import("../types").EdenHostRoomStatus> {
   return invoke<import("../types").EdenHostRoomStatus>("get_eden_room_status");
+}
+
+export interface MetadataBackfillProgressEvent {
+  current: number;
+  total: number;
+  game_name: string;
+  updated: number;
+}
+
+export interface BackfillMetadataResult {
+  checked: number;
+  updated: number;
+  remaining: number;
+}
+
+export async function backfillMissingMetadata(): Promise<BackfillMetadataResult> {
+  return invoke<BackfillMetadataResult>("backfill_missing_metadata");
+}
+
+export function onMetadataBackfillProgress(
+  callback: (ev: MetadataBackfillProgressEvent) => void
+): Promise<() => void> {
+  return listen<MetadataBackfillProgressEvent>("metadata-backfill-progress", (e) =>
+    callback(e.payload)
+  );
 }

@@ -389,6 +389,7 @@ if let Some(eg) = existing {
             rom_mtime: file_mtime_secs(std::path::Path::new(&rom_path)),
             added_at: crate::scanner::roms::file_created_secs(std::path::Path::new(&rom_path)),
             manual_exe: false,
+            players: None,
             });
         }
     }
@@ -520,6 +521,7 @@ pub fn scan_installed_riot_games(
             rom_mtime: file_mtime_secs(std::path::Path::new(&rom_path)),
             added_at: crate::scanner::roms::file_created_secs(std::path::Path::new(&rom_path)),
             manual_exe: false,
+            players: None,
         });
     }
 
@@ -646,6 +648,7 @@ pub fn scan_installed_epic_games(
             rom_mtime: file_mtime_secs(std::path::Path::new(&rom_path)),
             added_at: crate::scanner::roms::file_created_secs(std::path::Path::new(&rom_path)),
             manual_exe: false,
+            players: None,
         });
     }
 
@@ -765,6 +768,7 @@ if let Some(eg) = existing {
             rom_mtime: file_mtime_secs(std::path::Path::new(&rom_path)),
             added_at: crate::scanner::roms::file_created_secs(std::path::Path::new(&rom_path)),
             manual_exe: false,
+            players: None,
             });
         }
     }
@@ -851,10 +855,10 @@ pub fn scan_all_installed_pc_games(
         }
     }
 
-    // Preserve manually-associated PC games: drop auto-detected duplicates by name
+    // Preserve manually-associated native/PC games regardless of assigned console
     let manual_existing: Vec<Game> = existing_games
         .iter()
-        .filter(|g| g.manual_exe && g.platform == "PC")
+        .filter(|g| g.manual_exe)
         .cloned()
         .collect();
     let mut result = Vec::new();

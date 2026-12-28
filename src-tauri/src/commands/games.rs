@@ -109,54 +109,67 @@ pub fn update_game_core(game_id: String, core_name: String) -> Result<(), String
 }
 
 #[tauri::command]
-pub fn launch_game(app: tauri::AppHandle, rom_path: String) -> Result<String, String> {
-    launch_game_runner(app, rom_path)
+pub async fn launch_game(app: tauri::AppHandle, rom_path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || launch_game_runner(app, rom_path))
+        .await
+        .map_err(|e| format!("Error interno al lanzar juego: {}", e))?
 }
 
 #[tauri::command]
-pub fn get_cover_data_uri(path: String) -> Option<String> {
-    // Solo dentro de data/ o binaries/: sin oráculo de lectura arbitraria.
-    // ponytail: starts_with léxico (sin canonicalize, que falla si el archivo
-    // se borra entre medias); basta porque el llamante es nuestro frontend.
-    let p = Path::new(&path);
-    let data = crate::state::storage::get_data_dir();
-    let bins = crate::state::storage::get_binaries_dir();
-    if !(p.starts_with(&data) || p.starts_with(&bins)) {
-        return None;
-    }
-    // Tope 10 MB: una carátula nunca debería pesar eso.
-    if p.metadata()
-        .map(|m| m.len() > 10 * 1024 * 1024)
-        .unwrap_or(true)
-    {
-        return None;
-    }
-    let data = fs::read(&path).ok()?;
-    let mime = if data.starts_with(b"\x89PNG") {
-        "image/png"
-    } else if data.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        "image/jpeg"
-    } else if data.starts_with(b"RIFF") && data.len() > 12 && &data[8..12] == b"WEBP" {
-        "image/webp"
-    } else if data.starts_with(b"GIF87a") || data.starts_with(b"GIF89a") {
-        "image/gif"
-    } else {
-        let ext = Path::new(&path)
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("png");
-        match ext.to_lowercase().as_str() {
-            "jpg" | "jpeg" => "image/jpeg",
-            "webp" => "image/webp",
-            "gif" => "image/gif",
-            _ => "image/png",
+pub async fn get_cover_data_uri(path: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        // Solo dentro de data/ o binaries/: sin oráculo de lectura arbitraria.
+        // ponytail: starts_with léxico (sin canonicalize, que falla si el archivo
+        // se borra entre medias); basta porque el llamante es nuestro frontend.
+        let p = Path::new(&path);
+        let data = crate::state::storage::get_data_dir();
+        let bins = crate::state::storage::get_binaries_dir();
+        if !(p.starts_with(&data) || p.starts_with(&bins)) {
+            return None;
         }
-    };
-    Some(format!("data:{};base64,{}", mime, base64_encode(&data)))
+        // Tope 10 MB: una carátula nunca debería pesar eso.
+        if p.metadata()
+            .map(|m| m.len() > 10 * 1024 * 1024)
+            .unwrap_or(true)
+        {
+            return None;
+        }
+        let data = fs::read(&path).ok()?;
+        let mime = if data.starts_with(b"\x89PNG") {
+            "image/png"
+        } else if data.starts_with(&[0xFF, 0xD8, 0xFF]) {
+            "image/jpeg"
+        } else if data.starts_with(b"RIFF") && data.len() > 12 && &data[8..12] == b"WEBP" {
+            "image/webp"
+        } else if data.starts_with(b"GIF87a") || data.starts_with(b"GIF89a") {
+            "image/gif"
+        } else {
+            let ext = Path::new(&path)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("png");
+            match ext.to_lowercase().as_str() {
+                "jpg" | "jpeg" => "image/jpeg",
+                "webp" => "image/webp",
+                "gif" => "image/gif",
+                _ => "image/png",
+            }
+        };
+        Some(format!("data:{};base64,{}", mime, base64_encode(&data)))
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[tauri::command]
-pub fn get_game_metadata(rom_path: String) -> Result<Option<GameMetadata>, String> {
+pub async fn get_game_metadata(rom_path: String) -> Result<Option<GameMetadata>, String> {
+    tauri::async_runtime::spawn_blocking(move || get_game_metadata_sync(rom_path))
+        .await
+        .map_err(|e| format!("Error interno al leer metadatos: {}", e))?
+}
+
+fn get_game_metadata_sync(rom_path: String) -> Result<Option<GameMetadata>, String> {
     let path = Path::new(&rom_path);
     if !path.exists() {
         return Err(format!("ROM no encontrada: {}", rom_path));
@@ -305,10 +318,36 @@ pub fn clear_pc_exe(game_id: String) -> Result<Game, String> {
 }
 
 #[tauri::command]
+pub fn update_game_platform(
+    app: tauri::AppHandle,
+    game_id: String,
+    platform: String,
+) -> Result<Game, String> {
+    use tauri::Emitter;
+    let normalized = platform.trim().to_uppercase();
+    if normalized.is_empty() {
+        return Err("La consola no puede estar vacía".into());
+    }
+    let mut state = lock_state();
+    let game = state
+        .games
+        .iter_mut()
+        .find(|g| g.id == game_id)
+        .ok_or_else(|| format!("Juego con ID {} no encontrado", game_id))?;
+    game.platform = normalized;
+    game.manual_exe = true;
+    let updated = game.clone();
+    save_state(&state);
+    let _ = app.emit("covers-updated", ());
+    Ok(updated)
+}
+
+#[tauri::command]
 pub fn add_manual_pc_game(
     app: tauri::AppHandle,
     exe_path: String,
     name: Option<String>,
+    platform: Option<String>,
 ) -> Result<Game, String> {
     let path = std::path::Path::new(&exe_path);
     if !path.exists() || !path.is_file() {
@@ -323,6 +362,11 @@ pub fn add_manual_pc_game(
         return Err("Solo se permiten .exe, .lnk, .bat o .cmd".into());
     }
 
+    let resolved_platform = platform
+        .map(|s| s.trim().to_uppercase())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "PC".into());
+
     let derived_name = name
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
@@ -332,21 +376,41 @@ pub fn add_manual_pc_game(
                 .and_then(|s| s.to_str())
                 .unwrap_or("PC Game")
                 .trim();
-            let lower = stem.to_lowercase();
-            let generic = matches!(
-                lower.as_str(),
-                "game" | "launcher" | "start" | "play" | "client" | "shipping"
-            );
-            if generic {
-                path.parent()
-                    .and_then(|p| p.file_name())
-                    .and_then(|n| n.to_str())
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| stem.to_string())
-            } else {
-                stem.to_string()
+            let parent_name = path
+                .parent()
+                .and_then(|p| p.file_name())
+                .and_then(|n| n.to_str())
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
+
+            let use_parent = parent_name.is_some_and(|p| {
+                let pl = p.to_lowercase();
+                !crate::scanner::pc::is_pc_folder_name(p)
+                    && crate::scanner::pc::console_platform_from_folder_name(p).is_none()
+                    && !matches!(
+                        pl.as_str(),
+                        "bin"
+                            | "binaries"
+                            | "win64"
+                            | "win32"
+                            | "x64"
+                            | "x86"
+                            | "desktop"
+                            | "downloads"
+                            | "escritorio"
+                            | "descargas"
+                            | "program files"
+                            | "program files (x86)"
+                    )
+            });
+
+            if use_parent {
+                let cleaned = crate::scanner::pc::clean_folder_title(parent_name.unwrap());
+                if !cleaned.is_empty() {
+                    return cleaned;
+                }
             }
+            stem.to_string()
         });
 
     let mut state = lock_state();
@@ -366,7 +430,7 @@ pub fn add_manual_pc_game(
     let game = Game {
         id: format!("pc_manual_{}", ts),
         name: derived_name.clone(),
-        platform: "PC".into(),
+        platform: resolved_platform,
         rom_path: exe_path,
         core_name: "pc".into(),
         cover_path: None,
@@ -388,12 +452,15 @@ pub fn add_manual_pc_game(
             .ok()
             .map(|d| d.as_secs()),
         manual_exe: true,
+        players: None,
     };
 
     state.games.push(game.clone());
     save_state(&state);
+    drop(state);
     use tauri::Emitter;
     let _ = app.emit("covers-updated", ());
+    crate::metadata::enricher::spawn_background_enrichment(app.clone(), vec![game.id.clone()]);
     Ok(game)
 }
 #[tauri::command]
@@ -664,31 +731,48 @@ pub fn netplay_stop() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn fetch_game_details(
+pub async fn fetch_game_details(
     game_id: String,
     force: Option<bool>,
+    lang: Option<String>,
 ) -> Result<crate::metadata::game_info::GameDetailsPayload, String> {
-    let (title, platform) = {
-        let state = lock_state();
-        let game = state
-            .games
-            .iter()
-            .find(|g| g.id == game_id)
-            .ok_or_else(|| format!("Juego no encontrado: {}", game_id))?;
-        let title = game
-            .display_name
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or(&game.name)
-            .to_string();
-        (title, game.platform.clone())
-    };
-    Ok(crate::metadata::game_info::get_or_fetch_game_details(
-        &game_id,
-        &title,
-        &platform,
-        force.unwrap_or(false),
-    ))
+    tauri::async_runtime::spawn_blocking(move || {
+        let (title, platform) = {
+            let state = lock_state();
+            let game = state
+                .games
+                .iter()
+                .find(|g| g.id == game_id)
+                .ok_or_else(|| format!("Juego no encontrado: {}", game_id))?;
+            let title = game
+                .display_name
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(&game.name)
+                .to_string();
+            (title, game.platform.clone())
+        };
+        let force_val = force.unwrap_or(false);
+        let details = crate::metadata::game_info::get_or_fetch_game_details(
+            &game_id,
+            &title,
+            &platform,
+            force_val,
+            lang.as_deref(),
+        );
+        if let Some(ref players_val) = details.players {
+            let mut state = lock_state();
+            if let Some(g) = state.games.iter_mut().find(|g| g.id == game_id) {
+                if g.players.is_none() || force_val {
+                    g.players = Some(players_val.clone());
+                    save_state(&state);
+                }
+            }
+        }
+        Ok(details)
+    })
+    .await
+    .map_err(|e| format!("Error interno al consultar detalles: {}", e))?
 }
 
 #[tauri::command]
@@ -702,6 +786,17 @@ pub fn save_user_review(
         review,
         recommended,
     ))
+}
+
+#[tauri::command]
+pub async fn backfill_missing_metadata(
+    app: tauri::AppHandle,
+) -> Result<crate::metadata::enricher::BackfillMetadataResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::metadata::enricher::run_backfill_missing_metadata(app)
+    })
+    .await
+    .map_err(|e| format!("Error interno al completar metadatos: {}", e))?
 }
 
 #[tauri::command]

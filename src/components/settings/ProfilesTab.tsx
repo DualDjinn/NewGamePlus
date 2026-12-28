@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EditIcon } from "../icons";
+import { TitleTooltip } from "../TitleTooltip";
 import type { Game } from "../../types";
 
 export interface ProfilesTabProps {
@@ -49,8 +50,10 @@ export default function ProfilesTab({
   return (
     <div className="settings-tab-panel">
       <div className="settings-panel-header">
-        <h2>{t("settings.profiles.panelTitle")}</h2>
-        <p>{t("settings.profiles.panelDesc")}</p>
+        <h2 className="title-with-tooltip">
+          <span>{t("settings.profiles.panelTitle")}</span>
+          <TitleTooltip text={t("settings.profiles.panelDesc")} />
+        </h2>
       </div>
 
       {/* Perfil Actual y Switch */}

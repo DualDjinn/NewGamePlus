@@ -53,7 +53,7 @@ export default function PcExeTab() {
               <td style={{ padding: "6px 0" }}>{g.display_name || g.name}</td>
               <td style={{ padding: "6px 0", fontSize: 12, opacity: 0.7, wordBreak: "break-all" }}>
                 {g.rom_path}
-                {g.manual_exe ? "  ✓" : ""}
+                {g.manual_exe ? " (manual)" : ""}
               </td>
               <td style={{ padding: "6px 0", textAlign: "right", whiteSpace: "nowrap" }}>
                 <button disabled={busy === g.id} onClick={() => handleChange(g)}>

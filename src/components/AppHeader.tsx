@@ -7,14 +7,62 @@ import { getLocalizedGenreName } from "../lib/genreLocalization";
 import { PLATFORM_COLORS } from "../lib/platforms";
 import { ConsoleIcon } from "./ConsoleIcon";
 import { VinylPlayer } from "./VinylPlayer";
-import { GearIcon, SearchIcon, CloseIcon, CastIcon, MaximizeIcon, MinimizeIcon } from "./icons";
+import {
+  GearIcon,
+  SearchIcon,
+  CloseIcon,
+  VolumeIcon,
+  FilmIcon,
+  SlidersIcon,
+  MusicNoteIcon,
+  PaletteIcon,
+  MonitorIcon,
+  ImageIcon,
+  GamepadIcon,
+  FolderIcon,
+  DownloadIcon,
+  GlobeIcon,
+  TrophyIcon,
+  UserIcon,
+  WrenchIcon,
+  SparklesIcon,
+  SaveIcon,
+  RefreshIcon,
+  PlayIcon,
+  InfoIcon,
+  LockIcon,
+} from "./icons";
+
+function renderSettingsSearchIcon(icon: string) {
+  switch (icon) {
+    case "volume": return <VolumeIcon size={16} />;
+    case "film": return <FilmIcon size={16} />;
+    case "sliders": return <SlidersIcon size={16} />;
+    case "music": return <MusicNoteIcon size={16} />;
+    case "palette": return <PaletteIcon size={16} />;
+    case "monitor": return <MonitorIcon size={16} />;
+    case "image": return <ImageIcon size={16} />;
+    case "gamepad": return <GamepadIcon size={16} />;
+    case "folder": return <FolderIcon size={16} />;
+    case "download": return <DownloadIcon size={16} />;
+    case "globe": return <GlobeIcon size={16} />;
+    case "trophy": return <TrophyIcon size={16} />;
+    case "user": return <UserIcon size={16} />;
+    case "wrench": return <WrenchIcon size={16} />;
+    case "sparkles": return <SparklesIcon size={16} />;
+    case "save": return <SaveIcon size={16} />;
+    case "refresh": return <RefreshIcon size={16} />;
+    case "play": return <PlayIcon size={16} />;
+    case "info": return <InfoIcon size={16} />;
+    case "lock": return <LockIcon size={16} />;
+    default: return <GearIcon size={16} />;
+  }
+}
 import { useSocial } from "../context/SocialContext";
-import { useGameEditor } from "../context/GameEditorContext";
 import "./social/Social.css";
 
 export interface AppHeaderProps {
   section: Section;
-  setSection: Dispatch<SetStateAction<Section>>;
   layoutStyle: LayoutStyle;
   games: Game[];
   searchQuery: string;
@@ -31,20 +79,11 @@ export interface AppHeaderProps {
   filteredSettingsOptions: SettingsSearchOption[];
   handleSelectSettingsOption: (item: SettingsSearchOption) => void;
   settingsSearchInputRef: RefObject<HTMLInputElement | null>;
-  isFullscreen: boolean;
-  handleToggleFullscreen: () => void;
-  setCastModalOpen: Dispatch<SetStateAction<boolean>>;
-  currentProfile: string;
-  profiles: string[];
-  handleProfileSwitch: (name: string) => void;
-  profileDropdownOpen: boolean;
-  setProfileDropdownOpen: Dispatch<SetStateAction<boolean>>;
 }
 
 // ponytail: extraído de App.tsx sin cambios de lógica; solo recibe props.
 export default function AppHeader(props: AppHeaderProps) {
   const { t, i18n } = useTranslation();
-  const { openEdenRooms, isEdenRoomsOpen } = useGameEditor();
 
   const {
     profile: socialProfile,
@@ -77,32 +116,13 @@ export default function AppHeader(props: AppHeaderProps) {
     </button>
   );
 
-  const edenRoomsTriggerBtn = (
-    <button
-      type="button"
-      className={`social-header-btn ${isEdenRoomsOpen ? "active" : ""}`}
-      onClick={() => openEdenRooms(null)}
-      title="Salas Switch (Eden LAN / Online)"
-      aria-label="Salas Switch (Eden LAN / Online)"
-    >
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10" />
-        <line x1="2" y1="12" x2="22" y2="12" />
-        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-      </svg>
-    </button>
-  );
-
   const {
-    section, setSection, layoutStyle, games,
+    section, layoutStyle, games,
     searchQuery, setSearchQuery, searchDropdownOpen, setSearchDropdownOpen,
     navbarSearchResults, searchInputRef, setSelectedGame,
     settingsSearchQuery, setSettingsSearchQuery,
     settingsSearchDropdownOpen, setSettingsSearchDropdownOpen,
     filteredSettingsOptions, handleSelectSettingsOption, settingsSearchInputRef,
-    isFullscreen, handleToggleFullscreen, setCastModalOpen,
-    currentProfile, profiles, handleProfileSwitch,
-    profileDropdownOpen, setProfileDropdownOpen,
   } = props;
 
   return (
@@ -175,7 +195,7 @@ export default function AppHeader(props: AppHeaderProps) {
                         onClick={() => handleSelectSettingsOption(item)}
                       >
                         <div className="app-settings-search-item-icon">
-                          {item.icon}
+                          {renderSettingsSearchIcon(item.icon)}
                         </div>
                         <div className="app-navbar-search-item-info">
                           <div className="app-settings-search-title-row">
@@ -311,86 +331,8 @@ export default function AppHeader(props: AppHeaderProps) {
       </div>
 
       <div className="app-header-right">
-        {layoutStyle === "immersive" || layoutStyle === "arcade" ? (
-          <>
-            <VinylPlayer games={games} mode="navbar" />
-            {edenRoomsTriggerBtn}
-            {socialTriggerBtn}
-          </>
-        ) : (
-          <div className="app-header-actions">
-            {edenRoomsTriggerBtn}
-            {socialTriggerBtn}
-            <button
-              type="button"
-              className="app-fullscreen-btn"
-              onClick={handleToggleFullscreen}
-              title={isFullscreen ? `${t("common.exitFullscreen")} (F11)` : `${t("common.fullscreen")} (F11)`}
-              aria-label={t("common.fullscreen")}
-            >
-              {isFullscreen ? <MinimizeIcon /> : <MaximizeIcon />}
-            </button>
-
-            <button
-              type="button"
-              className="app-cast-btn"
-              onClick={() => setCastModalOpen(true)}
-              title={t("cast.title")}
-              aria-label={t("cast.title")}
-            >
-              <CastIcon />
-              <span className="app-cast-btn-label">{t("sidebar.cast")}</span>
-            </button>
-
-            <div className="app-profile-wrap">
-              <div
-                className="app-profile"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setProfileDropdownOpen((v) => !v);
-                }}
-                title={`${t("settings.tabs.profiles")}: ${currentProfile}`}
-              >
-                {socialProfile?.avatar_url ? (
-                  <img
-                    src={socialProfile.avatar_url}
-                    alt={currentProfile}
-                    className="app-profile-img"
-                  />
-                ) : (
-                  currentProfile.charAt(0).toUpperCase()
-                )}
-              </div>
-              {profileDropdownOpen && (
-                <div className="app-profile-dropdown" onClick={(e) => e.stopPropagation()}>
-                  <div className="app-profile-dropdown-header">{t("settings.tabs.profiles")}</div>
-                  {profiles.map((p) => (
-                    <button
-                      key={p}
-                      className={`app-profile-dropdown-item ${p === currentProfile ? "active" : ""}`}
-                      onClick={() => {
-                        handleProfileSwitch(p);
-                        setProfileDropdownOpen(false);
-                      }}
-                    >
-                      {p === currentProfile ? "● " : ""}{p}
-                    </button>
-                  ))}
-                  <div className="app-profile-dropdown-divider" />
-                  <button
-                    className="app-profile-dropdown-item"
-                    onClick={() => {
-                      setSection("settings");
-                      setProfileDropdownOpen(false);
-                    }}
-                  >
-                    <GearIcon /> {t("sidebar.settings")}
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+        <VinylPlayer games={games} mode="navbar" />
+        {socialTriggerBtn}
       </div>
     </header>
   );

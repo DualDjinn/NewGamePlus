@@ -129,8 +129,7 @@
 .app-main {
   flex: 1;
   min-width: 0;
-  margin-left: 220px;
-  transition: margin-left 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  margin-left: 68px;
   background-color: var(--bg-main);
   background-image: var(--bg-ambient-1), var(--bg-ambient-2);
   background-attachment: fixed;
@@ -140,42 +139,13 @@
   position: relative;
 }
 
-.app.sidebar-collapsed .app-main {
-  margin-left: 60px;
-}
-
-/* ============================================================
-   ESTILO INMERSIVO & ARCADE: APP LAYOUT OVERRIDES
-   ============================================================ */
-[data-layout-style="immersive"] .sidebar,
-[data-layout-style="arcade"] .sidebar {
-  width: 60px !important;
-}
-
-[data-layout-style="immersive"] .sidebar-nav a,
-[data-layout-style="immersive"] .sidebar-settings,
-[data-layout-style="arcade"] .sidebar-nav a,
-[data-layout-style="arcade"] .sidebar-settings {
-  justify-content: center !important;
-  padding: 12px 0 !important;
-}
-
-[data-layout-style="immersive"] .sidebar-logo,
-[data-layout-style="arcade"] .sidebar-logo {
-  font-size: 18px !important;
-  padding: 22px 0 !important;
-  text-align: center !important;
-  letter-spacing: 1px !important;
-  cursor: default !important;
-}
-
-[data-layout-style="immersive"] .app-main,
-[data-layout-style="arcade"] .app-main {
-  margin-left: 60px !important;
-}
-
 .app:not(:has(.sidebar)) .app-main {
-  margin-left: 0 !important;
+  margin-left: 0;
+}
+
+.app:has(.bento-shell) .app-main,
+.app:has(.bento-stats-standalone) .app-main,
+.app:has(.bento-library-standalone) .app-main {
   overflow: hidden;
 }
 
@@ -184,9 +154,10 @@
 }
 
 [data-layout-style="immersive"] .app-header,
-[data-layout-style="arcade"] .app-header {
-  background: rgba(10, 12, 18, 0.65) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+[data-layout-style="arcade"] .app-header,
+[data-layout-style="bento"] .app-header {
+  background: rgba(10, 12, 18, 0.65);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 [data-layout-style="immersive"] .category-row {

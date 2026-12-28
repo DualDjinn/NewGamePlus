@@ -1,5 +1,6 @@
 pub mod arcade;
 pub mod curated;
+pub mod enricher;
 pub mod game_info;
 pub mod headers;
 pub mod libretro;

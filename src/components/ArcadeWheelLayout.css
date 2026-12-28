@@ -1040,11 +1040,48 @@
   letter-spacing: 0.3px;
 }
 
-.osu-search-input-box {
-  position: relative;
-  width: 100%;
+.osu-search-input-row {
   display: flex;
   align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.osu-search-input-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.osu-search-random-btn {
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  background: linear-gradient(135deg, #0284c7, #0ea5e9);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.28);
+  transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease;
+}
+
+.osu-search-random-btn:hover {
+  filter: brightness(1.1);
+  box-shadow: 0 6px 18px rgba(14, 165, 233, 0.42);
+  transform: translateY(-1px);
+}
+
+.osu-search-random-btn:active {
+  transform: translateY(0);
 }
 
 .osu-search-input {

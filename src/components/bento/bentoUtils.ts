@@ -1,5 +1,6 @@
 import type { Game, GameAchievementProgress, PlaySession } from "../../types";
 import { getGameAssetUrl, resolveSharedGameVideoUrl } from "../../lib/gameAssets";
+import { isSwitchGame } from "../../lib/edenRooms";
 
 export async function resolveGameVideoUrl(game: Game): Promise<string | null> {
   return resolveSharedGameVideoUrl(game);
@@ -12,6 +13,132 @@ export const DONUT_PALETTE = [
   "#38bdf8", // sky cyan
   "#34d399", // emerald
 ];
+
+export type BentoMultiplayerMode = "eden" | "netplay" | "remote_coop";
+
+export interface BentoMultiplayerInfo {
+  mode: BentoMultiplayerMode;
+  label: string;
+  shortLabel: string;
+  /** True only when real metadata (`players` from ScreenScraper / Steam) confirms 2+ players. */
+  confirmedMultiplayer: boolean;
+  /** True when real metadata explicitly confirms 1 player only. */
+  confirmedSingleplayer: boolean;
+  /** Normalized display value for Technical Sheet (e.g. "1 jugador", "1-4", "Multijugador"). */
+  playersLabel: string | null;
+  /** Compact badge label for cards (ONLY set when `confirmedMultiplayer` is true). */
+  badgeLabel: string | null;
+  title: string;
+}
+
+const NON_RETROARCH_NETPLAY_PLATFORMS = new Set([
+  "3DS",
+  "SWITCH",
+  "SWITCH2",
+  "PS2",
+  "PS3",
+  "PS4",
+  "GAMECUBE",
+  "WII",
+  "XBOX",
+  "XBOX360",
+  "PC",
+  "WINDOWS",
+  "NATIVE",
+]);
+
+/** Returns true when `players` metadata (e.g. "1-2", "1-4", "2+", "Multijugador", "Co-op") confirms 2+ players. */
+export function isConfirmedMultiplayer(players?: string | null): boolean {
+  if (!players) return false;
+  const trimmed = players.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.includes("multi") ||
+    lower.includes("co-op") ||
+    lower.includes("coop") ||
+    lower.includes("pvp") ||
+    lower.includes("online")
+  ) {
+    return true;
+  }
+  const nums = trimmed.match(/\d+/g)?.map(Number).filter((n) => Number.isFinite(n)) ?? [];
+  if (nums.length === 0) return false;
+  return Math.max(...nums) >= 2;
+}
+
+/** Returns true when `players` metadata explicitly confirms single-player only (e.g. "1"). */
+export function isConfirmedSingleplayer(players?: string | null): boolean {
+  if (!players) return false;
+  const trimmed = players.trim();
+  if (!trimmed || isConfirmedMultiplayer(trimmed)) return false;
+  const lower = trimmed.toLowerCase();
+  if (lower.includes("single") || lower === "1 jugador" || lower === "1 player") {
+    return true;
+  }
+  const nums = trimmed.match(/\d+/g)?.map(Number).filter((n) => Number.isFinite(n)) ?? [];
+  return nums.length > 0 && Math.max(...nums) === 1;
+}
+
+export function getBentoMultiplayerInfo(
+  game: Game,
+  detailsPlayers?: string | null
+): BentoMultiplayerInfo {
+  const rawPlayers = game.players?.trim() || detailsPlayers?.trim() || null;
+  const confirmedMultiplayer = isConfirmedMultiplayer(rawPlayers);
+  const confirmedSingleplayer = isConfirmedSingleplayer(rawPlayers);
+  const playersLabel = confirmedSingleplayer
+    ? "1 jugador"
+    : rawPlayers
+      ? /^\d+(-\d+)?\+?$/.test(rawPlayers)
+        ? `${rawPlayers} jugadores`
+        : rawPlayers
+      : null;
+
+  if (isSwitchGame(game)) {
+    return {
+      mode: "eden",
+      label: "Salas Online / LAN",
+      shortLabel: "Salas Online / LAN",
+      confirmedMultiplayer,
+      confirmedSingleplayer,
+      playersLabel,
+      badgeLabel: confirmedMultiplayer ? "Online / LAN" : null,
+      title: "Explorar salas públicas, conexión directa o crear sala LAN/Online de Switch",
+    };
+  }
+
+  const coreLower = (game.core_name || "").toLowerCase();
+  const platformUpper = (game.platform || "").toUpperCase();
+  const supportsRetroArchNetplay =
+    Boolean(game.core_name) &&
+    !["pc", "native", "windows"].includes(coreLower) &&
+    !NON_RETROARCH_NETPLAY_PLATFORMS.has(platformUpper);
+
+  if (supportsRetroArchNetplay) {
+    return {
+      mode: "netplay",
+      label: "Netplay",
+      shortLabel: "RetroArch Netplay",
+      confirmedMultiplayer,
+      confirmedSingleplayer,
+      playersLabel,
+      badgeLabel: confirmedMultiplayer ? "Netplay" : null,
+      title: "Jugar multijugador online por RetroArch Netplay",
+    };
+  }
+
+  return {
+    mode: "remote_coop",
+    label: "Remote Co-op",
+    shortLabel: "Remote Co-op",
+    confirmedMultiplayer,
+    confirmedSingleplayer,
+    playersLabel,
+    badgeLabel: confirmedMultiplayer ? "Multijugador" : null,
+    title: "Invitar amigos a jugar en modo cooperativo remoto (WebRTC)",
+  };
+}
 
 export function getGameTitle(game: Game): string {
   return game.display_name?.trim() || game.name;
@@ -28,6 +155,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   SMS: "Master System",
   GAMECUBE: "GameCube",
   SWITCH: "Switch",
+  SWITCH2: "Switch 2",
   DREAMCAST: "Dreamcast",
   PLAYSTATION: "PlayStation",
   SNES: "SNES",
@@ -186,10 +314,10 @@ export function computeBentoStats(games: Game[]): BentoStatsSummary {
   // If user has 0 recorded playtime, fall back to top favorites/recent games with equal visual slices
   const candidates =
     sortedByTime.length > 0
-      ? sortedByTime.slice(0, 5)
-      : [...games].filter((g) => g.favorite).slice(0, 5).length > 0
-        ? [...games].filter((g) => g.favorite).slice(0, 5)
-        : games.slice(0, 5);
+      ? sortedByTime.slice(0, 10)
+      : [...games].filter((g) => g.favorite).slice(0, 10).length > 0
+        ? [...games].filter((g) => g.favorite).slice(0, 10)
+        : games.slice(0, 10);
 
   const topBaseTotal =
     sortedByTime.length > 0
@@ -248,7 +376,7 @@ function startOfLocalDay(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
-function parseDateLikeMs(raw?: string | null): number | null {
+export function parseDateLikeMs(raw?: string | null): number | null {
   if (!raw) return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -485,4 +613,301 @@ export function formatRelativeDay(iso: string | null | undefined, now: Date = ne
   if (weeks < 8) return `hace ${weeks} sem.`;
   const months = Math.floor(diffDays / 30);
   return months === 1 ? "hace 1 mes" : `hace ${months} meses`;
+}
+
+/** Longest consecutive run of active days in an activity grid. */
+export function computeLongestStreak(grid: ActivityCell[]): number {
+  let best = 0;
+  let current = 0;
+  for (const cell of grid) {
+    if (cell.future) continue;
+    if (cell.level > 0) {
+      current += 1;
+      if (current > best) best = current;
+    } else {
+      current = 0;
+    }
+  }
+  return best;
+}
+
+export interface BentoWeekdayStat {
+  /** 0 = Lun .. 6 = Dom */
+  dayIndex: number;
+  label: string;
+  secs: number;
+  sessions: number;
+}
+
+export interface BentoTimeOfDayStat {
+  id: "morning" | "afternoon" | "evening" | "night";
+  label: string;
+  range: string;
+  secs: number;
+  sessions: number;
+}
+
+export interface BentoSessionInsights {
+  totalSessions: number;
+  avgSessionSecs: number;
+  longestSession: PlaySession | null;
+  weekdays: BentoWeekdayStat[];
+  timeOfDay: BentoTimeOfDayStat[];
+}
+
+const WEEKDAY_LABELS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+
+/** Computes session averages, longest session, weekday distribution, and time-of-day habits. */
+export function computeSessionInsights(sessions: PlaySession[]): BentoSessionInsights {
+  const weekdays: BentoWeekdayStat[] = WEEKDAY_LABELS.map((label, dayIndex) => ({
+    dayIndex,
+    label,
+    secs: 0,
+    sessions: 0,
+  }));
+
+  const timeOfDay: BentoTimeOfDayStat[] = [
+    { id: "morning", label: "Mañana", range: "06–12h", secs: 0, sessions: 0 },
+    { id: "afternoon", label: "Tarde", range: "12–19h", secs: 0, sessions: 0 },
+    { id: "evening", label: "Noche", range: "19–00h", secs: 0, sessions: 0 },
+    { id: "night", label: "Madrugada", range: "00–06h", secs: 0, sessions: 0 },
+  ];
+
+  let totalSessions = 0;
+  let totalSecs = 0;
+  let longestSession: PlaySession | null = null;
+
+  for (const s of sessions) {
+    if (!Number.isFinite(s.started_at) || s.secs <= 0) continue;
+    totalSessions += 1;
+    totalSecs += s.secs;
+    if (!longestSession || s.secs > longestSession.secs) {
+      longestSession = s;
+    }
+
+    const d = new Date(s.started_at * 1000);
+    const isoDay = (d.getDay() + 6) % 7; // Mon = 0 .. Sun = 6
+    weekdays[isoDay].secs += s.secs;
+    weekdays[isoDay].sessions += 1;
+
+    const hour = d.getHours();
+    const bucketIdx = hour >= 6 && hour < 12 ? 0 : hour >= 12 && hour < 19 ? 1 : hour >= 19 ? 2 : 3;
+    timeOfDay[bucketIdx].secs += s.secs;
+    timeOfDay[bucketIdx].sessions += 1;
+  }
+
+  return {
+    totalSessions,
+    avgSessionSecs: totalSessions > 0 ? Math.round(totalSecs / totalSessions) : 0,
+    longestSession,
+    weekdays,
+    timeOfDay,
+  };
+}
+
+export interface BentoDecadeStat {
+  decade: number;
+  label: string;
+  count: number;
+  secs: number;
+}
+
+/** Groups games by release decade (e.g. 1980s, 1990s, 2000s, 2010s, 2020s). */
+export function computeDecadeBreakdown(games: Game[]): BentoDecadeStat[] {
+  const byDecade = new Map<number, { count: number; secs: number }>();
+  for (const g of games) {
+    const year = g.release_year;
+    if (!year || year < 1970 || year > 2039) continue;
+    const decade = Math.floor(year / 10) * 10;
+    const cur = byDecade.get(decade) ?? { count: 0, secs: 0 };
+    cur.count += 1;
+    cur.secs += Math.max(0, g.play_time_secs ?? 0);
+    byDecade.set(decade, cur);
+  }
+  return Array.from(byDecade.entries())
+    .map(([decade, v]) => ({
+      decade,
+      label: `${decade}s`,
+      count: v.count,
+      secs: v.secs,
+    }))
+    .sort((a, b) => a.decade - b.decade);
+}
+
+export interface BentoAchievementGameProgress {
+  raGameId: number;
+  gameTitle: string;
+  consoleName: string;
+  iconUrl: string;
+  unlocked: number;
+  total: number;
+  completionPct: number;
+}
+
+/** Extracts games with achievements in progress (1%..99%) closest to 100% completion. */
+export function extractClosestAchievements(
+  progressList: GameAchievementProgress[],
+  limit = 4
+): BentoAchievementGameProgress[] {
+  return progressList
+    .filter((p) => p.total > 0 && p.unlocked > 0 && p.unlocked < p.total)
+    .map((p) => ({
+      raGameId: p.ra_game_id,
+      gameTitle: p.game_title,
+      consoleName: p.console_name,
+      iconUrl: p.icon_url,
+      unlocked: p.unlocked,
+      total: p.total,
+      completionPct: Math.min(99, Math.round((p.unlocked / p.total) * 100)),
+    }))
+    .sort((a, b) => b.completionPct - a.completionPct || b.unlocked - a.unlocked)
+    .slice(0, limit);
+}
+
+/** Computes total earned RetroAchievements points and mastered (100%) game count. */
+export function computeAchievementTotals(progressList: GameAchievementProgress[]): {
+  earnedPoints: number;
+  masteredCount: number;
+} {
+  let earnedPoints = 0;
+  let masteredCount = 0;
+  for (const p of progressList) {
+    if (p.total > 0 && p.unlocked >= p.total) {
+      masteredCount += 1;
+    }
+    for (const ach of p.achievements || []) {
+      if (ach.date_earned || ach.date_earned_hardcore) {
+        earnedPoints += ach.points || 0;
+      }
+    }
+  }
+  return { earnedPoints, masteredCount };
+}
+
+export interface BentoDayGameEntry {
+  game: Game;
+  secs: number;
+  sessions: number;
+  approx: boolean;
+}
+
+export interface BentoDayActivityDetail {
+  dateKey: string;
+  totalSecs: number;
+  games: BentoDayGameEntry[];
+  achievements: RecentAchievementItem[];
+}
+
+/**
+ * Indexes per-day activity (games played with durations + unlocked RetroAchievements)
+ * keyed by local `YYYY-MM-DD` date string so calendar cells can show rich breakdowns.
+ */
+export function buildDayActivityMap(
+  sessions: PlaySession[],
+  games: Game[],
+  achProgress: GameAchievementProgress[]
+): Map<string, BentoDayActivityDetail> {
+  const gamesById = new Map<string, Game>();
+  for (const g of games) gamesById.set(g.id, g);
+
+  const byDay = new Map<
+    string,
+    {
+      totalSecs: number;
+      gamesMap: Map<string, BentoDayGameEntry>;
+      achievements: RecentAchievementItem[];
+    }
+  >();
+
+  const getOrCreate = (key: string) => {
+    let entry = byDay.get(key);
+    if (!entry) {
+      entry = { totalSecs: 0, gamesMap: new Map(), achievements: [] };
+      byDay.set(key, entry);
+    }
+    return entry;
+  };
+
+  for (const s of sessions) {
+    if (!Number.isFinite(s.started_at) || s.secs <= 0) continue;
+    const key = toLocalDateKey(new Date(s.started_at * 1000));
+    const day = getOrCreate(key);
+    day.totalSecs += s.secs;
+    const game = gamesById.get(s.game_id);
+    if (!game) continue;
+    const existing = day.gamesMap.get(game.id);
+    if (existing) {
+      existing.secs += s.secs;
+      existing.sessions += 1;
+      existing.approx = false;
+    } else {
+      day.gamesMap.set(game.id, {
+        game,
+        secs: s.secs,
+        sessions: 1,
+        approx: false,
+      });
+    }
+  }
+
+  for (const g of games) {
+    const ms = parseDateLikeMs(g.last_played);
+    if (ms === null) continue;
+    const key = toLocalDateKey(new Date(ms));
+    const day = getOrCreate(key);
+    if (!day.gamesMap.has(g.id)) {
+      day.gamesMap.set(g.id, {
+        game: g,
+        secs: 0,
+        sessions: 0,
+        approx: true,
+      });
+    }
+  }
+
+  for (const progress of achProgress) {
+    for (const ach of progress.achievements || []) {
+      const hc = parseAchievementDate(ach.date_earned_hardcore);
+      const normal = parseAchievementDate(ach.date_earned);
+      const chosen = hc && normal ? (hc.ms >= normal.ms ? hc : normal) : hc || normal;
+      if (!chosen) continue;
+
+      const key = toLocalDateKey(new Date(chosen.ms));
+      const day = getOrCreate(key);
+      day.achievements.push({
+        id: `${progress.ra_game_id}:${ach.id}`,
+        raGameId: progress.ra_game_id,
+        title: ach.title,
+        description: ach.description,
+        points: ach.points || 0,
+        badgeUrl: ach.badge_name
+          ? `https://media.retroachievements.org/Badge/${ach.badge_name}.png`
+          : null,
+        gameTitle: progress.game_title,
+        consoleName: progress.console_name,
+        hardcore: Boolean(hc),
+        earnedAt: chosen.iso,
+        earnedAtMs: chosen.ms,
+      });
+    }
+  }
+
+  const result = new Map<string, BentoDayActivityDetail>();
+  for (const [dateKey, raw] of byDay.entries()) {
+    const dayGames = Array.from(raw.gamesMap.values()).sort(
+      (a, b) =>
+        b.secs - a.secs ||
+        Number(a.approx) - Number(b.approx) ||
+        getGameTitle(a.game).localeCompare(getGameTitle(b.game))
+    );
+    raw.achievements.sort((a, b) => b.earnedAtMs - a.earnedAtMs);
+    result.set(dateKey, {
+      dateKey,
+      totalSecs: raw.totalSecs,
+      games: dayGames,
+      achievements: raw.achievements,
+    });
+  }
+
+  return result;
 }

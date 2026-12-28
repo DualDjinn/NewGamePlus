@@ -632,7 +632,7 @@ export default function GameDetailModal({
             hasRACredentials={
               hasRACredentials &&
               !["pc", "native", "windows"].includes((currentGame.core_name || "").toLowerCase()) &&
-              !["PC", "WINDOWS", "NATIVE", "SWITCH", "PS3", "PS4", "WII", "3DS", "XBOX", "XBOX360"].includes(
+              !["PC", "WINDOWS", "NATIVE", "SWITCH", "SWITCH2", "PS3", "PS4", "WII", "3DS", "XBOX", "XBOX360"].includes(
                 (currentGame.platform || "").toUpperCase()
               )
             }

@@ -608,6 +608,7 @@ pub fn platform_extensions(platform: &str) -> &'static [&'static str] {
         "NDS" => &["nds", "ndsi", "dsi"],
         "3DS" => &["3ds", "3dscx", "cia", "cxi", "app", "cci"],
         "SWITCH" => &["nsp", "xci", "nsz", "xcz"],
+        "SWITCH2" => &["exe", "lnk"],
         "VB" => &["vb"],
         "MEGA_DRIVE" => &["md", "gen", "smd", "sg"],
         "SMS" => &["sms"],
@@ -639,7 +640,7 @@ pub fn platform_extensions(platform: &str) -> &'static [&'static str] {
 /// Plataformas que en GameFlix se ejecutan únicamente mediante ejecutables nativos /
 /// recompilaciones estáticas (.exe/.lnk) y nunca como ISOs emuladas.
 pub fn is_native_only_platform(platform: &str) -> bool {
-    matches!(platform, "PC" | "XBOX" | "XBOX360" | "PS4")
+    matches!(platform, "PC" | "XBOX" | "XBOX360" | "PS4" | "SWITCH2")
 }
 
 pub fn core_dll_name(core_name: &str) -> String {

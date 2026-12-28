@@ -455,7 +455,7 @@ export default function RemoteCoopModal(props: RemoteCoopModalProps) {
                   >
                     <code>{webLink}</code>
                     <span className={`info-copy-btn ${copiedLink ? "copied" : ""}`}>
-                      {copiedLink ? "Copiado ✓" : "Copiar"}
+                      {copiedLink ? "Copiado" : "Copiar"}
                     </span>
                   </div>
                 </div>
@@ -515,7 +515,7 @@ export default function RemoteCoopModal(props: RemoteCoopModalProps) {
                             </span>
                           </div>
                           <span className={`netplay-invite-send-btn ${isSelected ? "sent" : ""}`}>
-                            {isSelected ? "Seleccionado ✓" : "Elegir"}
+                            {isSelected ? "Seleccionado" : "Elegir"}
                           </span>
                         </button>
                       );

@@ -225,7 +225,7 @@ export const IngameMenu: React.FC = () => {
       setMappingSaved(true);
       setConfirmRelaunch(false);
     } catch (err: any) {
-      showStatus(`✕ Error al guardar mapeo: ${err?.toString() || err}`, "error");
+      showStatus(`Error al guardar mapeo: ${err?.toString() || err}`, "error");
     }
   };
 
@@ -247,7 +247,7 @@ export const IngameMenu: React.FC = () => {
         } catch {}
       }
     } catch (err: any) {
-      showStatus(`✕ Error al aplicar controles: ${err?.toString() || err}`, "error");
+      showStatus(`Error al aplicar controles: ${err?.toString() || err}`, "error");
     } finally {
       setRelaunching(false);
       setBusy(false);
@@ -360,9 +360,9 @@ export const IngameMenu: React.FC = () => {
       await saveSlot(slotNum);
       await refreshData();
       setConfirmOverwriteSlot(null);
-      showStatus(`✓ Partida guardada con éxito en Ranura ${slotNum}`, "success");
+      showStatus(`Partida guardada con éxito en Ranura ${slotNum}`, "success");
     } catch (err: any) {
-      showStatus(`✕ Error al guardar: ${err?.toString() || err}`, "error");
+      showStatus(`Error al guardar: ${err?.toString() || err}`, "error");
     } finally {
       setBusy(false);
       setBusySlot(null);
@@ -382,7 +382,7 @@ export const IngameMenu: React.FC = () => {
         await getCurrentWindow().hide();
       } catch {}
     } catch (err: any) {
-      showStatus(`✕ Error al cargar: ${err?.toString() || err}`, "error");
+      showStatus(`Error al cargar: ${err?.toString() || err}`, "error");
     } finally {
       setBusy(false);
       setBusySlot(null);
@@ -397,9 +397,9 @@ export const IngameMenu: React.FC = () => {
       await deleteSlot(game.game_id, file);
       await refreshData();
       setConfirmDeleteSlot(null);
-      showStatus(`✓ Partida de la Ranura ${slotNum} eliminada`, "info");
+      showStatus(`Partida de la Ranura ${slotNum} eliminada`, "info");
     } catch (err: any) {
-      showStatus(`✕ Error al eliminar: ${err?.toString() || err}`, "error");
+      showStatus(`Error al eliminar: ${err?.toString() || err}`, "error");
     } finally {
       setBusy(false);
       setBusySlot(null);
@@ -479,7 +479,7 @@ export const IngameMenu: React.FC = () => {
         await getCurrentWindow().hide();
       } catch {}
     } catch (err: any) {
-      showStatus(`✕ Error al reiniciar: ${err?.toString() || err}`, "error");
+      showStatus(`Error al reiniciar: ${err?.toString() || err}`, "error");
     } finally {
       setRelaunching(false);
       setBusy(false);
@@ -881,7 +881,7 @@ export const IngameMenu: React.FC = () => {
                       onClick={handleApplySeamless}
                       disabled={busy}
                     >
-                      {relaunching ? "Aplicando..." : "⚡ Aplicar sin perder progreso"}
+                      {relaunching ? "Aplicando..." : "Aplicar sin perder progreso"}
                     </button>
                     <button
                       type="button"

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { changeAppLanguage } from "../../i18n";
-import { LibraryIcon, MaximizeIcon, PlayIcon } from "../icons";
+import { MaximizeIcon, PlayIcon } from "../icons";
+import { TitleTooltip } from "../TitleTooltip";
 import { ConsoleIcon } from "../ConsoleIcon";
 import type { LayoutStyle } from "../../types";
 
@@ -74,7 +75,7 @@ export interface AppearanceTabProps {
 export default function AppearanceTab({
   theme = "gold",
   onThemeChange,
-  layoutStyle = "classic",
+  layoutStyle = "bento",
   onLayoutStyleChange,
   splashEnabled = true,
   onSplashEnabledChange,
@@ -106,8 +107,10 @@ export default function AppearanceTab({
   return (
     <div className="settings-tab-panel">
       <div className="settings-panel-header">
-        <h2>{t("settings.tabs.appearance")}</h2>
-        <p>{t("settings.appearance.headerDesc")}</p>
+        <h2 className="title-with-tooltip">
+          <span>{t("settings.tabs.appearance")}</span>
+          <TitleTooltip text={t("settings.appearance.headerDesc")} />
+        </h2>
       </div>
 
       {/* Selector de Estilos de Diseño */}
@@ -117,21 +120,6 @@ export default function AppearanceTab({
           {t("settings.appearance.layoutDesc")}
         </p>
         <div className="settings-themes-grid">
-          <button
-            type="button"
-            className={`settings-theme-card ${layoutStyle === "classic" ? "active" : ""}`}
-            onClick={() => onLayoutStyleChange?.("classic")}
-          >
-            <div className="settings-theme-preview settings-layout-preview settings-layout-preview--classic">
-              <LibraryIcon />
-            </div>
-            <div className="settings-theme-info">
-              <span className="settings-theme-name">
-                {t("settings.appearance.layoutClassic", "Estilo Clásico (Cards)")}
-              </span>
-            </div>
-          </button>
-
           <button
             type="button"
             className={`settings-theme-card ${layoutStyle === "immersive" ? "active" : ""}`}

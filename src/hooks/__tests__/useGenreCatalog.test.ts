@@ -54,7 +54,7 @@ describe("useGenreCatalog", () => {
     const { result } = renderHook(() =>
       useGenreCatalog({
         games: mockGames,
-        section: "genres",
+        section: "library",
         sortGames,
         recentlyPlayed: [],
       })
@@ -75,7 +75,7 @@ describe("useGenreCatalog", () => {
     const { result } = renderHook(() =>
       useGenreCatalog({
         games: mockGames,
-        section: "genre",
+        section: "library",
         sortGames,
         recentlyPlayed: [],
       })
@@ -93,7 +93,7 @@ describe("useGenreCatalog", () => {
     const { result } = renderHook(() =>
       useGenreCatalog({
         games: mockGames,
-        section: "genre",
+        section: "library",
         sortGames,
         recentlyPlayed: [],
       })
@@ -113,7 +113,7 @@ describe("useGenreCatalog", () => {
     const { result } = renderHook(() =>
       useGenreCatalog({
         games: mockGames,
-        section: "genres",
+        section: "library",
         sortGames,
         recentlyPlayed: [],
       })

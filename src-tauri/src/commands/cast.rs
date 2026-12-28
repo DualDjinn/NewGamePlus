@@ -135,7 +135,13 @@ pub fn open_wireless_display() -> Result<(), String> {
 
 /// Escanea dispositivos en la red local mediante SSDP (UPnP) y la tabla ARP
 #[tauri::command]
-pub fn discover_lan_devices() -> Result<Vec<LanDevice>, String> {
+pub async fn discover_lan_devices() -> Result<Vec<LanDevice>, String> {
+    tauri::async_runtime::spawn_blocking(discover_lan_devices_sync)
+        .await
+        .map_err(|e| format!("Error escaneando dispositivos LAN: {}", e))?
+}
+
+fn discover_lan_devices_sync() -> Result<Vec<LanDevice>, String> {
     let mut devices = Vec::new();
     let mut seen_ips = HashSet::new();
 
@@ -372,7 +378,13 @@ pub fn stop_sunshine() -> Result<String, String> {
 
 /// Ejecuta el script setup-sunshine.ps1 para descargar Sunshine Portable en 1 clic
 #[tauri::command]
-pub fn download_sunshine_portable() -> Result<String, String> {
+pub async fn download_sunshine_portable() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(download_sunshine_portable_sync)
+        .await
+        .map_err(|e| format!("Error descargando Sunshine: {}", e))?
+}
+
+fn download_sunshine_portable_sync() -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;

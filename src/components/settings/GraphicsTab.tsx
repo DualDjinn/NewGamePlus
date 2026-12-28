@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { GraphicsSettings, StandaloneGraphicsSettings } from "../../lib/tauri";
 import type { GraphicsConsole } from "../../types";
 import { ConsoleIcon } from "../ConsoleIcon";
+import { TitleTooltip } from "../TitleTooltip";
 import { ImageIcon } from "../icons";
 
 export interface GraphicsTabProps {
@@ -87,8 +88,10 @@ export default function GraphicsTab({
   return (
     <div className="settings-tab-panel">
       <div className="settings-panel-header">
-        <h2>{t("settings.graphics.panelTitle")}</h2>
-        <p>{t("settings.graphics.panelDesc")}</p>
+        <h2 className="title-with-tooltip">
+          <span>{t("settings.graphics.panelTitle")}</span>
+          <TitleTooltip text={t("settings.graphics.panelDesc")} />
+        </h2>
       </div>
 
       {/* Sub-selector de consolas: Globales primero, luego consolas */}

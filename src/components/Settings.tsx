@@ -89,7 +89,7 @@ export default function Settings({
   games,
   theme = "gold",
   onThemeChange,
-  layoutStyle = "classic",
+  layoutStyle = "bento",
   onLayoutStyleChange,
   activeTab: propActiveTab,
   onActiveTabChange,

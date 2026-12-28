@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.1.0] - 2026-12-28
+
+- **Sidebar unificado y rediseñado:** única barra lateral (`68px`) compartida en los 3 estilos (**Bento Dashboard**, **Estilo Inmersivo** y **Arcade Wheel**) con el logo real de NewGame+, 3 zonas claras (Marca → Navegación → Utilidades/Ajustes) y eliminación del avatar duplicado.
+- **Biblioteca unificada en los 3 estilos:** filtro dinámico de **Géneros** integrado (se retira la sección separada de Géneros), paginación `25 / 50 / 100` con switch **Mostrar todos**, filtros de ancho fijo sin saltos de layout y preview de video gameplay al hacer hover.
+- **Estadísticas en todos los estilos + Detalle de Consola:** nueva vista dedicada por consola (`BentoConsoleStatsDetail`) con KPIs propios, Top juegos, géneros, distribución por década (con fila *Sin año*), sesiones recientes (con fallback *Últimas partidas*) y backlog; línea de sesiones cronológica y resumen diario en *Actividad*.
+- **Motor unificado de metadatos (`enricher.rs`):** enriquecimiento automático en segundo plano para ROMs nuevos y `.exe` manuales (`libretrodb` con normalización mejorada + catálogo curado + ScreenScraper + Steam + Wikipedia con búsqueda por plataforma para remakes/remasters) y botón manual **Completar metadatos faltantes** con barra de progreso en *Configuración → Biblioteca → Descarga Multimedia*.
+- **Configuración unificada y limpieza de estilos:** se retira el *Estilo Clásico* con migración automática a `bento`, se unifica la pantalla de Configuración con buscador en los 3 estilos y se eliminan ~360 líneas de código/CSS muerto.
+- **Rendimiento y fluidez:** 7 comandos Tauri con I/O/red convertidos a `async` + `spawn_blocking` (0 freezes en UI), deduplicación *Single-Flight* en `fetchGameDetails` y eliminación de `layout-transition` en CSS.
+
+## [2.0.0] - 2026-12-20
+
+- **Bento Dashboard (Moderno):** nuevo layout principal con soporte de tono oscuro/claro, estadísticas interactivas, notificaciones unificadas y ficha de detalle integrada.
+- **Salas nativas de Switch (Eden) y Remote Co-op:** servidor de salas multiplayer local y herramientas de juego cooperativo remoto.
+- **Editor unificado de juegos:** gestión integrada de portadas, heroes, logos, videos gameplay y Fix Match.
+
 ## [1.0.0] - 2026-11-29
 
 - **Sistema Social & Chat 1 a 1 (Supabase):** cuentas opcionales (Email + Contraseña y Google OAuth con callback local PKCE), códigos de amigo `NG-XXXX`, solicitudes de amistad, bloqueos y chat 1 a 1 en tiempo real dentro de un Slide-over Drawer derecho (preparado para tarjetas de juego y futuras invitaciones de Netplay), con toasts no invasivos arriba a la derecha.

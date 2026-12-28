@@ -17,7 +17,39 @@ pub struct SsMedia {
 }
 
 #[allow(dead_code)]
-#[derive(Deserialize, Debug, Clone)]
+#[derive(Deserialize, Debug, Clone, Default)]
+pub struct SsTextField {
+    #[serde(default)]
+    pub text: Option<String>,
+}
+
+#[allow(dead_code)]
+#[derive(Deserialize, Debug, Clone, Default)]
+pub struct SsDateField {
+    #[serde(default)]
+    pub region: Option<String>,
+    #[serde(default)]
+    pub text: Option<String>,
+}
+
+#[allow(dead_code)]
+#[derive(Deserialize, Debug, Clone, Default)]
+pub struct SsGenreName {
+    #[serde(default)]
+    pub langue: Option<String>,
+    #[serde(default)]
+    pub text: Option<String>,
+}
+
+#[allow(dead_code)]
+#[derive(Deserialize, Debug, Clone, Default)]
+pub struct SsGenreField {
+    #[serde(default)]
+    pub noms: Option<Vec<SsGenreName>>,
+}
+
+#[allow(dead_code)]
+#[derive(Deserialize, Debug, Clone, Default)]
 pub struct SsGame {
     pub id: Option<String>,
     #[serde(default)]
@@ -26,6 +58,25 @@ pub struct SsGame {
     pub noms: Option<Vec<SsNom>>,
     #[serde(default)]
     pub systeme: Option<SsSysteme>,
+    #[serde(default)]
+    pub joueurs: Option<SsTextField>,
+    #[serde(default)]
+    pub dates: Option<Vec<SsDateField>>,
+    #[serde(default)]
+    pub developpeur: Option<SsTextField>,
+    #[serde(default)]
+    pub editeur: Option<SsTextField>,
+    #[serde(default)]
+    pub genres: Option<Vec<SsGenreField>>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SsExtractedMetadata {
+    pub release_year: Option<i32>,
+    pub genre: Option<String>,
+    pub developer: Option<String>,
+    pub publisher: Option<String>,
+    pub players: Option<String>,
 }
 
 #[allow(dead_code)]
@@ -93,6 +144,7 @@ struct SsUserInfosData {
 pub struct GameMediaUrls {
     pub video_url: Option<String>,
     pub logo_url: Option<String>,
+    pub players: Option<String>,
 }
 
 #[derive(serde::Serialize, Debug, Clone)]
@@ -148,6 +200,7 @@ pub fn platform_to_screenscraper_id(platform: &str) -> Option<u32> {
         "PC" | "DOS" => Some(135),
         "NEOGEO" | "NEO_GEO" => Some(142),
         "SWITCH" | "NINTENDO_SWITCH" => Some(225),
+        "PS4" | "PLAYSTATION_4" => Some(236),
         _ => None,
     }
 }
@@ -569,9 +622,210 @@ pub fn extract_media_urls(game: &SsGame) -> GameMediaUrls {
         }
     }
 
+    let players = game
+        .joueurs
+        .as_ref()
+        .and_then(|j| j.text.as_deref())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
     GameMediaUrls {
         video_url,
         logo_url,
+        players,
+    }
+}
+
+pub fn extract_ss_metadata(game: &SsGame) -> SsExtractedMetadata {
+    let mut release_year: Option<i32> = None;
+    if let Some(dates) = &game.dates {
+        let preferred_regions = ["us", "wor", "eu", "ss", "jp"];
+        for pref in &preferred_regions {
+            if let Some(d) = dates.iter().find(|d| {
+                d.region
+                    .as_deref()
+                    .is_some_and(|r| r.eq_ignore_ascii_case(pref))
+            }) {
+                if let Some(y) = d
+                    .text
+                    .as_deref()
+                    .and_then(|t| t.get(..4))
+                    .and_then(|s| s.parse::<i32>().ok())
+                    .filter(|&y| (1970..=2039).contains(&y))
+                {
+                    release_year = Some(y);
+                    break;
+                }
+            }
+        }
+        if release_year.is_none() {
+            for d in dates {
+                if let Some(y) = d
+                    .text
+                    .as_deref()
+                    .and_then(|t| t.get(..4))
+                    .and_then(|s| s.parse::<i32>().ok())
+                    .filter(|&y| (1970..=2039).contains(&y))
+                {
+                    release_year = Some(y);
+                    break;
+                }
+            }
+        }
+    }
+
+    let developer = game
+        .developpeur
+        .as_ref()
+        .and_then(|d| d.text.as_deref())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let publisher = game
+        .editeur
+        .as_ref()
+        .and_then(|e| e.text.as_deref())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let mut genre: Option<String> = None;
+    if let Some(genres) = &game.genres {
+        for g in genres {
+            if let Some(noms) = &g.noms {
+                // Prefer English canonical genre name so frontend localization maps it cleanly
+                let picked = noms
+                    .iter()
+                    .find(|n| n.langue.as_deref() == Some("en"))
+                    .or_else(|| noms.iter().find(|n| n.langue.as_deref() == Some("es")))
+                    .or_else(|| noms.first());
+                if let Some(raw) = picked
+                    .and_then(|n| n.text.as_deref())
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                {
+                    // Take primary genre before "/" (e.g. "Action / Adventure" -> "Action")
+                    let primary = raw.split('/').next().unwrap_or(raw).trim();
+                    if !primary.is_empty() {
+                        genre = Some(primary.to_string());
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    let players = game
+        .joueurs
+        .as_ref()
+        .and_then(|j| j.text.as_deref())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    SsExtractedMetadata {
+        release_year,
+        genre,
+        developer,
+        publisher,
+        players,
+    }
+}
+
+/// Consulta ScreenScraper específicamente para obtener metadatos faltantes (año, género, dev, publisher, jugadores).
+pub fn fetch_game_metadata_from_screenscraper(
+    dev_id: &str,
+    dev_pass: &str,
+    user: Option<&str>,
+    pass: Option<&str>,
+    rom_path: &Path,
+    platform: &str,
+    game_name: &str,
+) -> Option<SsExtractedMetadata> {
+    if dev_id.trim().is_empty() || dev_pass.trim().is_empty() {
+        return None;
+    }
+    let client = build_client().ok()?;
+    let sys_id = platform_to_screenscraper_id(platform);
+
+    // Estrategia 1: lookup por hash si es ROM local pequeña (< 150MB) y no es .exe/.lnk
+    let ext_lower = rom_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    if ext_lower != "exe" && ext_lower != "lnk" && rom_path.exists() {
+        let filename = rom_path
+            .file_name()
+            .and_then(|f| f.to_str())
+            .unwrap_or("")
+            .to_string();
+        let (crc32, md5, filesize) = compute_file_hashes(rom_path, 150 * 1024 * 1024);
+        if can_direct_lookup(sys_id, &crc32, &md5) {
+            let mut url1 = "https://api.screenscraper.fr/api2/jeuInfos.php".to_string();
+            append_auth_params(&mut url1, dev_id, dev_pass, user, pass);
+            if let Some(sid) = sys_id {
+                url1.push_str(&format!("&systemeid={}", sid));
+            }
+            if !filename.is_empty() {
+                url1.push_str(&format!("&romnom={}", urlencoding::encode(&filename)));
+            }
+            if let Some(crc) = &crc32 {
+                url1.push_str(&format!("&romcrc={}", crc));
+            }
+            if let Some(m) = &md5 {
+                url1.push_str(&format!("&rommd5={}", m));
+            }
+            if filesize > 0 {
+                url1.push_str(&format!("&romtaille={}", filesize));
+            }
+            if let Ok(resp) = client.get(&url1).send() {
+                if resp.status().is_success() {
+                    if let Ok(parsed) = resp.json::<SsJeuInfosResponse>() {
+                        if let Some(jeu) = parsed.response.and_then(|d| d.jeu) {
+                            let meta = extract_ss_metadata(&jeu);
+                            if meta.release_year.is_some()
+                                || meta.genre.is_some()
+                                || meta.developer.is_some()
+                            {
+                                return Some(meta);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Estrategia 2: búsqueda por título
+    let search_title = clean_game_name_for_search(game_name);
+    if search_title.is_empty() {
+        return None;
+    }
+    let mut url2 = "https://api.screenscraper.fr/api2/jeuRecherche.php".to_string();
+    append_auth_params(&mut url2, dev_id, dev_pass, user, pass);
+    url2.push_str(&format!(
+        "&recherche={}",
+        urlencoding::encode(&search_title)
+    ));
+    if let Some(sid) = sys_id {
+        url2.push_str(&format!("&systemeid={}", sid));
+    }
+
+    let resp = client.get(&url2).send().ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let parsed = resp.json::<SsRechercheResponse>().ok()?;
+    let raw_jeux = parsed.response?.jeux?;
+    let jeux: Vec<SsGame> = raw_jeux
+        .iter()
+        .filter_map(|v| serde_json::from_value(v.clone()).ok())
+        .collect();
+    let best = pick_best_candidate(jeux, game_name, platform, sys_id)?;
+    let meta = extract_ss_metadata(&best);
+    if meta.release_year.is_some() || meta.genre.is_some() || meta.developer.is_some() {
+        Some(meta)
+    } else {
+        None
     }
 }
 
@@ -1113,6 +1367,8 @@ mod screenscraper_tests {
                 id: None,
                 nom: Some("Nintendo Switch".into()),
             }),
+            joueurs: None,
+            ..Default::default()
         }];
         let best = pick_best_candidate(jeux, "Zelda Breath of the Wild", "SWITCH", None).unwrap();
         assert_eq!(best.id.as_deref(), Some("9"));
@@ -1142,6 +1398,8 @@ mod screenscraper_tests {
                     id: Some("1".into()),
                     nom: Some("Megadrive".into()),
                 }),
+                joueurs: None,
+                ..Default::default()
             },
             SsGame {
                 id: Some("b".into()),
@@ -1154,6 +1412,8 @@ mod screenscraper_tests {
                     id: Some("1".into()),
                     nom: Some("Megadrive".into()),
                 }),
+                joueurs: None,
+                ..Default::default()
             },
         ];
         let best = pick_best_candidate(jeux, "Same Game", "MEGA_DRIVE", Some(1)).unwrap();

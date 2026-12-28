@@ -3,6 +3,7 @@ import type { Game, GameDetailsPayload } from "../../types";
 import { fetchGameDetails, getCoverUrl } from "../../lib/tauri";
 import { getFranchiseGames } from "../../lib/franchises";
 import { ConsoleIcon } from "../ConsoleIcon";
+import { HeartIcon } from "../icons";
 import {
   formatPlatformName,
   formatPlayTimeHours,
@@ -100,7 +101,9 @@ export default function BentoHeroCard({
               <span className="bento-pill bento-pill--subtle">{active.release_year}</span>
             )}
             {active.favorite && (
-              <span className="bento-pill bento-pill--fav">♥ Favorito</span>
+              <span className="bento-pill bento-pill--fav">
+                <HeartIcon size={12} filled /> Favorito
+              </span>
             )}
             {active.play_time_secs ? (
               <span className="bento-pill bento-pill--subtle">

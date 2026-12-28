@@ -21,6 +21,7 @@ export interface Game {
   rom_mtime?: number | null;
   added_at?: number | null;
   manual_exe?: boolean | null;
+  players?: string | null;
 }
 
 export interface GameDetailSection {
@@ -40,6 +41,8 @@ export interface GameDetailsPayload {
   user_recommended: boolean | null;
   fetched_at: number;
   schema_version?: number;
+  players?: string | null;
+  language?: string | null;
 }
 
 export interface SGDBLogo {
@@ -111,7 +114,16 @@ export interface ScanResult {
 }
 
 export type ThemeId = "gold" | "arcade" | "console" | "snes" | "crimson";
-export type LayoutStyle = "classic" | "immersive" | "arcade" | "bento";
+export type LayoutStyle = "immersive" | "arcade" | "bento";
+
+export interface CustomPlatform {
+  id: string;
+  name: string;
+  company?: string | null;
+  color?: string | null;
+  extensions: string[];
+  core_name?: string | null;
+}
 
 export interface AppSettings {
   folders: string[];
@@ -136,9 +148,11 @@ export interface AppSettings {
   last_emulator_check_secs?: number;
   auto_update_check?: boolean;
   controller_mapping?: ControllerMapping;
+  custom_platform_logos?: Record<string, string>;
+  custom_platforms?: CustomPlatform[];
 }
 
-export type Section = "home" | "library" | "favorites" | "search" | "settings" | "genre" | "genres";
+export type Section = "home" | "library" | "favorites" | "stats" | "search" | "settings";
 
 export type SettingsTab = "library" | "appearance" | "graphics" | "sound" | "emulation" | "integrations" | "system";
 export type GraphicsConsole = "global" | "rpcs3" | "eden" | "citra" | "pcsx2" | "dolphin" | "ppsspp" | "ps1" | "n64" | "nds";

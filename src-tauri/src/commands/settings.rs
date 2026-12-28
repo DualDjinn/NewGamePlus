@@ -1,8 +1,9 @@
 use crate::state::lock_state;
-use crate::state::models::{AppSettings, AppState, GraphicsSettings};
-use crate::state::storage::{get_logs_dir, save_state};
+use crate::state::models::{AppSettings, AppState, CustomPlatform, GraphicsSettings};
+use crate::state::storage::{get_data_dir, get_logs_dir, save_state};
 use std::collections::HashMap;
 use std::fs;
+use std::path::Path;
 
 #[tauri::command]
 pub fn get_settings() -> Result<AppSettings, String> {
@@ -271,4 +272,136 @@ pub fn save_video_folders(folders: Vec<String>) -> Result<(), String> {
 pub fn get_video_folders() -> Result<Vec<String>, String> {
     let state = lock_state();
     Ok(state.settings.video_folders.clone())
+}
+
+fn sanitize_platform_id(raw: &str) -> String {
+    raw.trim()
+        .to_uppercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect::<String>()
+        .trim_matches('_')
+        .to_string()
+}
+
+#[tauri::command]
+pub fn set_platform_logo(platform: String, image_path: String) -> Result<String, String> {
+    let id = sanitize_platform_id(&platform);
+    if id.is_empty() {
+        return Err("ID de consola inválido".into());
+    }
+    let src = Path::new(&image_path);
+    if !src.exists() || !src.is_file() {
+        return Err("La imagen seleccionada no existe".into());
+    }
+    let ext = src
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("png")
+        .to_lowercase();
+    if !["png", "jpg", "jpeg", "webp", "svg", "gif"].contains(&ext.as_str()) {
+        return Err("Formato de imagen no soportado (usá PNG, JPG, WEBP o SVG)".into());
+    }
+
+    let logos_dir = get_data_dir().join("console_logos");
+    fs::create_dir_all(&logos_dir)
+        .map_err(|e| format!("No se pudo crear la carpeta de logos: {}", e))?;
+
+    let dest = logos_dir.join(format!("{}.{}", id, ext));
+    fs::copy(src, &dest).map_err(|e| format!("No se pudo copiar el logo: {}", e))?;
+
+    let dest_str = dest.to_string_lossy().to_string();
+    let mut state = lock_state();
+    if let Some(old_path) = state.settings.custom_platform_logos.get(&id) {
+        if old_path != &dest_str {
+            let _ = fs::remove_file(old_path);
+        }
+    }
+    state
+        .settings
+        .custom_platform_logos
+        .insert(id, dest_str.clone());
+    save_state(&state);
+    Ok(dest_str)
+}
+
+#[tauri::command]
+pub fn clear_platform_logo(platform: String) -> Result<(), String> {
+    let id = sanitize_platform_id(&platform);
+    if id.is_empty() {
+        return Ok(());
+    }
+    let mut state = lock_state();
+    if let Some(old_path) = state.settings.custom_platform_logos.remove(&id) {
+        let _ = fs::remove_file(old_path);
+    }
+    save_state(&state);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn upsert_custom_platform(mut platform: CustomPlatform) -> Result<Vec<CustomPlatform>, String> {
+    let id = sanitize_platform_id(if platform.id.trim().is_empty() {
+        &platform.name
+    } else {
+        &platform.id
+    });
+    if id.is_empty() {
+        return Err("El nombre o ID de la consola no puede estar vacío".into());
+    }
+    let name = platform.name.trim().to_string();
+    if name.is_empty() {
+        return Err("El nombre de la consola no puede estar vacío".into());
+    }
+
+    platform.id = id.clone();
+    platform.name = name;
+    platform.company = platform
+        .company
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    platform.color = platform
+        .color
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    platform.core_name = platform
+        .core_name
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    platform.extensions = platform
+        .extensions
+        .into_iter()
+        .map(|e| e.trim().trim_start_matches('.').to_lowercase())
+        .filter(|e| !e.is_empty())
+        .collect();
+    platform.extensions.sort();
+    platform.extensions.dedup();
+
+    let mut state = lock_state();
+    if let Some(existing) = state
+        .settings
+        .custom_platforms
+        .iter_mut()
+        .find(|p| p.id == id)
+    {
+        *existing = platform;
+    } else {
+        state.settings.custom_platforms.push(platform);
+    }
+    let list = state.settings.custom_platforms.clone();
+    save_state(&state);
+    Ok(list)
+}
+
+#[tauri::command]
+pub fn delete_custom_platform(id: String) -> Result<Vec<CustomPlatform>, String> {
+    let norm = sanitize_platform_id(&id);
+    let mut state = lock_state();
+    state.settings.custom_platforms.retain(|p| p.id != norm);
+    if let Some(old_logo) = state.settings.custom_platform_logos.remove(&norm) {
+        let _ = fs::remove_file(old_logo);
+    }
+    let list = state.settings.custom_platforms.clone();
+    save_state(&state);
+    Ok(list)
 }

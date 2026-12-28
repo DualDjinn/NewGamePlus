@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { GraphicsSettings } from "../../lib/tauri";
 import { CloseIcon } from "../icons";
+import { TitleTooltip } from "../TitleTooltip";
 
 export interface SoundTabProps {
   graphics: GraphicsSettings;
@@ -54,8 +55,10 @@ export default function SoundTab({
   return (
     <div className="settings-tab-panel">
       <div className="settings-panel-header">
-        <h2>{t("settings.sound.panelTitle")}</h2>
-        <p>{t("settings.sound.panelDesc")}</p>
+        <h2 className="title-with-tooltip">
+          <span>{t("settings.sound.panelTitle")}</span>
+          <TitleTooltip text={t("settings.sound.panelDesc")} />
+        </h2>
       </div>
 
       {/* Mezclador de Volúmenes Unificado (Interfaz, Previews y Emulación) */}

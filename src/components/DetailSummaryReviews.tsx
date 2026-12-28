@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { GameDetailsPayload } from "../types";
 import { fetchGameDetails, saveUserReview } from "../lib/tauri";
+import { CheckIcon, ThumbDownIcon, ThumbUpIcon } from "./icons";
 
 interface DetailSummaryReviewsProps {
   gameId: string;
@@ -69,7 +70,7 @@ export default function DetailSummaryReviews({ gameId }: DetailSummaryReviewsPro
         <div className="gdm-summary-badges">
           {details?.rating != null && (
             <span className="gdm-rating-pill">
-              👍 {details.rating}%
+              <ThumbUpIcon size={12} /> {details.rating}%
               {details.review_summary ? ` • ${details.review_summary}` : ""}
               {details.reviews_count ? ` (${details.reviews_count.toLocaleString()})` : ""}
             </span>
@@ -113,32 +114,53 @@ export default function DetailSummaryReviews({ gameId }: DetailSummaryReviewsPro
               className={`gdm-rec-btn ${recommended ? "active-yes" : ""}`}
               onClick={() => setRecommended(true)}
             >
-              👍 Recomiendo
+              <ThumbUpIcon size={13} /> Recomiendo
             </button>
             <button
               type="button"
               className={`gdm-rec-btn ${!recommended ? "active-no" : ""}`}
               onClick={() => setRecommended(false)}
             >
-              👎 No recomiendo
+              <ThumbDownIcon size={13} /> No recomiendo
             </button>
           </div>
         </div>
         <div className="gdm-user-review-form">
-          <textarea
-            className="gdm-user-review-input"
-            rows={2}
-            placeholder="Escribí tus notas o reseña personal sobre este juego..."
-            value={reviewText}
-            onChange={(e) => setReviewText(e.target.value)}
-          />
+          <div className="gdm-user-review-input-wrap">
+            <textarea
+              className="gdm-user-review-input"
+              rows={2}
+              maxLength={255}
+              placeholder="Escribí tus notas o reseña personal sobre este juego..."
+              value={reviewText}
+              onChange={(e) => setReviewText(e.target.value.slice(0, 255))}
+            />
+            {reviewText.length >= 205 && (
+              <span
+                className={`gdm-review-char-count ${
+                  reviewText.length >= 255 ? "is-limit" : ""
+                }`}
+                aria-live="polite"
+              >
+                {reviewText.length} / 255
+              </span>
+            )}
+          </div>
           <button
             type="button"
             className="gdm-user-review-save"
             onClick={handleSaveReview}
             disabled={savingReview}
           >
-            {savingReview ? "Guardando..." : savedNotice ? "Guardado ✓" : "Guardar"}
+            {savingReview ? (
+              "Guardando..."
+            ) : savedNotice ? (
+              <>
+                Guardado <CheckIcon size={13} />
+              </>
+            ) : (
+              "Guardar"
+            )}
           </button>
         </div>
       </div>

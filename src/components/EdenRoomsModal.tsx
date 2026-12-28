@@ -13,6 +13,7 @@ import {
   isSwitchGame,
 } from "../lib/edenRooms";
 import { useSocial } from "../context/SocialContext";
+import { CheckIcon, CloseIcon, LockIcon, RefreshIcon } from "./icons";
 import "./EdenRoomsModal.css";
 
 interface EdenRoomsModalProps {
@@ -387,7 +388,7 @@ export default function EdenRoomsModal({
             onClick={onClose}
             aria-label="Cerrar"
           >
-            ✕
+            <CloseIcon size={15} />
           </button>
         </header>
 
@@ -427,7 +428,7 @@ export default function EdenRoomsModal({
           <div className="eden-rooms-alert error" role="alert">
             <span>{actionError}</span>
             <button type="button" onClick={() => setActionError(null)}>
-              ✕
+              <CloseIcon size={15} />
             </button>
           </div>
         )}
@@ -480,7 +481,13 @@ export default function EdenRoomsModal({
                   disabled={loadingRooms}
                   title="Actualizar salas"
                 >
-                  {loadingRooms ? "Cargando..." : "↻ Actualizar"}
+                  {loadingRooms ? (
+                    "Cargando..."
+                  ) : (
+                    <>
+                      <RefreshIcon size={13} /> Actualizar
+                    </>
+                  )}
                 </button>
               </div>
 
@@ -535,12 +542,12 @@ export default function EdenRoomsModal({
                             <span className="eden-room-name">{room.name || "Sala sin nombre"}</span>
                             {room.hasPassword && (
                               <span className="eden-lock-badge" title="Requiere contraseña">
-                                🔒 Privada
+                                <LockIcon size={11} /> Privada
                               </span>
                             )}
                             {ownedMatch && (
                               <span className="eden-owned-badge" title="Tenés este juego en tu biblioteca">
-                                ✓ En tu biblioteca
+                                <CheckIcon size={11} /> En tu biblioteca
                               </span>
                             )}
                           </div>
@@ -788,7 +795,7 @@ export default function EdenRoomsModal({
                 <div className="eden-active-host">
                   <div className="eden-active-host-banner">
                     <div>
-                      <span className="eden-live-pill">● SALA ACTIVA EN NEWGAME+</span>
+                      <span className="eden-live-pill">SALA ACTIVA EN NEWGAME+</span>
                       <h3>{hostStatus.roomName}</h3>
                       <p className="eden-muted">
                         Puerto UDP <strong>{hostStatus.port}</strong> •{" "}
@@ -916,7 +923,7 @@ export default function EdenRoomsModal({
                                 onClick={() => handleInviteFriend(f.profile.id)}
                               >
                                 {state === "sent"
-                                  ? "✓ Invitado"
+                                  ? "Invitado"
                                   : state === "sending"
                                     ? "Enviando..."
                                     : "Invitar por chat"}

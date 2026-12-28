@@ -54,33 +54,49 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
     }
     // Solo se ejecuta lo que está en la biblioteca escaneada: el frontend
     // nunca debe poder pedir binarios arbitrarios.
-    let known = {
+    let saved_game = {
         let state = lock_state();
-        state.games.iter().any(|g| g.rom_path == rom_path)
+        state.games.iter().find(|g| g.rom_path == rom_path).cloned()
     };
-    if !known {
-        return Err("El juego no está en la biblioteca. Escanéalo primero.".into());
-    }
-    let info = platforms::detect_platform(&rom_path)
-        .ok_or_else(|| format!("Plataforma no soportada: {}", rom_path))?;
+    let saved_game = match saved_game {
+        Some(g) => g,
+        None => return Err("El juego no está en la biblioteca. Escanéalo primero.".into()),
+    };
 
-    // Use platform-level core override if set, else platform default.
-    // Native executables / console recompilations (core_name == "pc") always run directly.
-    let (core_name, profile_name) = {
-        let state = lock_state();
-        let core = if info.core_name == "pc" {
-            "pc".to_string()
+    // Native executables / console recompilations / manual exe games (core_name == "pc")
+    // always run directly regardless of folder path or assigned console.
+    let (core_name, profile_name, detected_platform) =
+        if saved_game.core_name == "pc" || saved_game.manual_exe {
+            let state = lock_state();
+            (
+                "pc".to_string(),
+                state.settings.current_profile.clone(),
+                saved_game.platform.clone(),
+            )
         } else {
-            state
-                .settings
-                .platform_cores
-                .get(info.platform)
-                .cloned()
-                .unwrap_or_else(|| info.core_name.to_string())
+            let (plat_name, default_core) =
+                if let Some(info) = platforms::detect_platform(&rom_path) {
+                    (info.platform.to_string(), info.core_name.to_string())
+                } else if !saved_game.core_name.trim().is_empty() {
+                    (saved_game.platform.clone(), saved_game.core_name.clone())
+                } else {
+                    return Err(format!("Plataforma no soportada: {}", rom_path));
+                };
+
+            let state = lock_state();
+            let core = if default_core == "pc" {
+                "pc".to_string()
+            } else {
+                state
+                    .settings
+                    .platform_cores
+                    .get(&plat_name)
+                    .cloned()
+                    .unwrap_or(default_core)
+            };
+            let prof = state.settings.current_profile.clone();
+            (core, prof, plat_name)
         };
-        let prof = state.settings.current_profile.clone();
-        (core, prof)
-    };
 
     // Mark as last played in active profile
     {
@@ -193,7 +209,7 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
         let (ra_exe, cfg_path) = match ensure_retroarch_for_platform(
             &profile_name,
             if game_platform.is_empty() {
-                Some(info.platform)
+                Some(detected_platform.as_str())
             } else {
                 Some(game_platform.as_str())
             },

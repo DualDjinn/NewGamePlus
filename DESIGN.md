@@ -110,8 +110,9 @@ La paleta se basa en fondos oscuros profundos para maximizar la visibilidad de l
 
 ## Layout
 - **Estructura:**
-  - **Sidebar:** Barra lateral izquierda fija (220px expandida / 60px colapsada o en modo inmersivo) con acceso a Inicio, Biblioteca, Favoritos y Ajustes.
-  - **Navbar / Header:** Barra superior sticky (64px) con buscador dinámico, reloj con estilo cápsula y reproductor de vinilo integrado.
+  - **Sidebar unificado (`68px`):** Rail lateral izquierdo fijo compartido en los 3 estilos (**Bento Dashboard**, **Estilo Inmersivo** y **Arcade Wheel**) con acceso a Inicio, Biblioteca (con filtro de Géneros, paginación `25 / 50 / 100` y switch *Mostrar todos*), Favoritos, Estadísticas y Ajustes, más acciones inferiores (escanear, pantalla completa, cast y selector de perfiles).
+  - **Estilos de Biblioteca:** Bento Dashboard (predeterminado, con soporte de tono oscuro y modo claro suave `bento-tone-light`), Estilo Inmersivo (Edge-to-Edge) y Arcade Wheel (HyperSpin).
+  - **Navbar / Header:** Barra superior sticky (64px) con buscador dinámico de juegos o buscador de configuraciones (`app-settings-search`), reproductor de vinilo integrado y botón de Social/Chat.
   - **Hero Banner:** Sección superior dominante con 60vh de altura (440px min, 580px max) que rota títulos destacados y muestra carátulas en alta resolución, sinopsis, año, desarrollador y botón directo de "Jugar".
   - **Carruseles horizontales (Category Rows):** Filas de desplazamiento horizontal con scroll-snap o navegación por botones/gamepad para agrupar juegos por consola, favoritos o recientes.
   - **Modo Kiosko:** Modo de pantalla completa absoluta (`fixed inset: 0`), sin marco de ventana, que elimina cualquier distracción.
