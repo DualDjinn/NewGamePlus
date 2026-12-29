@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.2.3] - 2026-12-29
+
+- **Inicialización segura de Supabase (`supabase.ts`):** sanitización de variables `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` (espacios, comillas o prefijos accidentales) y `try/catch` en `createClient` para evitar pantalla negra ante configuración inválida.
+
 ## [2.2.2] - 2026-12-29
 
 - **Sistema Social online en builds de Release:** `release.yml` ahora inyecta `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` desde GitHub Secrets al compilar.
