@@ -19,7 +19,8 @@
         "resizable": true,
         "fullscreen": false,
         "maximized": true,
-        "decorations": true
+        "decorations": true,
+        "backgroundColor": "#0b0d14"
       },
       {
         "label": "ingame",
