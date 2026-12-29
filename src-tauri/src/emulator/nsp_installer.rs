@@ -146,12 +146,15 @@ fn encode_hex_lower(bytes: &[u8]) -> String {
     s
 }
 
-/// Computes the Switch HOS / Yuzu / Eden `registered` bucket directory name (`000000XX`)
+/// Computes the Switch HOS / Yuzu / Eden `registered` bucket path (`000000XX/<32hex>.nca`)
 /// from the 16-byte NCA ID: `SHA-256(nca_id_bytes)[0]`.
+///
+/// Note: Inside a `.nsp` (PFS0) archive, metadata NCAs are named `<id>.cnmt.nca`,
+/// but inside Eden/Yuzu's `registered/000000XX/` buckets, `RegisteredCache` expects
+/// ALL NCAs (including CNMT metadata NCAs) to be named `<id>.nca` without `.cnmt`.
 pub fn nca_registered_rel_path(nca_filename: &str) -> Result<String, String> {
     let lower = nca_filename.to_lowercase();
-    let is_cnmt = lower.ends_with(".cnmt.nca");
-    let stem = if is_cnmt {
+    let stem = if lower.ends_with(".cnmt.nca") {
         lower.trim_end_matches(".cnmt.nca")
     } else if lower.ends_with(".nca") {
         lower.trim_end_matches(".nca")
@@ -163,12 +166,7 @@ pub fn nca_registered_rel_path(nca_filename: &str) -> Result<String, String> {
         .ok_or_else(|| format!("ID de NCA inválido (se esperaban 32 hex): {}", nca_filename))?;
     let hash = Sha256::digest(nca_id);
     let bucket = format!("000000{:02X}", hash[0]);
-    let target_name = if is_cnmt {
-        format!("{}.cnmt.nca", stem)
-    } else {
-        format!("{}.nca", stem)
-    };
-    Ok(format!("{}/{}", bucket, target_name))
+    Ok(format!("{}/{}.nca", bucket, stem))
 }
 
 /// Parses a Switch `.tik` ticket binary to extract Rights ID, encrypted Title Key, and key generation.
@@ -685,7 +683,12 @@ mod nsp_installer_tests {
         assert!(rel.ends_with(&format!("/{}", nca_name)));
 
         let rel_cnmt = nca_registered_rel_path(cnmt_name).expect("valid cnmt path");
-        assert!(rel_cnmt.ends_with(&format!("/{}", cnmt_name)));
+        assert!(rel_cnmt.starts_with("000000"));
+        assert!(
+            rel_cnmt.ends_with("/fedcba9876543210fedcba9876543210.nca"),
+            "cnmt.nca must be stored as <id>.nca inside 000000XX bucket, got: {}",
+            rel_cnmt
+        );
     }
 
     #[test]
