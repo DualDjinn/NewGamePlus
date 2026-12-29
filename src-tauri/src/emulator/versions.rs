@@ -516,9 +516,11 @@ pub fn fetch_latest_azahar() -> Option<LatestRelease> {
     github_latest("azahar-emu/azahar").ok().and_then(|r| {
         pick_asset(&r, &|n| {
             !n.contains("libretro")
+                && n.ends_with(".zip")
                 && (n.contains("azahar-windows-msvc")
                     || n.contains("azahar-windows-msys2")
-                    || (n.contains("windows") && n.ends_with(".zip")))
+                    || n.contains("azahar-windows-mxe")
+                    || n.contains("windows"))
         })
     })
 }

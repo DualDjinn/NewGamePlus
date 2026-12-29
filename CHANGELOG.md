@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.2.8] - 2026-12-29
+
+- **Fix descarga de Azahar (Nintendo 3DS):** `fetch_latest_azahar` ahora exige `.zip` para no seleccionar el archivo `-installer.exe` publicado antes alfabéticamente en GitHub Releases.
+- **Estilo de botones del modal de emulador faltante:** corregidas las clases CSS en `EmulatorRequiredModal.tsx`.
+
 ## [2.2.7] - 2026-12-29
 
 - **Extracción `.7z` 100% nativa en Rust (`sevenz-rust2`):** NewGame+ ahora descomprime `RetroArch.7z`, `RPCS3.7z`, `Eden.7z`, etc. sin requerir 7-Zip instalado en Windows 10/11 y sin abrir ventanas de consola.
