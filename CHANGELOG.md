@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.2.7] - 2026-12-29
+
+- **Extracción `.7z` 100% nativa en Rust (`sevenz-rust2`):** NewGame+ ahora descomprime `RetroArch.7z`, `RPCS3.7z`, `Eden.7z`, etc. sin requerir 7-Zip instalado en Windows 10/11 y sin abrir ventanas de consola.
+
 ## [2.2.6] - 2026-12-29
 
 - **Lanzamiento mejorado de juegos de PC no-Steam (`standalone.rs`):** fallback automático vía `ShellExecute` (`Start-Process` con `CREATE_NO_WINDOW`) cuando un `.exe` requiere elevación UAC (`os error 740`), soporte para accesos directos `.url` y preservación del directorio de trabajo (*Iniciar en*) en accesos directos `.lnk`.
