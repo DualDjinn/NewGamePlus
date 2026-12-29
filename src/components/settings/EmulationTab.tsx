@@ -197,34 +197,41 @@ export default function EmulationTab({
     [t, showErr]
   );
 
-  const handleInstallNspFiles = useCallback(async () => {
-    setMessage("");
-    try {
-      const picked = await openDialog({
-        directory: false,
-        multiple: true,
-        title: "Instalar Updates / DLC (.nsp)",
-        filters: [{ name: "Switch NSP", extensions: ["nsp"] }],
-      });
-      const files = Array.isArray(picked) ? picked : picked ? [picked] : [];
-      if (files.length === 0) return;
+  const handleInstallNspFiles = useCallback(
+    async (kind: "update" | "dlc") => {
+      setMessage("");
+      try {
+        const picked = await openDialog({
+          directory: false,
+          multiple: kind === "dlc",
+          title:
+            kind === "update"
+              ? "Instalar actualización de Switch (.nsp)"
+              : "Instalar DLC de Switch (.nsp)",
+          filters: [{ name: "Switch NSP", extensions: ["nsp"] }],
+        });
+        const files = Array.isArray(picked) ? picked : picked ? [picked] : [];
+        if (files.length === 0) return;
 
-      setInstallingNsp(true);
-      const res = await installEdenNspFiles(files);
-      refreshDlcStatus();
-      const summary = `Instalado${res.installed.length > 1 ? "s" : ""} ${res.installed.length} paquete${res.installed.length > 1 ? "s" : ""} (${res.total_ncas} NCA · ${formatBytes(res.total_bytes)}) directo en la NAND.`;
-      if (res.warnings.length > 0) {
-        showOk(`${summary} Aviso: ${res.warnings[0]}`);
-      } else {
-        showOk(summary);
+        setInstallingNsp(true);
+        const res = await installEdenNspFiles(files);
+        refreshDlcStatus();
+        const label = kind === "update" ? "actualización" : "DLC";
+        const summary = `Instalado${res.installed.length > 1 ? "s" : ""} ${res.installed.length} paquete${res.installed.length > 1 ? "s" : ""} de ${label} (${res.total_ncas} NCA · ${formatBytes(res.total_bytes)}) directo en la NAND.`;
+        if (res.warnings.length > 0) {
+          showOk(`${summary} Aviso: ${res.warnings[0]}`);
+        } else {
+          showOk(summary);
+        }
+      } catch (e) {
+        showErr(e);
+      } finally {
+        setInstallingNsp(false);
+        setNspProgress(null);
       }
-    } catch (e) {
-      showErr(e);
-    } finally {
-      setInstallingNsp(false);
-      setNspProgress(null);
-    }
-  }, [refreshDlcStatus, showOk, showErr]);
+    },
+    [refreshDlcStatus, showOk, showErr]
+  );
 
   const handleUninstallNsp = useCallback(
     async (record: InstalledNspRecord) => {
@@ -673,50 +680,107 @@ export default function EmulationTab({
                   </div>
                 )}
 
-                {installedNsps.length > 0 && (
-                  <div className="settings-nsp-list">
-                    {installedNsps.map((rec) => (
-                      <div key={rec.id} className="settings-nsp-row">
-                        <span className={`settings-nsp-badge settings-nsp-badge--${rec.kind}`}>
-                          {rec.kind === "update"
-                            ? "UPDATE"
-                            : rec.kind === "dlc"
-                              ? "DLC"
-                              : rec.kind === "base"
-                                ? "BASE"
-                                : "NSP"}
-                        </span>
-                        <div className="settings-nsp-info">
-                          <span className="settings-nsp-name" title={rec.file_name}>
-                            {rec.file_name}
-                          </span>
-                          <span className="settings-nsp-meta">
-                            {rec.title_id ? `${rec.title_id} • ` : ""}
-                            {rec.nca_count} NCA • {formatBytes(rec.total_bytes)}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          className="settings-btn-secondary"
-                          onClick={() => handleUninstallNsp(rec)}
-                          disabled={installingNsp}
-                        >
-                          Desinstalar
-                        </button>
+                {(() => {
+                  const installedUpdates = installedNsps.filter((r) => r.kind === "update");
+                  const installedDlcs = installedNsps.filter((r) => r.kind !== "update");
+                  const renderNspRows = (items: InstalledNspRecord[], emptyText: string) =>
+                    items.length === 0 ? (
+                      <p className="settings-hint" style={{ marginTop: "6px" }}>
+                        {emptyText}
+                      </p>
+                    ) : (
+                      <div className="settings-nsp-list">
+                        {items.map((rec) => (
+                          <div key={rec.id} className="settings-nsp-row">
+                            <span className={`settings-nsp-badge settings-nsp-badge--${rec.kind}`}>
+                              {rec.kind === "update"
+                                ? "UPDATE"
+                                : rec.kind === "dlc"
+                                  ? "DLC"
+                                  : rec.kind === "base"
+                                    ? "BASE"
+                                    : "NSP"}
+                            </span>
+                            <div className="settings-nsp-info">
+                              <span className="settings-nsp-name" title={rec.file_name}>
+                                {rec.file_name}
+                              </span>
+                              <span className="settings-nsp-meta">
+                                {rec.title_id ? `${rec.title_id} • ` : ""}
+                                {rec.nca_count} NCA • {formatBytes(rec.total_bytes)}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className="settings-btn-secondary"
+                              onClick={() => handleUninstallNsp(rec)}
+                              disabled={installingNsp}
+                            >
+                              Desinstalar
+                            </button>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
-                )}
+                    );
 
-                <div className="settings-row" style={{ marginTop: "12px" }}>
-                  <button
-                    type="button"
-                    className="settings-btn-primary"
-                    onClick={handleInstallNspFiles}
-                    disabled={installingNsp}
-                  >
-                    {installingNsp ? "Instalando..." : "Instalar Update / DLC (.nsp)"}
-                  </button>
+                  return (
+                    <>
+                      <div className="settings-nsp-section">
+                        <div className="settings-nsp-section-head">
+                          <div>
+                            <span className="settings-option-title">
+                              Actualizaciones (Updates){" "}
+                              <span className="settings-nsp-count">{installedUpdates.length}</span>
+                            </span>
+                            <p className="settings-option-desc">
+                              Parches de versión para tus juegos de Nintendo Switch.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            className="settings-btn-primary"
+                            onClick={() => handleInstallNspFiles("update")}
+                            disabled={installingNsp}
+                          >
+                            {installingNsp ? "Instalando..." : "Instalar Update (.nsp)"}
+                          </button>
+                        </div>
+                        {renderNspRows(
+                          installedUpdates,
+                          "No hay actualizaciones instaladas desde NewGame+."
+                        )}
+                      </div>
+
+                      <div className="settings-divider" />
+
+                      <div className="settings-nsp-section">
+                        <div className="settings-nsp-section-head">
+                          <div>
+                            <span className="settings-option-title">
+                              Contenido descargable (DLC){" "}
+                              <span className="settings-nsp-count">{installedDlcs.length}</span>
+                            </span>
+                            <p className="settings-option-desc">
+                              Expansiones y paquetes adicionales (.nsp). Podés seleccionar varios a
+                              la vez.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            className="settings-btn-primary"
+                            onClick={() => handleInstallNspFiles("dlc")}
+                            disabled={installingNsp}
+                          >
+                            {installingNsp ? "Instalando..." : "Instalar DLC (.nsp)"}
+                          </button>
+                        </div>
+                        {renderNspRows(installedDlcs, "No hay DLCs instalados desde NewGame+.")}
+                      </div>
+                    </>
+                  );
+                })()}
+
+                <div className="settings-row" style={{ marginTop: "14px" }}>
                   <button
                     type="button"
                     className="settings-btn-secondary"

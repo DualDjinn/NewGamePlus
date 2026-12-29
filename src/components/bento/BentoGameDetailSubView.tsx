@@ -81,8 +81,9 @@ export default function BentoGameDetailSubView({
   const [recommended, setRecommended] = useState(true);
   const [savingReview, setSavingReview] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [nspStatus, setNspStatus] = useState<string | null>(null);
-  const [installingNsp, setInstallingNsp] = useState(false);
+  const [nspStatus, setNspStatus] = useState<{ kind: "update" | "dlc"; text: string } | null>(null);
+  const [installingNspKind, setInstallingNspKind] = useState<"update" | "dlc" | null>(null);
+  const installingNspKindRef = useRef<"update" | "dlc" | null>(null);
   const [showNetplay, setShowNetplay] = useState(false);
   const [showRemoteCoop, setShowRemoteCoop] = useState(false);
   const multiplayerInfo = useMemo(
@@ -121,10 +122,12 @@ export default function BentoGameDetailSubView({
     if (!isSwitchGame) return;
     let unlisten: (() => void) | undefined;
     listen<NspInstallProgress>("eden-nsp-install-progress", (e) => {
+      const activeKind = installingNspKindRef.current;
+      if (!activeKind) return;
       if (e.payload.stage === "done") {
         setNspStatus(null);
       } else {
-        setNspStatus(`Instalando ${e.payload.percent}%...`);
+        setNspStatus({ kind: activeKind, text: `Instalando ${e.payload.percent}%...` });
       }
     })
       .then((fn) => {
@@ -232,31 +235,38 @@ export default function BentoGameDetailSubView({
     };
   }, [game, assetVersion]);
 
-  const handleInstallSwitchNsp = async () => {
+  const handleInstallSwitchNsp = async (kind: "update" | "dlc") => {
     try {
       const picked = await openDialog({
         directory: false,
-        multiple: true,
-        title: "Instalar Update / DLC de Switch (.nsp)",
+        multiple: kind === "dlc",
+        title:
+          kind === "update"
+            ? "Instalar actualización de Switch (.nsp)"
+            : "Instalar DLC de Switch (.nsp)",
         filters: [{ name: "Switch NSP", extensions: ["nsp"] }],
       });
       const files = Array.isArray(picked) ? picked : picked ? [picked] : [];
       if (files.length === 0) return;
 
-      setInstallingNsp(true);
-      setNspStatus("Instalando...");
+      installingNspKindRef.current = kind;
+      setInstallingNspKind(kind);
+      setNspStatus({ kind, text: "Instalando..." });
       const res = await installEdenNspFiles(files);
-      setNspStatus(
-        res.warnings.length > 0
-          ? `Instalado (${res.total_ncas} NCA, con avisos)`
-          : `Instalado (${res.total_ncas} NCA)`
-      );
-      window.setTimeout(() => setNspStatus(null), 4000);
+      setNspStatus({
+        kind,
+        text:
+          res.warnings.length > 0
+            ? `Instalado (${res.total_ncas} NCA, con avisos)`
+            : `Instalado (${res.total_ncas} NCA)`,
+      });
+      window.setTimeout(() => setNspStatus((cur) => (cur?.kind === kind ? null : cur)), 4000);
     } catch (err) {
-      setNspStatus(err instanceof Error ? err.message : String(err));
-      window.setTimeout(() => setNspStatus(null), 5000);
+      setNspStatus({ kind, text: err instanceof Error ? err.message : String(err) });
+      window.setTimeout(() => setNspStatus((cur) => (cur?.kind === kind ? null : cur)), 5000);
     } finally {
-      setInstallingNsp(false);
+      installingNspKindRef.current = null;
+      setInstallingNspKind(null);
     }
   };
 
@@ -564,15 +574,26 @@ export default function BentoGameDetailSubView({
                     )}
 
                     {isSwitchGame && (
-                      <button
-                        type="button"
-                        className="bento-btn-glass"
-                        onClick={handleInstallSwitchNsp}
-                        disabled={installingNsp}
-                        title="Instalar actualizaciones o DLC (.nsp) directo en la NAND sin abrir Eden"
-                      >
-                        {nspStatus ?? "+ Update / DLC (.nsp)"}
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="bento-btn-glass"
+                          onClick={() => handleInstallSwitchNsp("update")}
+                          disabled={installingNspKind !== null}
+                          title="Instalar actualización (.nsp) directo en la NAND sin abrir Eden"
+                        >
+                          {nspStatus?.kind === "update" ? nspStatus.text : "+ Update (.nsp)"}
+                        </button>
+                        <button
+                          type="button"
+                          className="bento-btn-glass"
+                          onClick={() => handleInstallSwitchNsp("dlc")}
+                          disabled={installingNspKind !== null}
+                          title="Instalar contenido descargable DLC (.nsp) directo en la NAND sin abrir Eden"
+                        >
+                          {nspStatus?.kind === "dlc" ? nspStatus.text : "+ DLC (.nsp)"}
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
