@@ -160,7 +160,7 @@ export default function EmulatorRequiredModal({
         <div className="confirm-modal-actions">
           <button
             type="button"
-            className="confirm-btn-cancel"
+            className="confirm-modal-btn btn-cancel"
             onClick={onClose}
             disabled={downloading}
           >
@@ -168,7 +168,7 @@ export default function EmulatorRequiredModal({
           </button>
           <button
             type="button"
-            className="confirm-btn-primary"
+            className="confirm-modal-btn btn-confirm warning"
             onClick={handleDownloadAndPlay}
             disabled={downloading}
           >
