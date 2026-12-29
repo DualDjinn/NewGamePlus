@@ -13,6 +13,7 @@ import {
   onInGamePauseClose,
   onEdenKeysRequired,
   onBiosRequired,
+  onEmulatorMissing,
   getActiveLaunchedRomPath,
   type BiosCheckResult,
 } from "./lib/tauri";
@@ -32,6 +33,7 @@ const CreateUserModal = lazy(() => import("./components/CreateUserModal"));
 const InGameOverlayModal = lazy(() => import("./components/InGameOverlayModal"));
 const EdenKeysModal = lazy(() => import("./components/EdenKeysModal"));
 const BiosRequiredModal = lazy(() => import("./components/BiosRequiredModal"));
+const EmulatorRequiredModal = lazy(() => import("./components/EmulatorRequiredModal"));
 const ScanCompleteModal = lazy(() => import("./components/ScanCompleteModal"));
 const LibraryView = lazy(() => import("./views/LibraryView"));
 const StatsView = lazy(() => import("./views/StatsView"));
@@ -60,6 +62,7 @@ export type ActiveModal =
   | { type: "in_game_pause"; game: Game | null; screenshotPath: string | null }
   | { type: "eden_keys"; romPath: string }
   | { type: "bios_required"; romPath: string; check: BiosCheckResult }
+  | { type: "emulator_missing"; emulatorId: string; romPath: string }
   | null;
 
 function App() {
@@ -78,6 +81,7 @@ function App() {
   const inGameActiveGame = activeModal?.type === "in_game_pause" ? activeModal.game : null;
   const edenKeysRom = activeModal?.type === "eden_keys" ? activeModal.romPath : null;
   const biosRequiredState = activeModal?.type === "bios_required" ? activeModal : null;
+  const emulatorMissingState = activeModal?.type === "emulator_missing" ? activeModal : null;
 
   useEffect(() => {
     scheduleStartupUpdateCheck();
@@ -257,6 +261,12 @@ function App() {
   useEffect(() => {
     return onBiosRequired(({ romPath, check }) => {
       setActiveModal({ type: "bios_required", romPath, check });
+    });
+  }, []);
+
+  useEffect(() => {
+    return onEmulatorMissing(({ emulatorId, romPath }) => {
+      setActiveModal({ type: "emulator_missing", emulatorId, romPath });
     });
   }, []);
 
@@ -1116,6 +1126,24 @@ function App() {
             <BiosRequiredModal
               romPath={biosRequiredState.romPath}
               initialCheck={biosRequiredState.check}
+              onClose={() => setActiveModal(null)}
+              onPlay={(romPath) => {
+                setActiveModal(null);
+                launchGame(romPath).catch((e) => {
+                  console.error("Launch failed:", e);
+                  const msg = e instanceof Error ? e.message : String(e);
+                  window.dispatchEvent(
+                    new CustomEvent("app-error", { detail: t("common.launchError", { msg }) })
+                  );
+                });
+              }}
+            />
+          )}
+
+          {emulatorMissingState !== null && (
+            <EmulatorRequiredModal
+              emulatorId={emulatorMissingState.emulatorId}
+              romPath={emulatorMissingState.romPath}
               onClose={() => setActiveModal(null)}
               onPlay={(romPath) => {
                 setActiveModal(null);

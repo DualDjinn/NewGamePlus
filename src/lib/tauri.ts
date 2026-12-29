@@ -105,6 +105,16 @@ export async function launchGame(romPath: string): Promise<string> {
     isGameLaunching = false;
     activeLaunchedRomPath = null;
     window.dispatchEvent(new CustomEvent("game-closed", { detail: { romPath } }));
+    const errText = err instanceof Error ? err.message : String(err);
+    const missingMatch = errText.match(/EMULATOR_MISSING:([a-z0-9_-]+)/i);
+    if (missingMatch && typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("emulator-missing", {
+          detail: { emulatorId: missingMatch[1].toLowerCase(), romPath },
+        })
+      );
+      return "EmulatorMissing";
+    }
     throw err;
   } finally {
     isGameLaunching = false;
@@ -250,6 +260,17 @@ export function onEdenKeysRequired(cb: (romPath: string) => void): () => void {
   };
   window.addEventListener("eden-keys-required", handler);
   return () => window.removeEventListener("eden-keys-required", handler);
+}
+
+export function onEmulatorMissing(
+  cb: (payload: { emulatorId: string; romPath: string }) => void
+): () => void {
+  const handler = (e: Event) => {
+    const detail = (e as CustomEvent<{ emulatorId: string; romPath: string }>).detail;
+    if (detail?.emulatorId && detail?.romPath) cb(detail);
+  };
+  window.addEventListener("emulator-missing", handler);
+  return () => window.removeEventListener("emulator-missing", handler);
 }
 
 export async function getSettings(): Promise<AppSettings> {

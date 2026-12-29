@@ -389,9 +389,7 @@ pub fn launch_standalone(
         "rpcs3" => {
             let exe = get_rpcs3_exe();
             if !exe.exists() {
-                return Err(
-                    "RPCS3 no encontrado. Verifica la instalación o ejecuta setup-rpcs3.ps1".into(),
-                );
+                return Err("EMULATOR_MISSING:rpcs3".into());
             }
             super::standalone_controls::sync_standalone_controls_for("rpcs3");
             let mut cmd = Command::new(&exe);
@@ -405,10 +403,7 @@ pub fn launch_standalone(
         "azahar" => {
             let exe = get_azahar_exe();
             if !exe.exists() {
-                return Err(
-                    "Azahar no encontrado. Verifica la instalación o ejecuta setup-azahar.ps1"
-                        .into(),
-                );
+                return Err("EMULATOR_MISSING:azahar".into());
             }
             super::standalone_controls::sync_standalone_controls_for("azahar");
             let mut cmd = Command::new(&exe);
@@ -423,9 +418,7 @@ pub fn launch_standalone(
         "eden" => {
             let exe = get_eden_exe();
             if !exe.exists() {
-                return Err(
-                    "Eden no encontrado. Verifica la instalación o ejecuta setup-eden.ps1".into(),
-                );
+                return Err("EMULATOR_MISSING:eden".into());
             }
             super::standalone_controls::sync_standalone_controls_for("eden");
             let mut cmd = Command::new(&exe);

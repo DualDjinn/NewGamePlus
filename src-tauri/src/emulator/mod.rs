@@ -119,6 +119,28 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
     let start_instant = std::time::Instant::now();
     let is_retroarch = !platforms::is_standalone_emulator(&core_name);
 
+    // Pre-check emulator binary BEFORE emitting game-started or hiding the main window,
+    // so a missing emulator never causes the window to flicker ("amago") and the UI
+    // can offer a 1-click download modal immediately.
+    if is_retroarch {
+        if !get_retroarch_exe().exists() {
+            return Err("EMULATOR_MISSING:retroarch".into());
+        }
+    } else {
+        match core_name.as_str() {
+            "rpcs3" if !get_rpcs3_exe().exists() => {
+                return Err("EMULATOR_MISSING:rpcs3".into());
+            }
+            "azahar" if !get_azahar_exe().exists() => {
+                return Err("EMULATOR_MISSING:azahar".into());
+            }
+            "eden" if !get_eden_exe().exists() => {
+                return Err("EMULATOR_MISSING:eden".into());
+            }
+            _ => {}
+        }
+    }
+
     let (game_id, game_name, game_platform) = {
         let state = lock_state();
         let g = state.games.iter().find(|g| g.rom_path == rom_path);
