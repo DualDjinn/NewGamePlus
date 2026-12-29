@@ -139,21 +139,35 @@ fn extract_zip_all(zip_path: &Path, dest: &Path) -> Result<(), String> {
 }
 
 fn extract_7z(archive: &Path, dest: &Path) -> Result<(), String> {
-    let seven = crate::scanner::iso::find_7z_binary()
-        .ok_or_else(|| "Falta 7-Zip para extraer. Instálalo y reintenta.".to_string())?;
     fs::create_dir_all(dest).map_err(|e| e.to_string())?;
-    let status = Command::new(&seven)
-        .arg("x")
-        .arg(archive)
-        .arg(format!("-o{}", dest.to_string_lossy()))
-        .arg("-y")
-        .status()
-        .map_err(|e| e.to_string())?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("7z falló con estado: {}", status))
+    if let Some(seven) = crate::scanner::iso::find_7z_binary() {
+        let status = Command::new(&seven)
+            .arg("x")
+            .arg(archive)
+            .arg(format!("-o{}", dest.to_string_lossy()))
+            .arg("-y")
+            .status()
+            .map_err(|e| e.to_string())?;
+        if status.success() {
+            return Ok(());
+        }
+        return Err(format!("7z falló con estado: {}", status));
     }
+
+    // Fallback: Windows 11 includes bsdtar (tar.exe) with native libarchive .7z support
+    let tar_status = Command::new("tar")
+        .arg("-xf")
+        .arg(archive)
+        .arg("-C")
+        .arg(dest)
+        .status();
+    if let Ok(status) = tar_status {
+        if status.success() {
+            return Ok(());
+        }
+    }
+
+    Err("Falta 7-Zip para extraer el archivo .7z. Instálalo desde 7-zip.org y reintenta.".into())
 }
 
 /// Si el archivo extraído trae una única subcarpeta raíz con el exe, devuelve esa carpeta.
@@ -223,6 +237,10 @@ fn merge_system_dir(bak_system: &Path, target_system: &Path) {
 /// Devuelve el .bak para preservar desde él y borrarlo al final.
 /// Si algo falla, restaura y NO se movió nada del backup.
 fn stage_swap(target: &Path, fresh: &Path) -> Result<PathBuf, String> {
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("No se pudo crear carpeta destino: {}", e))?;
+    }
     let bak = target.with_extension("bak");
     if bak.exists() {
         let _ = fs::remove_dir_all(&bak);
@@ -231,9 +249,15 @@ fn stage_swap(target: &Path, fresh: &Path) -> Result<PathBuf, String> {
     if target.exists() {
         fs::rename(target, &bak).map_err(|e| format!("Backup falló: {}", e))?;
     }
-    if let Err(e) = fs::rename(fresh, target) {
-        let _ = fs::rename(&bak, target);
-        return Err(format!("Activación falló (se restauró backup): {}", e));
+    if fs::rename(fresh, target).is_err() {
+        // Cross-drive move (e.g. C:\Temp -> F:\NewGame+\binaries): fall back to recursive copy
+        if let Err(e) = crate::state::storage::copy_dir_all(fresh, target) {
+            let _ = fs::remove_dir_all(target);
+            if bak.exists() {
+                let _ = fs::rename(&bak, target);
+            }
+            return Err(format!("Activación falló (se restauró backup): {}", e));
+        }
     }
     Ok(bak)
 }
@@ -267,19 +291,23 @@ pub fn update_retroarch(app: &tauri::AppHandle) -> Result<String, String> {
     let latest =
         fetch_latest_retroarch().ok_or("No se pudo averiguar la última versión (¿sin red?)")?;
     let exe = crate::emulator::get_retroarch_exe();
-    let current = crate::emulator::versions::detect_version_from_binary("retroarch", &exe)
-        .or_else(|| {
-            let probe_exe = exe
-                .parent()
-                .map(|p| p.join("retroarch_debug.exe"))
-                .filter(|p| p.is_file())
-                .unwrap_or_else(|| exe.clone());
-            crate::emulator::versions::parse_retroarch_version(
-                &crate::emulator::versions::raw_version_output(&probe_exe),
-            )
-        })
-        .or_else(|| load_manifest().installed.get("retroarch").cloned());
-    if current.as_deref() == Some(latest.as_str()) {
+    let current = if exe.is_file() {
+        crate::emulator::versions::detect_version_from_binary("retroarch", &exe)
+            .or_else(|| {
+                let probe_exe = exe
+                    .parent()
+                    .map(|p| p.join("retroarch_debug.exe"))
+                    .filter(|p| p.is_file())
+                    .unwrap_or_else(|| exe.clone());
+                crate::emulator::versions::parse_retroarch_version(
+                    &crate::emulator::versions::raw_version_output(&probe_exe),
+                )
+            })
+            .or_else(|| load_manifest().installed.get("retroarch").cloned())
+    } else {
+        None
+    };
+    if exe.is_file() && current.as_deref() == Some(latest.as_str()) {
         record_installed("retroarch", &latest);
         emit_progress(app, "retroarch", "done", "", 0, None, Some(100.0));
         return Ok(format!("RetroArch ya está al día ({})", latest));

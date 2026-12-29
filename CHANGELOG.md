@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.2.5] - 2026-12-29
+
+- **Fix bucle de instalación de RetroArch (`updater.rs`):** `update_retroarch` ya no marca RetroArch como "al día" si `retroarch.exe` no existe físicamente en disco (evitando que el modal *"Descargar y jugar"* se repita en bucle).
+- **Extracción `.7z` sin depender de 7-Zip externo:** fallback automático al `tar.exe` nativo de Windows 11 cuando 7-Zip no está instalado en la PC.
+- **Instalación entre distintos discos (`stage_swap`):** si la carpeta de emuladores está en otro disco (ej. `F:\`) respecto a `C:\Temp`, hace copia recursiva segura en vez de fallar el `rename`.
+
 ## [2.2.4] - 2026-12-29
 
 - **Descarga on-demand de emuladores al lanzar un juego:** al hacer clic en *Jugar* en una PC sin RetroArch, Eden, RPCS3 o Azahar todavía instalado, se abre un modal con botón **"Descargar y jugar"** (con barra de progreso en vivo) y lanza el juego automáticamente al finalizar.
