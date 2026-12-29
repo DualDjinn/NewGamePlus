@@ -399,7 +399,13 @@ pub fn remote_coop_start_web_server(
     game_title: String,
     platform: String,
 ) -> Result<String, String> {
-    let html = build_guest_html(&supabase_url, &supabase_anon_key, &room_id, &game_title, &platform);
+    let html = build_guest_html(
+        &supabase_url,
+        &supabase_anon_key,
+        &room_id,
+        &game_title,
+        &platform,
+    );
     {
         let mut guard = WEB_SERVER_HTML
             .lock()

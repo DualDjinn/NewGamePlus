@@ -69,7 +69,10 @@ fn apply_if_missing(
         }
     }
     if game.genre.is_none() {
-        if let Some(g) = genre.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        if let Some(g) = genre
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+        {
             game.genre = Some(g);
             changed = true;
         }
@@ -247,9 +250,9 @@ pub fn spawn_background_enrichment(app: tauri::AppHandle, game_ids: Vec<String>)
                 continue;
             };
 
-            let creds_ref = ss_creds.as_ref().map(|(di, dp, u, p)| {
-                (di.as_str(), dp.as_str(), u.as_deref(), p.as_deref())
-            });
+            let creds_ref = ss_creds
+                .as_ref()
+                .map(|(di, dp, u, p)| (di.as_str(), dp.as_str(), u.as_deref(), p.as_deref()));
 
             if enrich_missing_metadata(&mut game, meta_conn.as_ref(), creds_ref, true) {
                 let mut state = lock_state();
@@ -324,9 +327,9 @@ pub fn run_backfill_missing_metadata(
             },
         );
 
-        let creds_ref = ss_creds.as_ref().map(|(di, dp, u, p)| {
-            (di.as_str(), dp.as_str(), u.as_deref(), p.as_deref())
-        });
+        let creds_ref = ss_creds
+            .as_ref()
+            .map(|(di, dp, u, p)| (di.as_str(), dp.as_str(), u.as_deref(), p.as_deref()));
 
         let did_change = enrich_missing_metadata(&mut game, meta_conn.as_ref(), creds_ref, true);
         if did_change {
@@ -418,10 +421,24 @@ mod tests {
     fn validates_platform_year_bounds() {
         let mut sms = sample_game("Wonder Boy III - The Dragon's Trap (USA, Europe)", "SMS");
         // Reject out-of-bounds remaster year (2017) for Master System
-        assert!(!apply_if_missing(&mut sms, Some(2017), None, None, None, None));
+        assert!(!apply_if_missing(
+            &mut sms,
+            Some(2017),
+            None,
+            None,
+            None,
+            None
+        ));
         assert_eq!(sms.release_year, None);
         // Accept valid 1989 year
-        assert!(apply_if_missing(&mut sms, Some(1989), None, None, None, None));
+        assert!(apply_if_missing(
+            &mut sms,
+            Some(1989),
+            None,
+            None,
+            None,
+            None
+        ));
         assert_eq!(sms.release_year, Some(1989));
     }
 }

@@ -115,8 +115,8 @@ pub fn load_state() -> AppState {
     let mut meta_conn: Option<rusqlite::Connection> = None;
     for g in &mut state.games {
         if g.added_at.is_none() {
-            let created = crate::scanner::roms::file_created_secs(Path::new(&g.rom_path))
-                .or(g.rom_mtime);
+            let created =
+                crate::scanner::roms::file_created_secs(Path::new(&g.rom_path)).or(g.rom_mtime);
             if created.is_some() {
                 g.added_at = created;
                 backfilled_added_at = true;
@@ -298,30 +298,107 @@ pub fn log_error(msg: &str) {
     }
 }
 
-pub fn get_binaries_dir() -> PathBuf {
-    let exe_dir = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|p| p.to_path_buf()))
-        .unwrap_or_else(|| PathBuf::from("."));
-    let direct = exe_dir.join("binaries");
-    if direct.exists() {
-        return direct;
+pub fn get_persistent_binaries_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        let base = std::env::var("LOCALAPPDATA")
+            .or_else(|_| std::env::var("APPDATA"))
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| get_data_dir())
+            .join("NewGame+")
+            .join("binaries");
+        let _ = fs::create_dir_all(&base);
+        base
     }
-    if let Some(parent) = exe_dir.parent() {
-        let parent_bin = parent.join("binaries");
-        if parent_bin.exists() {
-            return parent_bin;
+    #[cfg(not(target_os = "windows"))]
+    {
+        let base = get_data_dir().join("binaries");
+        let _ = fs::create_dir_all(&base);
+        base
+    }
+}
+
+/// Migrates emulators/binaries from a legacy install-dir `binaries/` folder into `target_dst`
+/// without overwriting any files that already exist in `target_dst`.
+#[cfg_attr(debug_assertions, allow(dead_code))]
+pub fn migrate_legacy_binaries_dir_in(legacy_src: &Path, target_dst: &Path) -> bool {
+    if legacy_src == target_dst || !legacy_src.is_dir() {
+        return false;
+    }
+    let has_entries = fs::read_dir(legacy_src)
+        .map(|mut it| it.next().is_some())
+        .unwrap_or(false);
+    if !has_entries {
+        return false;
+    }
+
+    log_error(&format!(
+        "Migrando emuladores desde instalación anterior: {} -> {}",
+        legacy_src.display(),
+        target_dst.display()
+    ));
+
+    match copy_dir_all(legacy_src, target_dst) {
+        Ok(()) => {
+            log_error("Migración de binaries/ completada con éxito");
+            true
+        }
+        Err(e) => {
+            log_error(&format!("Aviso migrando binaries/: {}", e));
+            false
         }
     }
-    let cwd_bin = PathBuf::from("binaries");
-    if cwd_bin.exists() {
-        return cwd_bin;
+}
+
+/// On release builds, migrates bundled `<exe_dir>/binaries` from older installers (<= 2.1.0)
+/// into the persistent `%LOCALAPPDATA%\NewGame+\binaries` directory so app updates never wipe emulators.
+pub fn migrate_legacy_binaries_dir_if_needed() {
+    #[cfg(not(debug_assertions))]
+    {
+        let target = get_persistent_binaries_dir();
+        if let Some(exe_dir) = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|p| p.to_path_buf()))
+        {
+            let legacy = exe_dir.join("binaries");
+            if legacy.is_dir() && legacy != target {
+                migrate_legacy_binaries_dir_in(&legacy, &target);
+            }
+        }
     }
-    let tauri_bin = PathBuf::from("src-tauri").join("binaries");
-    if tauri_bin.exists() {
-        return tauri_bin;
+}
+
+pub fn get_binaries_dir() -> PathBuf {
+    #[cfg(debug_assertions)]
+    {
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|p| p.to_path_buf()))
+            .unwrap_or_else(|| PathBuf::from("."));
+        let direct = exe_dir.join("binaries");
+        if direct.exists() {
+            return direct;
+        }
+        if let Some(parent) = exe_dir.parent() {
+            let parent_bin = parent.join("binaries");
+            if parent_bin.exists() {
+                return parent_bin;
+            }
+        }
+        let cwd_bin = PathBuf::from("binaries");
+        if cwd_bin.exists() {
+            return cwd_bin;
+        }
+        let tauri_bin = PathBuf::from("src-tauri").join("binaries");
+        if tauri_bin.exists() {
+            return tauri_bin;
+        }
+        get_persistent_binaries_dir()
     }
-    direct
+    #[cfg(not(debug_assertions))]
+    {
+        get_persistent_binaries_dir()
+    }
 }
 
 pub fn get_thumbnails_dir() -> PathBuf {
@@ -366,5 +443,51 @@ pub fn migrate_legacy_saves(target_profile: &str, retroarch_exe: &Path) {
     if legacy_states.exists() {
         let _ = copy_dir_all(&legacy_states, &target_states);
         let _ = fs::remove_dir_all(&legacy_states);
+    }
+}
+
+#[cfg(test)]
+mod storage_tests {
+    use super::*;
+
+    #[test]
+    fn migrates_legacy_binaries_without_overwriting_existing() {
+        let tmp = std::env::temp_dir().join(format!(
+            "ngplus_bin_mig_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let legacy = tmp.join("legacy_binaries");
+        let target = tmp.join("persistent_binaries");
+        fs::create_dir_all(legacy.join("Eden").join("user")).unwrap();
+        fs::create_dir_all(target.join("Eden").join("user")).unwrap();
+
+        fs::write(legacy.join("Eden").join("eden.exe"), b"old-exe").unwrap();
+        fs::write(
+            legacy.join("Eden").join("user").join("prod.keys"),
+            b"legacy-keys",
+        )
+        .unwrap();
+        fs::write(
+            target.join("Eden").join("user").join("prod.keys"),
+            b"existing-keys",
+        )
+        .unwrap();
+
+        assert!(migrate_legacy_binaries_dir_in(&legacy, &target));
+        assert_eq!(
+            fs::read(target.join("Eden").join("eden.exe")).unwrap(),
+            b"old-exe"
+        );
+        // Existing files in target must NEVER be overwritten
+        assert_eq!(
+            fs::read(target.join("Eden").join("user").join("prod.keys")).unwrap(),
+            b"existing-keys"
+        );
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

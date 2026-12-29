@@ -444,6 +444,7 @@ pub fn ingame_mute() -> Result<(), String> {
 /// 2. Stages it as `{stem}.state.auto` (picked up automatically via `savestate_auto_load = "true"`)
 /// 3. Cleanly quits RetroArch and waits for the background waiter to clear `RUNNING`
 /// 4. Relaunches the same ROM with the freshly generated `retroarch.cfg`
+///
 /// Returns `"applied_seamless"` if progress was preserved, or `"fallback_restart_required"` if the
 /// core did not produce a savestate in time (without killing the user's running game).
 pub fn ingame_apply_mapping_seamless(app: AppHandle) -> Result<String, String> {

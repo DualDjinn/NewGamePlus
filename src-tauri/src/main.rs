@@ -15,7 +15,9 @@ use tauri::{Emitter, Manager};
 
 use emulator::get_retroarch_exe;
 use state::lock_state;
-use state::storage::{load_state, migrate_legacy_saves, save_state};
+use state::storage::{
+    load_state, migrate_legacy_binaries_dir_if_needed, migrate_legacy_saves, save_state,
+};
 
 fn main() {
     // 1. Cargar estado persistente al iniciar
@@ -38,6 +40,9 @@ fn main() {
         }
     }
 
+    // Migrar emuladores desde instalaciones anteriores (<= 2.1.0) a carpeta persistente
+    migrate_legacy_binaries_dir_if_needed();
+
     // Migrar saves compartidos al perfil activo
     if !profile_name.is_empty() {
         migrate_legacy_saves(&profile_name, &get_retroarch_exe());
@@ -56,6 +61,8 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             // F9: Menú in-game (overlay para guardar y cargar estados)
             use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};

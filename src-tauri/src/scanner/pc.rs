@@ -609,9 +609,8 @@ pub fn resolve_pc_game_info(rom_path: &Path) -> (String, Option<String>) {
         return (gog_title, local_cover);
     }
 
-    let is_platform_root = |name: &str| {
-        is_pc_folder_name(name) || console_platform_from_folder_name(name).is_some()
-    };
+    let is_platform_root =
+        |name: &str| is_pc_folder_name(name) || console_platform_from_folder_name(name).is_some();
 
     // Nombre resuelto: si el ejecutable está en una subcarpeta (ej: F:\Roms\Xbox 360\Need for Speed - Carbon\nfsc.exe),
     // usar el nombre de la subcarpeta limpio. Si está suelto en la carpeta raíz de plataforma, usar el file stem.

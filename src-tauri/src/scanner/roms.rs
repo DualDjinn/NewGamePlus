@@ -247,8 +247,7 @@ pub fn scan_and_fetch_cores_inner(
             );
 
             let mut roms: Vec<PathBuf> = valid_pc_games.into_iter().collect();
-            let mut seen_roms: std::collections::HashSet<PathBuf> =
-                roms.iter().cloned().collect();
+            let mut seen_roms: std::collections::HashSet<PathBuf> = roms.iter().cloned().collect();
 
             for entry in walkdir::WalkDir::new(folder_path)
                 .into_iter()
@@ -321,16 +320,15 @@ pub fn scan_and_fetch_cores_inner(
                     );
                 }
 
-                let (detected_platform_owned, detected_core_owned) =
-                    if let Some(pinfo) = platforms::detect_platform(&rom_path) {
-                        (pinfo.platform.to_string(), pinfo.core_name.to_string())
-                    } else if let Some((plat, core)) =
-                        detect_custom_platform(path, &custom_platforms)
-                    {
-                        (plat, core)
-                    } else {
-                        return None;
-                    };
+                let (detected_platform_owned, detected_core_owned) = if let Some(pinfo) =
+                    platforms::detect_platform(&rom_path)
+                {
+                    (pinfo.platform.to_string(), pinfo.core_name.to_string())
+                } else if let Some((plat, core)) = detect_custom_platform(path, &custom_platforms) {
+                    (plat, core)
+                } else {
+                    return None;
+                };
                 struct LocalPlatformInfo<'a> {
                     platform: &'a str,
                     core_name: &'a str,

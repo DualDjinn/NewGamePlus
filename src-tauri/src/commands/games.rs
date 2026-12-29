@@ -1,4 +1,7 @@
-use crate::emulator::{launch_game_runner, retroarch::{launch_netplay_host, launch_netplay_client, NetplaySession}};
+use crate::emulator::{
+    launch_game_runner,
+    retroarch::{launch_netplay_client, launch_netplay_host, NetplaySession},
+};
 use crate::metadata::{self, GameMetadata};
 use crate::platforms;
 use crate::state::lock_state;
@@ -542,7 +545,8 @@ pub fn save_controller_mapping(mapping: ControllerMapping) -> Result<(), String>
 }
 
 #[tauri::command]
-pub fn get_all_controller_mappings() -> Result<crate::state::models::ControllerConfigBundle, String> {
+pub fn get_all_controller_mappings() -> Result<crate::state::models::ControllerConfigBundle, String>
+{
     let state = lock_state();
     let mut players = state.settings.player_mappings.clone();
     players
@@ -873,7 +877,8 @@ pub fn stop_eden_room() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn get_eden_room_status() -> Result<crate::emulator::eden_rooms::EdenHostRoomStatus, String> {
+pub async fn get_eden_room_status(
+) -> Result<crate::emulator::eden_rooms::EdenHostRoomStatus, String> {
     tauri::async_runtime::spawn_blocking(crate::emulator::eden_rooms::get_eden_room_status)
         .await
         .map_err(|e| format!("Error interno al consultar sala de Eden: {}", e))

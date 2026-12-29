@@ -1,6 +1,6 @@
 [package]
 name = "newgameplus"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2021"
 
 [build-dependencies]
@@ -20,6 +20,8 @@ sha2 = "0.10"
 aes = "0.8"
 tauri-plugin-dialog = "2.7.2"
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-process = "2"
+tauri-plugin-updater = "2"
 regex = "1"
 rayon = "1.10"
 rusty_enet = "0.3"

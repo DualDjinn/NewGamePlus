@@ -36,7 +36,7 @@ pub fn check_rpcs3() -> Result<bool, String> {
         Ok(true)
     } else {
         Err(
-            "RPCS3 no encontrado. Verifica que esté en binaries/RPCS3 o en F:\\Emuladores\\PS3."
+            "RPCS3 no está instalado todavía. Podés descargarlo con 1 clic en Configuración → Emulación."
                 .into(),
         )
     }
@@ -88,7 +88,7 @@ pub fn check_azahar() -> Result<bool, String> {
         Ok(true)
     } else {
         Err(
-            "Azahar no encontrado. Verifica que esté en binaries/Azahar o en F:\\Emuladores\\3DS."
+            "Azahar no está instalado todavía. Podés descargarlo con 1 clic en Configuración → Emulación."
                 .into(),
         )
     }
@@ -123,7 +123,7 @@ pub fn check_eden() -> Result<bool, String> {
         Ok(true)
     } else {
         Err(
-            "Eden no encontrado. Verifica que esté en binaries/Eden o en F:\\Emuladores\\Switch."
+            "Eden no está instalado todavía. Podés descargarlo con 1 clic en Configuración → Emulación."
                 .into(),
         )
     }

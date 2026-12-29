@@ -277,19 +277,19 @@ pub fn scan_installed_steam_games(
             let game_id = format!("{:x}", fnv1a_id(&rom_path));
 
             // Preservar datos de juego existente si ya estaba registrado
-let existing = existing_games
-    .iter()
-    .find(|g| g.id == game_id || g.rom_path == rom_path);
+            let existing = existing_games
+                .iter()
+                .find(|g| g.id == game_id || g.rom_path == rom_path);
 
-if let Some(eg) = existing {
-    let mt = file_mtime_secs(std::path::Path::new(&rom_path));
-    if mt.is_some() && eg.rom_mtime == mt {
-        let mut g = eg.clone();
-        g.rom_mtime = mt;
-        games.push(g);
-        continue;
-    }
-}
+            if let Some(eg) = existing {
+                let mt = file_mtime_secs(std::path::Path::new(&rom_path));
+                if mt.is_some() && eg.rom_mtime == mt {
+                    let mut g = eg.clone();
+                    g.rom_mtime = mt;
+                    games.push(g);
+                    continue;
+                }
+            }
 
             let mut cover_path = existing.and_then(|g| g.cover_path.clone());
             let mut hero_path = existing.and_then(|g| g.hero_path.clone());
@@ -386,10 +386,10 @@ if let Some(eg) = existing {
                 publisher: None,
                 release_year: None,
                 region: None,
-            rom_mtime: file_mtime_secs(std::path::Path::new(&rom_path)),
-            added_at: crate::scanner::roms::file_created_secs(std::path::Path::new(&rom_path)),
-            manual_exe: false,
-            players: None,
+                rom_mtime: file_mtime_secs(std::path::Path::new(&rom_path)),
+                added_at: crate::scanner::roms::file_created_secs(std::path::Path::new(&rom_path)),
+                manual_exe: false,
+                players: None,
             });
         }
     }
@@ -701,19 +701,19 @@ pub fn scan_start_menu_games(
             let rom_path = path.to_string_lossy().to_string();
             let game_id = format!("{:x}", fnv1a_id(&rom_path));
 
-let existing = existing_games
-    .iter()
-    .find(|g| g.id == game_id || g.rom_path == rom_path);
+            let existing = existing_games
+                .iter()
+                .find(|g| g.id == game_id || g.rom_path == rom_path);
 
-if let Some(eg) = existing {
-    let mt = file_mtime_secs(std::path::Path::new(&rom_path));
-    if mt.is_some() && eg.rom_mtime == mt {
-        let mut g = eg.clone();
-        g.rom_mtime = mt;
-        games.push(g);
-        continue;
-    }
-}
+            if let Some(eg) = existing {
+                let mt = file_mtime_secs(std::path::Path::new(&rom_path));
+                if mt.is_some() && eg.rom_mtime == mt {
+                    let mut g = eg.clone();
+                    g.rom_mtime = mt;
+                    games.push(g);
+                    continue;
+                }
+            }
 
             let mut cover_path = existing.and_then(|g| g.cover_path.clone());
             let mut hero_path = existing.and_then(|g| g.hero_path.clone());
@@ -765,10 +765,10 @@ if let Some(eg) = existing {
                 publisher: None,
                 release_year: None,
                 region: None,
-            rom_mtime: file_mtime_secs(std::path::Path::new(&rom_path)),
-            added_at: crate::scanner::roms::file_created_secs(std::path::Path::new(&rom_path)),
-            manual_exe: false,
-            players: None,
+                rom_mtime: file_mtime_secs(std::path::Path::new(&rom_path)),
+                added_at: crate::scanner::roms::file_created_secs(std::path::Path::new(&rom_path)),
+                manual_exe: false,
+                players: None,
             });
         }
     }
@@ -864,9 +864,9 @@ pub fn scan_all_installed_pc_games(
     let mut result = Vec::new();
     for g in all_pc_games {
         let gname = g.display_name.as_deref().unwrap_or(&g.name).to_lowercase();
-        let dup = manual_existing.iter().any(|m| {
-            m.display_name.as_deref().unwrap_or(&m.name).to_lowercase() == gname
-        });
+        let dup = manual_existing
+            .iter()
+            .any(|m| m.display_name.as_deref().unwrap_or(&m.name).to_lowercase() == gname);
         if !dup {
             result.push(g);
         }

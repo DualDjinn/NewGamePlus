@@ -14,7 +14,7 @@ pub fn check_retroarch() -> Result<bool, String> {
     if ra_exe.exists() {
         Ok(true)
     } else {
-        Err("RetroArch no encontrado. Reinstala la aplicación.".into())
+        Err("RetroArch no está instalado todavía. Podés descargarlo con 1 clic en Configuración → Emulación.".into())
     }
 }
 
@@ -886,15 +886,16 @@ pub fn ensure_retroarch_for_platform(
         );
 
         for player_num in 1u8..=4u8 {
-            let base = state
-                .settings
-                .player_mappings
-                .get(&player_num)
-                .unwrap_or(if player_num == 1 {
-                    &state.settings.controller_mapping
-                } else {
-                    p1_base
-                });
+            let base =
+                state
+                    .settings
+                    .player_mappings
+                    .get(&player_num)
+                    .unwrap_or(if player_num == 1 {
+                        &state.settings.controller_mapping
+                    } else {
+                        p1_base
+                    });
             let effective =
                 resolve_effective_mapping_for_platform(base, platform, auto_console, overrides);
             cfg.push_str(&format_retroarch_player_cfg(player_num, &effective));
@@ -1216,4 +1217,3 @@ pub fn stop_netplay() -> Result<(), String> {
     }
     Ok(())
 }
-

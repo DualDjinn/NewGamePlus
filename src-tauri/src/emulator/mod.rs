@@ -65,38 +65,38 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
 
     // Native executables / console recompilations / manual exe games (core_name == "pc")
     // always run directly regardless of folder path or assigned console.
-    let (core_name, profile_name, detected_platform) =
-        if saved_game.core_name == "pc" || saved_game.manual_exe {
-            let state = lock_state();
-            (
-                "pc".to_string(),
-                state.settings.current_profile.clone(),
-                saved_game.platform.clone(),
-            )
+    let (core_name, profile_name, detected_platform) = if saved_game.core_name == "pc"
+        || saved_game.manual_exe
+    {
+        let state = lock_state();
+        (
+            "pc".to_string(),
+            state.settings.current_profile.clone(),
+            saved_game.platform.clone(),
+        )
+    } else {
+        let (plat_name, default_core) = if let Some(info) = platforms::detect_platform(&rom_path) {
+            (info.platform.to_string(), info.core_name.to_string())
+        } else if !saved_game.core_name.trim().is_empty() {
+            (saved_game.platform.clone(), saved_game.core_name.clone())
         } else {
-            let (plat_name, default_core) =
-                if let Some(info) = platforms::detect_platform(&rom_path) {
-                    (info.platform.to_string(), info.core_name.to_string())
-                } else if !saved_game.core_name.trim().is_empty() {
-                    (saved_game.platform.clone(), saved_game.core_name.clone())
-                } else {
-                    return Err(format!("Plataforma no soportada: {}", rom_path));
-                };
-
-            let state = lock_state();
-            let core = if default_core == "pc" {
-                "pc".to_string()
-            } else {
-                state
-                    .settings
-                    .platform_cores
-                    .get(&plat_name)
-                    .cloned()
-                    .unwrap_or(default_core)
-            };
-            let prof = state.settings.current_profile.clone();
-            (core, prof, plat_name)
+            return Err(format!("Plataforma no soportada: {}", rom_path));
         };
+
+        let state = lock_state();
+        let core = if default_core == "pc" {
+            "pc".to_string()
+        } else {
+            state
+                .settings
+                .platform_cores
+                .get(&plat_name)
+                .cloned()
+                .unwrap_or(default_core)
+        };
+        let prof = state.settings.current_profile.clone();
+        (core, prof, plat_name)
+    };
 
     // Mark as last played in active profile
     {
@@ -348,11 +348,13 @@ pub(crate) fn record_play_session(
 
     if elapsed_secs >= MIN_SESSION_SECS {
         let started_at = now_secs.saturating_sub(elapsed_secs);
-        profile.play_sessions.push(crate::state::models::PlaySession {
-            game_id,
-            started_at,
-            secs: elapsed_secs,
-        });
+        profile
+            .play_sessions
+            .push(crate::state::models::PlaySession {
+                game_id,
+                started_at,
+                secs: elapsed_secs,
+            });
     }
 
     let cutoff = now_secs.saturating_sub(MAX_SESSION_RETENTION_SECS);

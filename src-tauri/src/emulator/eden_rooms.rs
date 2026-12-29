@@ -105,7 +105,8 @@ struct ActiveEdenRoom {
     public_ip: Option<String>,
 }
 
-static ACTIVE_EDEN_ROOM: LazyLock<Mutex<Option<ActiveEdenRoom>>> = LazyLock::new(|| Mutex::new(None));
+static ACTIVE_EDEN_ROOM: LazyLock<Mutex<Option<ActiveEdenRoom>>> =
+    LazyLock::new(|| Mutex::new(None));
 
 /// Resolves `eden-cli.exe` next to `eden.exe`.
 pub fn get_eden_cli_exe() -> PathBuf {

@@ -286,7 +286,11 @@ fn fetch_from_steam(title: &str, lang: &str) -> Option<GameDetailsPayload> {
         .json::<serde_json::Value>()
         .ok()?;
     let entry = details_val.get(appid.to_string())?;
-    if !entry.get("success").and_then(|v| v.as_bool()).unwrap_or(false) {
+    if !entry
+        .get("success")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
         return None;
     }
     let data = entry.get("data")?;
@@ -334,8 +338,14 @@ fn fetch_from_steam(title: &str, lang: &str) -> Option<GameDetailsPayload> {
     {
         if let Ok(rval) = resp.json::<serde_json::Value>() {
             if let Some(qs) = rval.get("query_summary") {
-                let total = qs.get("total_reviews").and_then(|v| v.as_u64()).unwrap_or(0);
-                let positive = qs.get("total_positive").and_then(|v| v.as_u64()).unwrap_or(0);
+                let total = qs
+                    .get("total_reviews")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
+                let positive = qs
+                    .get("total_positive")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
                 if total > 0 {
                     reviews_count = Some(total as u32);
                     steam_pct = Some(((positive * 100) / total).min(100) as u8);
@@ -371,7 +381,11 @@ fn fetch_from_steam(title: &str, lang: &str) -> Option<GameDetailsPayload> {
         }
     }
 
-    let players = parse_steam_players(data.get("categories").and_then(|c| c.as_array()).map(|v| v.as_slice()));
+    let players = parse_steam_players(
+        data.get("categories")
+            .and_then(|c| c.as_array())
+            .map(|v| v.as_slice()),
+    );
 
     Some(GameDetailsPayload {
         summary,
@@ -392,11 +406,7 @@ fn fetch_from_steam(title: &str, lang: &str) -> Option<GameDetailsPayload> {
 
 fn is_non_game_media(page_title: &str, description: &str, extract: &str) -> bool {
     let title_desc = format!("{} {}", page_title, description).to_lowercase();
-    let first_sentence = extract
-        .split('.')
-        .next()
-        .unwrap_or(extract)
-        .to_lowercase();
+    let first_sentence = extract.split('.').next().unwrap_or(extract).to_lowercase();
     let check = format!("{} {}", title_desc, first_sentence);
     let reject = [
         "serie de televisión",
@@ -583,12 +593,17 @@ pub fn platform_wiki_terms(platform: &str) -> (&'static str, &'static [&'static 
     match platform.trim().to_uppercase().as_str() {
         "3DS" | "N3DS" => ("Nintendo 3DS", &["nintendo 3ds", "3ds"]),
         "SWITCH" | "NINTENDO_SWITCH" => ("Nintendo Switch", &["nintendo switch", "switch"]),
-        "SWITCH2" | "NINTENDO_SWITCH_2" => ("Nintendo Switch 2", &["nintendo switch 2", "switch 2"]),
+        "SWITCH2" | "NINTENDO_SWITCH_2" => {
+            ("Nintendo Switch 2", &["nintendo switch 2", "switch 2"])
+        }
         "N64" | "NINTENDO_64" => ("Nintendo 64", &["nintendo 64", "n64"]),
         "GAMECUBE" | "GC" | "NGC" => ("GameCube", &["gamecube"]),
         "WII" => ("Wii", &["wii"]),
         "WIIU" | "WII_U" => ("Wii U", &["wii u"]),
-        "SNES" | "SFC" => ("Super Nintendo", &["super nintendo", "snes", "super famicom"]),
+        "SNES" | "SFC" => (
+            "Super Nintendo",
+            &["super nintendo", "snes", "super famicom"],
+        ),
         "NES" | "FDS" => ("NES", &["nintendo entertainment system", "nes", "famicom"]),
         "NDS" | "DS" => ("Nintendo DS", &["nintendo ds", "nds"]),
         "GBA" => ("Game Boy Advance", &["game boy advance", "gba"]),
@@ -602,7 +617,9 @@ pub fn platform_wiki_terms(platform: &str) -> (&'static str, &'static [&'static 
         "XBOX" | "XBOX_CLASSIC" => ("Xbox", &["xbox"]),
         "XBOX360" | "X360" => ("Xbox 360", &["xbox 360"]),
         "SMS" | "MASTER_SYSTEM" => ("Master System", &["master system"]),
-        "MEGA_DRIVE" | "GENESIS" | "MD" => ("Mega Drive", &["mega drive", "sega genesis", "genesis"]),
+        "MEGA_DRIVE" | "GENESIS" | "MD" => {
+            ("Mega Drive", &["mega drive", "sega genesis", "genesis"])
+        }
         "NEOGEO" | "NEO_GEO" => ("Neo Geo", &["neo geo", "neogeo"]),
         "MAME" | "ARCADE" | "FBNEO" => ("arcade", &["arcade"]),
         "PC" | "WINDOWS" | "STEAM" => ("PC", &["microsoft windows", "windows", "pc"]),
@@ -656,7 +673,10 @@ fn query_wiki_search_items(
     );
     let Ok(resp) = client
         .get(&search_url)
-        .header("User-Agent", "NewGamePlus/1.0 (https://github.com/newgameplus)")
+        .header(
+            "User-Agent",
+            "NewGamePlus/1.0 (https://github.com/newgameplus)",
+        )
         .send()
     else {
         return Vec::new();
@@ -741,7 +761,10 @@ fn fetch_from_wikipedia(
         );
         let Ok(resp) = client
             .get(&extract_url)
-            .header("User-Agent", "NewGamePlus/1.0 (https://github.com/newgameplus)")
+            .header(
+                "User-Agent",
+                "NewGamePlus/1.0 (https://github.com/newgameplus)",
+            )
             .send()
         else {
             continue;
@@ -829,7 +852,11 @@ fn fetch_from_screenscraper(title: &str, platform: &str, lang: &str) -> Option<G
         url_encode(title)
     );
     if let (Some(u), Some(p)) = (user.as_deref(), pass.as_deref()) {
-        url.push_str(&format!("&ssid={}&sspassword={}", url_encode(u), url_encode(p)));
+        url.push_str(&format!(
+            "&ssid={}&sspassword={}",
+            url_encode(u),
+            url_encode(p)
+        ));
     }
     if let Some(sys_id) = crate::metadata::screenscraper::platform_to_screenscraper_id(platform) {
         url.push_str(&format!("&systemeid={}", sys_id));
@@ -989,7 +1016,10 @@ fn extract_year_from_str(s: &str) -> Option<i32> {
     }
     for i in 0..=bytes.len() - 4 {
         if bytes[i..i + 4].iter().all(|b| b.is_ascii_digit()) {
-            if let Ok(y) = std::str::from_utf8(&bytes[i..i + 4]).unwrap_or("").parse::<i32>() {
+            if let Ok(y) = std::str::from_utf8(&bytes[i..i + 4])
+                .unwrap_or("")
+                .parse::<i32>()
+            {
                 if (1970..=2035).contains(&y) {
                     return Some(y);
                 }
@@ -1161,7 +1191,11 @@ fn fetch_basic_metadata_from_steam(title: &str) -> Option<OnlineBasicMetadata> {
         .json::<serde_json::Value>()
         .ok()?;
     let entry = details_val.get(appid.to_string())?;
-    if !entry.get("success").and_then(|v| v.as_bool()).unwrap_or(false) {
+    if !entry
+        .get("success")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
         return None;
     }
     let data = entry.get("data")?;
@@ -1343,8 +1377,14 @@ mod game_info_tests {
             "Dishonored",
             "Dishonored: Definitive Edition"
         ));
-        assert!(!titles_match_strict("Super Mario World", "Super Mario Bros."));
-        assert!(!titles_match_strict("Donkey Kong Country", "Donkey Kong 64"));
+        assert!(!titles_match_strict(
+            "Super Mario World",
+            "Super Mario Bros."
+        ));
+        assert!(!titles_match_strict(
+            "Donkey Kong Country",
+            "Donkey Kong 64"
+        ));
     }
 
     #[test]
@@ -1353,7 +1393,10 @@ mod game_info_tests {
             translate_steam_review_desc("Overwhelmingly Positive"),
             "Extremadamente positivas"
         );
-        assert_eq!(translate_steam_review_desc("Very Positive"), "Muy positivas");
+        assert_eq!(
+            translate_steam_review_desc("Very Positive"),
+            "Muy positivas"
+        );
         assert_eq!(translate_steam_review_desc("Mixed"), "Variadas");
     }
 
@@ -1381,7 +1424,10 @@ mod game_info_tests {
     #[test]
     fn ranks_exact_wiki_titles_above_franchise_prefixes() {
         let q = normalize_cmp("Mario Kart World");
-        assert_eq!(rank_wiki_candidate(&q, &normalize_cmp("Mario Kart World")), Some(0));
+        assert_eq!(
+            rank_wiki_candidate(&q, &normalize_cmp("Mario Kart World")),
+            Some(0)
+        );
         // "Mario Kart" (9 chars) is too short vs "Mario Kart World" (14 chars) -> rejected
         assert_eq!(rank_wiki_candidate(&q, &normalize_cmp("Mario Kart")), None);
         // Extension (rank 1) still ranks strictly below exact match (rank 0)

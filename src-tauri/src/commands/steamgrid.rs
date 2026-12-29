@@ -497,11 +497,11 @@ pub fn batch_scrape_steamgrid_assets(
             let hero_exists = game
                 .hero_path
                 .as_ref()
-                .map_or(false, |p| Path::new(p).exists());
+                .is_some_and(|p| Path::new(p).exists());
             let logo_exists = game
                 .logo_path
                 .as_ref()
-                .map_or(false, |p| Path::new(p).exists());
+                .is_some_and(|p| Path::new(p).exists());
 
             let needs_hero = scrape_heroes && (!only_missing || !hero_exists);
             let needs_logo = scrape_logos && (!only_missing || !logo_exists);
