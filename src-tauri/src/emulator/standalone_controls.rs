@@ -145,18 +145,12 @@ fn to_sdl_binding(code: &str, default_sdl: &str) -> String {
     }
     if let Some(axis_str) = c.strip_prefix('+') {
         if let Ok(a) = axis_str.parse::<u32>() {
-            return format!(
-                "\"engine:sdl,port:0,axis:{},direction:+,threshold:0.5\"",
-                a
-            );
+            return format!("\"engine:sdl,port:0,axis:{},direction:+,threshold:0.5\"", a);
         }
     }
     if let Some(axis_str) = c.strip_prefix('-') {
         if let Ok(a) = axis_str.parse::<u32>() {
-            return format!(
-                "\"engine:sdl,port:0,axis:{},direction:-,threshold:0.5\"",
-                a
-            );
+            return format!("\"engine:sdl,port:0,axis:{},direction:-,threshold:0.5\"", a);
         }
     }
     // Map HTML5 standard indices to SDL GameController button numbers
@@ -203,20 +197,68 @@ pub fn sync_azahar_controls_to(path: &Path, cm: &ControllerMapping) -> Result<()
     let ry = parse_axis_index(&cm.r_stick_y_plus, 3);
 
     let updates: Vec<(&str, String)> = vec![
-        ("profiles\\1\\button_a", to_sdl_binding(a, "\"engine:sdl,port:0,button:1\"")),
-        ("profiles\\1\\button_b", to_sdl_binding(b, "\"engine:sdl,port:0,button:0\"")),
-        ("profiles\\1\\button_x", to_sdl_binding(x, "\"engine:sdl,port:0,button:3\"")),
-        ("profiles\\1\\button_y", to_sdl_binding(y, "\"engine:sdl,port:0,button:2\"")),
-        ("profiles\\1\\button_l", to_sdl_binding(&cm.btn_l, "\"engine:sdl,port:0,button:9\"")),
-        ("profiles\\1\\button_r", to_sdl_binding(&cm.btn_r, "\"engine:sdl,port:0,button:10\"")),
-        ("profiles\\1\\button_zl", to_sdl_binding(&cm.btn_l2, "\"engine:sdl,port:0,axis:4,direction:+,threshold:0.5\"")),
-        ("profiles\\1\\button_zr", to_sdl_binding(&cm.btn_r2, "\"engine:sdl,port:0,axis:5,direction:+,threshold:0.5\"")),
-        ("profiles\\1\\button_start", to_sdl_binding(&cm.btn_start, "\"engine:sdl,port:0,button:6\"")),
-        ("profiles\\1\\button_select", to_sdl_binding(&cm.btn_select, "\"engine:sdl,port:0,button:4\"")),
-        ("profiles\\1\\button_up", to_sdl_binding(&cm.dpad_up, "\"engine:sdl,port:0,button:11\"")),
-        ("profiles\\1\\button_down", to_sdl_binding(&cm.dpad_down, "\"engine:sdl,port:0,button:12\"")),
-        ("profiles\\1\\button_left", to_sdl_binding(&cm.dpad_left, "\"engine:sdl,port:0,button:13\"")),
-        ("profiles\\1\\button_right", to_sdl_binding(&cm.dpad_right, "\"engine:sdl,port:0,button:14\"")),
+        (
+            "profiles\\1\\button_a",
+            to_sdl_binding(a, "\"engine:sdl,port:0,button:1\""),
+        ),
+        (
+            "profiles\\1\\button_b",
+            to_sdl_binding(b, "\"engine:sdl,port:0,button:0\""),
+        ),
+        (
+            "profiles\\1\\button_x",
+            to_sdl_binding(x, "\"engine:sdl,port:0,button:3\""),
+        ),
+        (
+            "profiles\\1\\button_y",
+            to_sdl_binding(y, "\"engine:sdl,port:0,button:2\""),
+        ),
+        (
+            "profiles\\1\\button_l",
+            to_sdl_binding(&cm.btn_l, "\"engine:sdl,port:0,button:9\""),
+        ),
+        (
+            "profiles\\1\\button_r",
+            to_sdl_binding(&cm.btn_r, "\"engine:sdl,port:0,button:10\""),
+        ),
+        (
+            "profiles\\1\\button_zl",
+            to_sdl_binding(
+                &cm.btn_l2,
+                "\"engine:sdl,port:0,axis:4,direction:+,threshold:0.5\"",
+            ),
+        ),
+        (
+            "profiles\\1\\button_zr",
+            to_sdl_binding(
+                &cm.btn_r2,
+                "\"engine:sdl,port:0,axis:5,direction:+,threshold:0.5\"",
+            ),
+        ),
+        (
+            "profiles\\1\\button_start",
+            to_sdl_binding(&cm.btn_start, "\"engine:sdl,port:0,button:6\""),
+        ),
+        (
+            "profiles\\1\\button_select",
+            to_sdl_binding(&cm.btn_select, "\"engine:sdl,port:0,button:4\""),
+        ),
+        (
+            "profiles\\1\\button_up",
+            to_sdl_binding(&cm.dpad_up, "\"engine:sdl,port:0,button:11\""),
+        ),
+        (
+            "profiles\\1\\button_down",
+            to_sdl_binding(&cm.dpad_down, "\"engine:sdl,port:0,button:12\""),
+        ),
+        (
+            "profiles\\1\\button_left",
+            to_sdl_binding(&cm.dpad_left, "\"engine:sdl,port:0,button:13\""),
+        ),
+        (
+            "profiles\\1\\button_right",
+            to_sdl_binding(&cm.dpad_right, "\"engine:sdl,port:0,button:14\""),
+        ),
         (
             "profiles\\1\\circle_pad",
             format!(
@@ -255,22 +297,76 @@ pub fn sync_eden_controls_to(path: &Path, cm: &ControllerMapping) -> Result<(), 
     let ry = parse_axis_index(&cm.r_stick_y_plus, 3);
 
     let updates: Vec<(&str, String)> = vec![
-        ("player_0_button_a", to_sdl_binding(a, "\"engine:sdl,port:0,button:1\"")),
-        ("player_0_button_b", to_sdl_binding(b, "\"engine:sdl,port:0,button:0\"")),
-        ("player_0_button_x", to_sdl_binding(x, "\"engine:sdl,port:0,button:3\"")),
-        ("player_0_button_y", to_sdl_binding(y, "\"engine:sdl,port:0,button:2\"")),
-        ("player_0_button_l", to_sdl_binding(&cm.btn_l, "\"engine:sdl,port:0,button:9\"")),
-        ("player_0_button_r", to_sdl_binding(&cm.btn_r, "\"engine:sdl,port:0,button:10\"")),
-        ("player_0_button_zl", to_sdl_binding(&cm.btn_l2, "\"engine:sdl,port:0,axis:4,direction:+,threshold:0.5\"")),
-        ("player_0_button_zr", to_sdl_binding(&cm.btn_r2, "\"engine:sdl,port:0,axis:5,direction:+,threshold:0.5\"")),
-        ("player_0_button_lstick", to_sdl_binding(&cm.btn_l3, "\"engine:sdl,port:0,button:7\"")),
-        ("player_0_button_rstick", to_sdl_binding(&cm.btn_r3, "\"engine:sdl,port:0,button:8\"")),
-        ("player_0_button_plus", to_sdl_binding(&cm.btn_start, "\"engine:sdl,port:0,button:6\"")),
-        ("player_0_button_minus", to_sdl_binding(&cm.btn_select, "\"engine:sdl,port:0,button:4\"")),
-        ("player_0_button_dup", to_sdl_binding(&cm.dpad_up, "\"engine:sdl,port:0,button:11\"")),
-        ("player_0_button_ddown", to_sdl_binding(&cm.dpad_down, "\"engine:sdl,port:0,button:12\"")),
-        ("player_0_button_dleft", to_sdl_binding(&cm.dpad_left, "\"engine:sdl,port:0,button:13\"")),
-        ("player_0_button_dright", to_sdl_binding(&cm.dpad_right, "\"engine:sdl,port:0,button:14\"")),
+        (
+            "player_0_button_a",
+            to_sdl_binding(a, "\"engine:sdl,port:0,button:1\""),
+        ),
+        (
+            "player_0_button_b",
+            to_sdl_binding(b, "\"engine:sdl,port:0,button:0\""),
+        ),
+        (
+            "player_0_button_x",
+            to_sdl_binding(x, "\"engine:sdl,port:0,button:3\""),
+        ),
+        (
+            "player_0_button_y",
+            to_sdl_binding(y, "\"engine:sdl,port:0,button:2\""),
+        ),
+        (
+            "player_0_button_l",
+            to_sdl_binding(&cm.btn_l, "\"engine:sdl,port:0,button:9\""),
+        ),
+        (
+            "player_0_button_r",
+            to_sdl_binding(&cm.btn_r, "\"engine:sdl,port:0,button:10\""),
+        ),
+        (
+            "player_0_button_zl",
+            to_sdl_binding(
+                &cm.btn_l2,
+                "\"engine:sdl,port:0,axis:4,direction:+,threshold:0.5\"",
+            ),
+        ),
+        (
+            "player_0_button_zr",
+            to_sdl_binding(
+                &cm.btn_r2,
+                "\"engine:sdl,port:0,axis:5,direction:+,threshold:0.5\"",
+            ),
+        ),
+        (
+            "player_0_button_lstick",
+            to_sdl_binding(&cm.btn_l3, "\"engine:sdl,port:0,button:7\""),
+        ),
+        (
+            "player_0_button_rstick",
+            to_sdl_binding(&cm.btn_r3, "\"engine:sdl,port:0,button:8\""),
+        ),
+        (
+            "player_0_button_plus",
+            to_sdl_binding(&cm.btn_start, "\"engine:sdl,port:0,button:6\""),
+        ),
+        (
+            "player_0_button_minus",
+            to_sdl_binding(&cm.btn_select, "\"engine:sdl,port:0,button:4\""),
+        ),
+        (
+            "player_0_button_dup",
+            to_sdl_binding(&cm.dpad_up, "\"engine:sdl,port:0,button:11\""),
+        ),
+        (
+            "player_0_button_ddown",
+            to_sdl_binding(&cm.dpad_down, "\"engine:sdl,port:0,button:12\""),
+        ),
+        (
+            "player_0_button_dleft",
+            to_sdl_binding(&cm.dpad_left, "\"engine:sdl,port:0,button:13\""),
+        ),
+        (
+            "player_0_button_dright",
+            to_sdl_binding(&cm.dpad_right, "\"engine:sdl,port:0,button:14\""),
+        ),
         (
             "player_0_lstick",
             format!(
@@ -432,16 +528,24 @@ pub fn sync_standalone_controls_for(core_name: &str) {
     match core_name {
         "rpcs3" => {
             if let Some(cfg) = find_rpcs3_input_config() {
-                let effective =
-                    resolve_effective_mapping_for_platform(&p1, Some("PS3"), auto_console, &overrides);
+                let effective = resolve_effective_mapping_for_platform(
+                    &p1,
+                    Some("PS3"),
+                    auto_console,
+                    &overrides,
+                );
                 let _ = sync_rpcs3_controls_to(&cfg, &effective);
             }
         }
         "azahar" => {
             let exe = get_azahar_exe();
             if let Some(cfg) = find_qt_config(&exe, &["Azahar", "Citra"]) {
-                let effective =
-                    resolve_effective_mapping_for_platform(&p1, Some("3DS"), auto_console, &overrides);
+                let effective = resolve_effective_mapping_for_platform(
+                    &p1,
+                    Some("3DS"),
+                    auto_console,
+                    &overrides,
+                );
                 let _ = sync_azahar_controls_to(&cfg, &effective);
             }
         }
@@ -636,8 +740,10 @@ mod tests {
 
     #[test]
     fn retroarch_cfg_separates_axis_and_btn_and_writes_right_stick_and_p2() {
-        let mut cm = ControllerMapping::default();
-        cm.dpad_left = "-6".into(); // DirectInput axis D-Pad
+        let cm = ControllerMapping {
+            dpad_left: "-6".into(), // DirectInput axis D-Pad
+            ..Default::default()
+        };
         let cfg = format_retroarch_player_cfg(2, &cm);
 
         // L2/R2 default to +4/+5 which MUST be written to _axis, NOT _btn
@@ -693,12 +799,15 @@ mod tests {
         let az_txt = fs::read_to_string(&azahar_ini).unwrap();
         assert!(az_txt.contains("[Renderer]"));
         assert!(az_txt.contains("[Controls]"));
-        assert!(az_txt.contains("profiles\\1\\circle_pad=\"engine:sdl,port:0,axis_x:0,axis_y:1,deadzone:0.20\""));
+        assert!(az_txt.contains(
+            "profiles\\1\\circle_pad=\"engine:sdl,port:0,axis_x:0,axis_y:1,deadzone:0.20\""
+        ));
 
         let eden_ini = tmp.join("eden_qt.ini");
         sync_eden_controls_to(&eden_ini, &cm).unwrap();
         let ed_txt = fs::read_to_string(&eden_ini).unwrap();
-        assert!(ed_txt.contains("player_0_rstick=\"engine:sdl,port:0,axis_x:2,axis_y:3,deadzone:0.20\""));
+        assert!(ed_txt
+            .contains("player_0_rstick=\"engine:sdl,port:0,axis_x:2,axis_y:3,deadzone:0.20\""));
 
         let rpcs3_yml = tmp.join("Default.yml");
         sync_rpcs3_controls_to(&rpcs3_yml, &cm).unwrap();

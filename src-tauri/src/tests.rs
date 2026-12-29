@@ -93,17 +93,15 @@ mod tests {
         assert_eq!(nfs.core_name, "pc");
         assert!(platforms::is_standalone_emulator(nfs.core_name));
 
-        let shaolin = platforms::detect_platform(
-            r"F:\Roms\Xbox\Mortal Kombat Shaolin Monks\OpenShao.exe",
-        )
-        .expect("Debe detectar recompilación de Xbox clásica");
+        let shaolin =
+            platforms::detect_platform(r"F:\Roms\Xbox\Mortal Kombat Shaolin Monks\OpenShao.exe")
+                .expect("Debe detectar recompilación de Xbox clásica");
         assert_eq!(shaolin.platform, "XBOX");
         assert_eq!(shaolin.core_name, "pc");
 
-        let dragons_crown = platforms::detect_platform(
-            r"F:\Roms\PS4\Dragon's Crown\dragons_crown_pro.exe",
-        )
-        .expect("Debe detectar recompilación de PS4");
+        let dragons_crown =
+            platforms::detect_platform(r"F:\Roms\PS4\Dragon's Crown\dragons_crown_pro.exe")
+                .expect("Debe detectar recompilación de PS4");
         assert_eq!(dragons_crown.platform, "PS4");
         assert_eq!(dragons_crown.core_name, "pc");
 
@@ -1846,7 +1844,10 @@ mod tests {
 
         // Explicit pcsx2_widescreen_hint = disabled must win over stale pcsx2_widescreen_patches = enabled
         let mut mixed = HashMap::new();
-        mixed.insert("pcsx2_upscale_multiplier".into(), "3x Native (~1080p)".into());
+        mixed.insert(
+            "pcsx2_upscale_multiplier".into(),
+            "3x Native (~1080p)".into(),
+        );
         mixed.insert("pcsx2_anisotropic_filtering".into(), "0".into());
         mixed.insert("pcsx2_widescreen_patches".into(), "enabled".into());
         mixed.insert("pcsx2_widescreen_hint".into(), "disabled".into());
@@ -1880,7 +1881,10 @@ mod tests {
 
         let out = build_core_options(&legacy);
         assert_eq!(out.get("dolphin_efb_scale").map(String::as_str), Some("4"));
-        assert_eq!(out.get("dolphin_anti_aliasing").map(String::as_str), Some("3"));
+        assert_eq!(
+            out.get("dolphin_anti_aliasing").map(String::as_str),
+            Some("3")
+        );
         assert_eq!(
             out.get("mupen64plus-43screensize").map(String::as_str),
             Some("1440x1080")

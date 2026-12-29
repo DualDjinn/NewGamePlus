@@ -42,6 +42,8 @@ import { GameEditorProvider } from "./context/GameEditorContext";
 import { invalidateGameAsset } from "./lib/gameAssets";
 import SocialDrawer from "./components/social/SocialDrawer";
 import SocialToast from "./components/social/SocialToast";
+import AppUpdateToast from "./components/AppUpdateToast";
+import { scheduleStartupUpdateCheck } from "./hooks/useAppUpdater";
 import SocialAuthModal from "./components/social/SocialAuthModal";
 import SocialPrivacyModal from "./components/social/SocialPrivacyModal";
 import FriendProfileModal from "./components/social/FriendProfileModal";
@@ -76,6 +78,10 @@ function App() {
   const inGameActiveGame = activeModal?.type === "in_game_pause" ? activeModal.game : null;
   const edenKeysRom = activeModal?.type === "eden_keys" ? activeModal.romPath : null;
   const biosRequiredState = activeModal?.type === "bios_required" ? activeModal : null;
+
+  useEffect(() => {
+    scheduleStartupUpdateCheck();
+  }, []);
 
   const setSelectedGame = useCallback(
     (gameOrFn: Game | null | ((prev: Game | null) => Game | null), action?: "edit" | "hero" | "logo" | "video" | null) => {
@@ -1153,6 +1159,7 @@ function App() {
 
         <SocialDrawer />
         <SocialToast />
+        <AppUpdateToast />
         <SocialAuthModal />
         <SocialPrivacyModal />
         <FriendProfileModal localGames={games} />

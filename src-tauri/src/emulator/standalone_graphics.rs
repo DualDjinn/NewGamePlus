@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 pub struct Rpcs3Graphics {
     pub available: bool,
     pub config_path: String,
-    pub renderer: String,          // "Vulkan" | "OpenGL"
-    pub resolution_scale: String,  // "100" | "150" | "200" | "300"
+    pub renderer: String,           // "Vulkan" | "OpenGL"
+    pub resolution_scale: String,   // "100" | "150" | "200" | "300"
     pub anisotropic_filter: String, // "0" | "2" | "4" | "8" | "16"
-    pub frame_limit: String,       // "Auto" | "30" | "60" | "Off"
+    pub frame_limit: String,        // "Auto" | "30" | "60" | "Off"
     pub vsync: bool,
 }
 
@@ -18,13 +18,13 @@ pub struct Rpcs3Graphics {
 pub struct EdenGraphics {
     pub available: bool,
     pub config_path: String,
-    pub backend: String,          // "3" (Auto/Vulkan) | "1" (Vulkan) | "0" (OpenGL)
+    pub backend: String, // "3" (Auto/Vulkan) | "1" (Vulkan) | "0" (OpenGL)
     pub resolution_setup: String, // "1" (0.75x) | "2" (1x) | "3" (1.5x) | "4" (2x) | "5" (3x) | "6" (4x)
     pub scaling_filter: String,   // "0".."5"
     pub anti_aliasing: String,    // "0" (None) | "1" (FXAA) | "2" (SMAA)
-    pub aspect_ratio: String,     // "0" (16:9) | "1" (4:3) | "2" (21:9) | "3" (16:10) | "4" (Stretch)
-    pub use_vsync: String,        // "0" (Off) | "1" (Mailbox) | "2" (FIFO/On)
-    pub docked_mode: bool,        // [System] use_docked_mode=1|0
+    pub aspect_ratio: String, // "0" (16:9) | "1" (4:3) | "2" (21:9) | "3" (16:10) | "4" (Stretch)
+    pub use_vsync: String,    // "0" (Off) | "1" (Mailbox) | "2" (FIFO/On)
+    pub docked_mode: bool,    // [System] use_docked_mode=1|0
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -34,9 +34,9 @@ pub struct AzaharGraphics {
     pub graphics_api: String,        // "1" (OpenGL) | "2" (Vulkan)
     pub resolution_factor: String,   // "0" (Auto) | "1".."5"
     pub texture_filter_name: String, // "none" | "Anime4K Ultrafast" | "Bicubic" | "ScaleForce" | "xBRZ freescale"
-    pub layout_option: String,       // "0" (Top/Bottom) | "1" (Single) | "2" (Large) | "3" (Side by Side)
-    pub linear_filter: bool,         // [Layout] filter_mode
-    pub vsync: bool,                 // [Renderer] use_vsync_new
+    pub layout_option: String, // "0" (Top/Bottom) | "1" (Single) | "2" (Large) | "3" (Side by Side)
+    pub linear_filter: bool,   // [Layout] filter_mode
+    pub vsync: bool,           // [Renderer] use_vsync_new
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -108,7 +108,11 @@ pub fn patch_yaml_section(content: &str, section: &str, updates: &[(&str, &str)]
     let mut in_section = false;
     let mut updated_keys = std::collections::HashSet::new();
     let mut out = Vec::new();
-    let line_ending = if content.contains("\r\n") { "\r\n" } else { "\n" };
+    let line_ending = if content.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
 
     for line in content.lines() {
         let trimmed = line.trim_end();
@@ -181,7 +185,11 @@ pub fn read_ini_section_key(content: &str, section: &str, key: &str) -> Option<S
 
 /// Surgically patches Qt INI keys (`key=value` and companion `key\default=false`) inside exact `[Section]`s.
 pub fn patch_qt_ini(content: &str, updates: &[(&str, &str, &str)]) -> String {
-    let line_ending = if content.contains("\r\n") { "\r\n" } else { "\n" };
+    let line_ending = if content.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
     let mut current_section = String::new();
     let mut seen_keys = std::collections::HashSet::<(String, String)>::new();
     let mut seen_defaults = std::collections::HashSet::<(String, String)>::new();
@@ -357,7 +365,11 @@ pub fn save_standalone_graphics(settings: &StandaloneGraphicsSettings) -> Result
         if let Some(path) = find_rpcs3_config() {
             let content = fs::read_to_string(&path)
                 .map_err(|e| format!("Error leyendo config RPCS3: {}", e))?;
-            let vsync_str = if settings.rpcs3.vsync { "true" } else { "false" };
+            let vsync_str = if settings.rpcs3.vsync {
+                "true"
+            } else {
+                "false"
+            };
             let patched = patch_yaml_section(
                 &content,
                 "Video",
@@ -411,8 +423,7 @@ pub fn save_standalone_graphics(settings: &StandaloneGraphicsSettings) -> Result
                     ("System", "use_docked_mode", docked_str),
                 ],
             );
-            fs::write(&path, patched)
-                .map_err(|e| format!("Error guardando config Eden: {}", e))?;
+            fs::write(&path, patched).map_err(|e| format!("Error guardando config Eden: {}", e))?;
         }
     }
 
@@ -426,7 +437,11 @@ pub fn save_standalone_graphics(settings: &StandaloneGraphicsSettings) -> Result
             } else {
                 "false"
             };
-            let vsync_str = if settings.azahar.vsync { "true" } else { "false" };
+            let vsync_str = if settings.azahar.vsync {
+                "true"
+            } else {
+                "false"
+            };
             let patched = patch_qt_ini(
                 &content,
                 &[

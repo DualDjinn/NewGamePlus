@@ -277,7 +277,12 @@ pub fn add_bios_folder_and_recheck(
     }
     {
         let mut state = crate::state::lock_state();
-        if !state.settings.bios_folders.iter().any(|f| f.eq_ignore_ascii_case(&folder)) {
+        if !state
+            .settings
+            .bios_folders
+            .iter()
+            .any(|f| f.eq_ignore_ascii_case(&folder))
+        {
             state.settings.bios_folders.push(folder);
         }
         crate::state::storage::save_state(&state);

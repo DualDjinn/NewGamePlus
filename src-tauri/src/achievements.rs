@@ -469,7 +469,7 @@ fn clean_title_for_match(s: &str) -> String {
             || trimmed.chars().nth(6) == Some('-')
             || trimmed.chars().nth(6) == Some('_'))
     {
-        let rest = trimmed[6..].trim_start_matches(|c| c == ' ' || c == '-' || c == '_');
+        let rest = trimmed[6..].trim_start_matches([' ', '-', '_']);
         if !rest.is_empty() {
             rest
         } else {

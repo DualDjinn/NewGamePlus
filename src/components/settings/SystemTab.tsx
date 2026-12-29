@@ -3,6 +3,13 @@ import { useTranslation } from "react-i18next";
 import type { Game } from "../../types";
 import { TitleTooltip } from "../TitleTooltip";
 import pkg from "../../../package.json";
+import { useAppUpdater } from "../../hooks/useAppUpdater";
+
+function formatUpdateBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export interface SystemTabProps {
   currentProfile: string;
@@ -44,6 +51,7 @@ export default function SystemTab({
   const { t } = useTranslation();
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");
+  const appUpdater = useAppUpdater();
 
   const startRenaming = () => {
     setRenameValue(currentProfile);
@@ -194,6 +202,95 @@ export default function SystemTab({
             </button>
           )}
         </div>
+      </section>
+
+      {/* Actualizaciones de NewGame+ */}
+      <section className="settings-card" id="settings-app-updates">
+        <div className="settings-card-header">
+          <div>
+            <h3>Actualizaciones de NewGame+</h3>
+            <p>
+              Versión instalada: <strong>v{pkg.version}</strong>
+              {appUpdater.status === "up-to-date" && (
+                <>
+                  {" · "}
+                  <span className="settings-badge-ok">Al día</span>
+                </>
+              )}
+              {appUpdater.status === "available" && appUpdater.availableVersion && (
+                <>
+                  {" · "}
+                  <span className="settings-badge">Nueva v{appUpdater.availableVersion}</span>
+                </>
+              )}
+            </p>
+          </div>
+          <div className="settings-row">
+            {appUpdater.status === "available" ? (
+              <button
+                type="button"
+                className="settings-btn-primary"
+                onClick={appUpdater.downloadAndInstall}
+              >
+                Descargar e instalar v{appUpdater.availableVersion}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="settings-btn-secondary"
+                onClick={() => appUpdater.checkForUpdate(false)}
+                disabled={
+                  appUpdater.status === "checking" ||
+                  appUpdater.status === "downloading" ||
+                  appUpdater.status === "installing"
+                }
+              >
+                {appUpdater.status === "checking"
+                  ? "Buscando..."
+                  : appUpdater.status === "downloading"
+                    ? "Descargando..."
+                    : appUpdater.status === "installing"
+                      ? "Instalando..."
+                      : "Buscar actualizaciones"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {(appUpdater.status === "downloading" || appUpdater.status === "installing") &&
+          appUpdater.progress && (
+            <div className="settings-progress-box" role="status" aria-live="polite">
+              <div className="settings-progress-header">
+                <span>
+                  {appUpdater.status === "installing"
+                    ? "Instalando actualización y reiniciando..."
+                    : `Descargando NewGame+ v${appUpdater.availableVersion ?? ""}...`}
+                </span>
+                <span>
+                  {appUpdater.progress.total
+                    ? `${formatUpdateBytes(appUpdater.progress.downloaded)} / ${formatUpdateBytes(appUpdater.progress.total)}`
+                    : formatUpdateBytes(appUpdater.progress.downloaded)}
+                  {appUpdater.progress.percent != null ? ` (${appUpdater.progress.percent}%)` : ""}
+                </span>
+              </div>
+              <div className="settings-progress-track">
+                <div
+                  className="settings-progress-fill"
+                  style={{ width: `${Math.max(4, appUpdater.progress.percent ?? 15)}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+        {appUpdater.status === "available" && appUpdater.releaseNotes && (
+          <p className="settings-hint settings-app-update-notes">{appUpdater.releaseNotes}</p>
+        )}
+
+        {appUpdater.status === "error" && appUpdater.error && (
+          <p className="settings-feedback error" style={{ marginTop: "10px" }}>
+            {appUpdater.error}
+          </p>
+        )}
       </section>
 
       {/* Acerca de */}

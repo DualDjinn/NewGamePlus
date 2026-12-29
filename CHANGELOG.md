@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0] - 2026-12-29
+
+- **Auto-updater nativo (Tauri v2):** actualización automática firmada (Ed25519) desde GitHub Releases con aviso discreto al iniciar y nueva tarjeta *Actualizaciones de NewGame+* en *Configuración → Perfiles & Sistema* (barra de progreso y reinicio automático).
+- **Instalador liviano (~12–15 MB) y emuladores persistentes:** los binarios de emuladores se desacoplan del instalador NSIS y pasan a `%LOCALAPPDATA%\NewGame+\binaries` con migración automática desde instalaciones anteriores, preservando `prod.keys`, firmware, NAND y partidas guardadas entre actualizaciones.
+- **Releases automáticos en GitHub Actions:** workflow `release.yml` que compila, firma y publica el instalador Windows + `latest.json` automáticamente al publicar un tag `v*`.
+- **Switch (Eden) — Updates y DLC:** corregido el guardado de metadatos `.cnmt.nca` como `<id>.nca` dentro de `registered/000000XX/` (compatibilidad exacta con el instalador nativo de Eden) y separación de botones/listas de **Actualizaciones (Updates)** y **DLC** tanto en el detalle del juego como en *Configuración → Emulación*.
+
 ## [2.1.0] - 2026-12-28
 
 - **Sidebar unificado y rediseñado:** única barra lateral (`68px`) compartida en los 3 estilos (**Bento Dashboard**, **Estilo Inmersivo** y **Arcade Wheel**) con el logo real de NewGame+, 3 zonas claras (Marca → Navegación → Utilidades/Ajustes) y eliminación del avatar duplicado.

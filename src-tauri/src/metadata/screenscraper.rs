@@ -1125,9 +1125,10 @@ pub fn search_game_candidates(
         url.push_str(&format!("&systemeid={}", sid));
     }
 
-    let resp = client.get(&url).send().map_err(|e| {
-        sanitize_ss_message(&format!("Error buscando en ScreenScraper: {}", e))
-    })?;
+    let resp = client
+        .get(&url)
+        .send()
+        .map_err(|e| sanitize_ss_message(&format!("Error buscando en ScreenScraper: {}", e)))?;
 
     if !resp.status().is_success() {
         return Err(format!(
@@ -1140,10 +1141,7 @@ pub fn search_game_candidates(
         .json::<SsRechercheResponse>()
         .map_err(|_| "Respuesta inválida de ScreenScraper al buscar juegos".to_string())?;
 
-    let raw_jeux = parsed
-        .response
-        .and_then(|d| d.jeux)
-        .unwrap_or_default();
+    let raw_jeux = parsed.response.and_then(|d| d.jeux).unwrap_or_default();
 
     let mut seen_ids = std::collections::HashSet::new();
     let mut candidates = Vec::new();

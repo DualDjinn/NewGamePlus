@@ -294,7 +294,9 @@ pub fn update_retroarch(app: &tauri::AppHandle) -> Result<String, String> {
     let work = temp_workdir("retroarch")?;
     let archive = work.join("RetroArch.7z");
     if let Err(e) = download_file_with_progress(&url, &archive, |dl, total| {
-        let pct = total.filter(|&t| t > 0).map(|t| (dl as f32 / t as f32) * 100.0);
+        let pct = total
+            .filter(|&t| t > 0)
+            .map(|t| (dl as f32 / t as f32) * 100.0);
         emit_progress(app, "retroarch", "downloading", &dl_msg, dl, total, pct);
     }) {
         emit_progress(app, "retroarch", "error", &e, 0, None, None);
@@ -356,7 +358,9 @@ fn update_standalone_inner(
     let work = temp_workdir(id)?;
     let archive = work.join(&latest.asset_name);
     if let Err(e) = download_file_with_progress(&latest.asset_url, &archive, |dl, total| {
-        let pct = total.filter(|&t| t > 0).map(|t| (dl as f32 / t as f32) * 100.0);
+        let pct = total
+            .filter(|&t| t > 0)
+            .map(|t| (dl as f32 / t as f32) * 100.0);
         emit_progress(app, id, "downloading", &dl_msg, dl, total, pct);
     }) {
         emit_progress(app, id, "error", &e, 0, None, None);
@@ -503,7 +507,15 @@ pub fn update_all_cores(app: &tauri::AppHandle) -> Result<Vec<String>, String> {
         }
     }
     emit_status(app, "");
-    emit_progress(app, "cores", "done", "", total as u64, Some(total as u64), Some(100.0));
+    emit_progress(
+        app,
+        "cores",
+        "done",
+        "",
+        total as u64,
+        Some(total as u64),
+        Some(100.0),
+    );
     Ok(updated)
 }
 

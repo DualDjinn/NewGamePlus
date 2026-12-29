@@ -300,9 +300,7 @@ fn handle_join_request(
         let mut w = PacketWriter::new();
         w.write_u8(ID_VERSION_MISMATCH);
         w.write_u32(NETWORK_VERSION);
-        let _ = host
-            .peer_mut(peer_id)
-            .send(0, &Packet::reliable(&w.bytes));
+        let _ = host.peer_mut(peer_id).send(0, &Packet::reliable(&w.bytes));
         host.flush();
         return;
     }

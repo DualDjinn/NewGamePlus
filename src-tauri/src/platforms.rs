@@ -26,7 +26,8 @@ pub fn detect_dolphin_platform(p: &Path, ext: &str) -> PlatformInfo {
                 let mut buf = [0u8; 0x80];
                 if let Ok(n) = file.read(&mut buf) {
                     if n >= 0x4c && (&buf[0..3] == b"RVZ" || &buf[0..3] == b"WIA") {
-                        let disc_type = u32::from_be_bytes([buf[0x48], buf[0x49], buf[0x4a], buf[0x4b]]);
+                        let disc_type =
+                            u32::from_be_bytes([buf[0x48], buf[0x49], buf[0x4a], buf[0x4b]]);
                         if disc_type == 2 {
                             return PlatformInfo {
                                 platform: "WII",
@@ -582,13 +583,10 @@ pub fn detect_platform(rom_path: &str) -> Option<PlatformInfo> {
             if crate::scanner::pc::is_blacklisted_exe(&name_lower) {
                 return None;
             }
-            if let Some(platform) = crate::scanner::pc::detect_native_exe_platform(p) {
-                PlatformInfo {
-                    platform,
-                    core_name: "pc",
-                }
-            } else {
-                return None;
+            let platform = crate::scanner::pc::detect_native_exe_platform(p)?;
+            PlatformInfo {
+                platform,
+                core_name: "pc",
             }
         }
         _ => return None,
