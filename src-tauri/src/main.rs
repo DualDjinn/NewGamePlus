@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod achievements;
 mod commands;
 mod emulator;
@@ -181,6 +183,9 @@ fn main() {
             commands::check_rpcs3,
             commands::check_azahar,
             commands::check_eden,
+            commands::get_emulators_dir,
+            commands::set_emulators_dir,
+            commands::open_emulators_dir,
             commands::eden_requirements,
             commands::open_eden_keys_folder,
             commands::open_eden_firmware_folder,

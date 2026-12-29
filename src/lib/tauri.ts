@@ -219,6 +219,27 @@ export async function uninstallEdenNsp(recordId: string): Promise<InstalledNspRe
   return invoke<InstalledNspRecord[]>("uninstall_eden_nsp", { recordId });
 }
 
+export interface EmulatorsDirInfo {
+  path: string;
+  is_custom: boolean;
+  default_path: string;
+}
+
+export async function getEmulatorsDir(): Promise<EmulatorsDirInfo> {
+  return invoke<EmulatorsDirInfo>("get_emulators_dir");
+}
+
+export async function setEmulatorsDir(
+  path: string | null,
+  migrate = true
+): Promise<EmulatorsDirInfo> {
+  return invoke<EmulatorsDirInfo>("set_emulators_dir", { path, migrate });
+}
+
+export async function openEmulatorsDir(): Promise<void> {
+  return invoke<void>("open_emulators_dir");
+}
+
 // Evento local (no Tauri): launchGame lo dispara cuando faltan keys/firmware.
 // App.tsx lo escucha una vez y abre EdenKeysModal: cubre modal, cards, hero,
 // arcade wheel y mando sin tocar cada llamada.

@@ -205,6 +205,8 @@ pub struct AppSettings {
     pub custom_platform_logos: HashMap<String, String>,
     #[serde(default)]
     pub custom_platforms: Vec<CustomPlatform>,
+    #[serde(default)]
+    pub emulators_dir: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -435,6 +437,7 @@ impl Default for AppState {
                 platform_controller_overrides: HashMap::new(),
                 custom_platform_logos: HashMap::new(),
                 custom_platforms: Vec::new(),
+                emulators_dir: None,
             },
         }
     }

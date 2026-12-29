@@ -24,10 +24,14 @@ import {
   installEdenNspFiles,
   listEdenInstalledNsp,
   uninstallEdenNsp,
+  getEmulatorsDir,
+  setEmulatorsDir,
+  openEmulatorsDir,
   type EdenRequirements,
   type EdenDlcStatus,
   type InstalledNspRecord,
   type NspInstallProgress,
+  type EmulatorsDirInfo,
 } from "../../lib/tauri";
 
 interface EmulatorUpdateProgress {
@@ -87,6 +91,8 @@ export default function EmulationTab({
   const [installedNsps, setInstalledNsps] = useState<InstalledNspRecord[]>([]);
   const [nspProgress, setNspProgress] = useState<NspInstallProgress | null>(null);
   const [installingNsp, setInstallingNsp] = useState(false);
+  const [emulatorsDir, setEmulatorsDirState] = useState<EmulatorsDirInfo | null>(null);
+  const [changingEmuDir, setChangingEmuDir] = useState(false);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -153,6 +159,9 @@ export default function EmulationTab({
         setLastCheck(s.last_emulator_check_secs ?? null);
       })
       .catch(() => {});
+    getEmulatorsDir()
+      .then(setEmulatorsDirState)
+      .catch(() => setEmulatorsDirState(null));
   }, []);
 
   const refreshEdenReqs = useCallback(() => {
@@ -256,6 +265,48 @@ export default function EmulationTab({
       showErr(e);
     }
   }, [showOk, showErr]);
+
+  const handleChangeEmulatorsDir = useCallback(async () => {
+    setMessage("");
+    try {
+      const picked = await openDialog({
+        directory: true,
+        multiple: false,
+        title: "Seleccionar carpeta de emuladores",
+      });
+      if (typeof picked !== "string" || !picked) return;
+      setChangingEmuDir(true);
+      const updated = await setEmulatorsDir(picked, true);
+      setEmulatorsDirState(updated);
+      const fresh = await getEmulatorVersions().catch(() => null);
+      if (fresh) setInfos(fresh);
+      refreshEdenReqs();
+      refreshDlcStatus();
+      showOk(`Carpeta de emuladores actualizada a: ${updated.path}`);
+    } catch (e) {
+      showErr(e);
+    } finally {
+      setChangingEmuDir(false);
+    }
+  }, [refreshEdenReqs, refreshDlcStatus, showOk, showErr]);
+
+  const handleResetEmulatorsDir = useCallback(async () => {
+    setMessage("");
+    try {
+      setChangingEmuDir(true);
+      const updated = await setEmulatorsDir(null, true);
+      setEmulatorsDirState(updated);
+      const fresh = await getEmulatorVersions().catch(() => null);
+      if (fresh) setInfos(fresh);
+      refreshEdenReqs();
+      refreshDlcStatus();
+      showOk(`Carpeta de emuladores restablecida a: ${updated.path}`);
+    } catch (e) {
+      showErr(e);
+    } finally {
+      setChangingEmuDir(false);
+    }
+  }, [refreshEdenReqs, refreshDlcStatus, showOk, showErr]);
 
   const handleCheck = useCallback(async () => {
     setChecking(true);
@@ -417,6 +468,51 @@ export default function EmulationTab({
             </button>
           </div>
         </div>
+
+        <div className="settings-row-option" id="settings-emulators-dir">
+          <div>
+            <span className="settings-option-title">Carpeta de emuladores</span>
+            <p className="settings-option-desc">
+              Dónde se guardan RetroArch, Eden, RPCS3, Azahar y la NAND de Switch. Al cambiarla se
+              copian automáticamente los emuladores ya instalados.
+            </p>
+            {emulatorsDir && (
+              <p className="settings-hint" style={{ marginTop: "4px" }}>
+                <code style={{ userSelect: "text" }}>{emulatorsDir.path}</code>
+              </p>
+            )}
+          </div>
+          <div className="settings-row">
+            <button
+              type="button"
+              className="settings-btn-secondary"
+              onClick={handleChangeEmulatorsDir}
+              disabled={changingEmuDir || updatingId !== null || updatingCores}
+            >
+              {changingEmuDir ? "Moviendo..." : "Cambiar carpeta"}
+            </button>
+            <button
+              type="button"
+              className="settings-btn-secondary"
+              onClick={() => openEmulatorsDir().catch(showErr)}
+              disabled={changingEmuDir}
+            >
+              Abrir carpeta
+            </button>
+            {emulatorsDir?.is_custom && (
+              <button
+                type="button"
+                className="settings-btn-secondary"
+                onClick={handleResetEmulatorsDir}
+                disabled={changingEmuDir || updatingId !== null || updatingCores}
+              >
+                Restablecer
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="settings-divider" />
 
         <div className="settings-row-option">
           <div>
