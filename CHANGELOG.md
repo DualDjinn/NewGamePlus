@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.2.4] - 2026-12-29
+
+- **Descarga on-demand de emuladores al lanzar un juego:** al hacer clic en *Jugar* en una PC sin RetroArch, Eden, RPCS3 o Azahar todavía instalado, se abre un modal con botón **"Descargar y jugar"** (con barra de progreso en vivo) y lanza el juego automáticamente al finalizar.
+- **Sin "amago" de ventana al faltar el emulador:** validación previa del binario en `emulator/mod.rs` antes de ocultar la ventana principal.
+- **Errores de lanzamiento siempre visibles en Bento:** `BentoDashboardLayout` ahora propaga errores al banner global `app-error` en todas las vistas (Inicio, Biblioteca, Detalle y Favoritos).
+
 ## [2.2.3] - 2026-12-29
 
 - **Inicialización segura de Supabase (`supabase.ts`):** sanitización de variables `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` (espacios, comillas o prefijos accidentales) y `try/catch` en `createClient` para evitar pantalla negra ante configuración inválida.

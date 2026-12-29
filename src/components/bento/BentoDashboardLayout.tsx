@@ -326,7 +326,9 @@ export default function BentoDashboardLayout({
       await launchGame(game.rom_path);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      setLaunchError(`No se pudo iniciar ${getGameTitle(game)}: ${msg}`);
+      const fullMsg = `No se pudo iniciar ${getGameTitle(game)}: ${msg}`;
+      setLaunchError(fullMsg);
+      window.dispatchEvent(new CustomEvent("app-error", { detail: fullMsg }));
       window.setTimeout(() => setLaunchError(null), 5000);
     }
   }, []);
