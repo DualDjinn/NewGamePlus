@@ -435,32 +435,53 @@ pub fn launch_standalone(
             if !exe_path.exists() {
                 return Err(format!("Juego de PC no encontrado en: {}", rom_path));
             }
-            if exe_path
+            let ext_lower = exe_path
                 .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"))
-            {
-                // Sin cmd.exe: Start-Process -LiteralPath no re-parsea ni
-                // interpreta metacaracteres (& ^ % ! ") del path.
-                let escaped = rom_path.replace('\'', "''");
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+
+            let launch_via_shell = |target: &str, working_dir: Option<&Path>| {
+                let escaped = target.replace('\'', "''");
+                let ps_cmd = match working_dir.and_then(|d| d.to_str()) {
+                    Some(dir) if !dir.is_empty() => {
+                        let escaped_dir = dir.replace('\'', "''");
+                        format!(
+                            "Start-Process -LiteralPath '{}' -WorkingDirectory '{}' -Wait",
+                            escaped, escaped_dir
+                        )
+                    }
+                    _ => format!("Start-Process -LiteralPath '{}' -Wait", escaped),
+                };
                 let mut cmd = Command::new("powershell");
-                if let Some(parent) = exe_path.parent() {
-                    cmd.current_dir(parent);
+                #[cfg(target_os = "windows")]
+                {
+                    use std::os::windows::process::CommandExt;
+                    const CREATE_NO_WINDOW: u32 = 0x08000000;
+                    cmd.creation_flags(CREATE_NO_WINDOW);
                 }
-                cmd.args([
-                    "-NoProfile",
-                    "-NonInteractive",
-                    "-Command",
-                    &format!("Start-Process -LiteralPath '{}' -Wait", escaped),
-                ])
-                .status()
-                .map_err(|e| format!("Error lanzando acceso directo de PC: {}", e))
+                cmd.args(["-NoProfile", "-NonInteractive", "-Command", &ps_cmd])
+                    .status()
+                    .map_err(|e| format!("Error lanzando juego de PC: {}", e))
+            };
+
+            if ext_lower == "lnk" || ext_lower == "url" {
+                // Respect the shortcut's own "Start in" working directory
+                launch_via_shell(rom_path, None)
             } else {
                 let mut cmd = Command::new(exe_path);
                 if let Some(parent) = exe_path.parent() {
                     cmd.current_dir(parent);
                 }
-                cmd.status()
-                    .map_err(|e| format!("Error lanzando juego de PC: {}", e))
+                match cmd.status() {
+                    Ok(status) => Ok(status),
+                    // Windows ERROR_ELEVATION_REQUIRED (740): exe requests admin (UAC).
+                    // Fall back to ShellExecute via Start-Process so Windows shows UAC like Explorer.
+                    Err(e) if e.raw_os_error() == Some(740) => {
+                        launch_via_shell(rom_path, exe_path.parent())
+                    }
+                    Err(e) => Err(format!("Error lanzando juego de PC: {}", e)),
+                }
             }
         }
         _ => Err(format!("Emulador standalone no soportado: {}", core_name)),
