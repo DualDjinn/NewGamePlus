@@ -141,33 +141,29 @@ fn extract_zip_all(zip_path: &Path, dest: &Path) -> Result<(), String> {
 fn extract_7z(archive: &Path, dest: &Path) -> Result<(), String> {
     fs::create_dir_all(dest).map_err(|e| e.to_string())?;
     if let Some(seven) = crate::scanner::iso::find_7z_binary() {
-        let status = Command::new(&seven)
+        let mut cmd = Command::new(&seven);
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let status = cmd
             .arg("x")
             .arg(archive)
             .arg(format!("-o{}", dest.to_string_lossy()))
             .arg("-y")
-            .status()
-            .map_err(|e| e.to_string())?;
-        if status.success() {
-            return Ok(());
-        }
-        return Err(format!("7z falló con estado: {}", status));
-    }
-
-    // Fallback: Windows 11 includes bsdtar (tar.exe) with native libarchive .7z support
-    let tar_status = Command::new("tar")
-        .arg("-xf")
-        .arg(archive)
-        .arg("-C")
-        .arg(dest)
-        .status();
-    if let Ok(status) = tar_status {
-        if status.success() {
-            return Ok(());
+            .status();
+        if let Ok(st) = status {
+            if st.success() {
+                return Ok(());
+            }
         }
     }
 
-    Err("Falta 7-Zip para extraer el archivo .7z. Instálalo desde 7-zip.org y reintenta.".into())
+    // Native pure-Rust .7z decompression (LZMA/LZMA2/BCJ/BCJ2) — zero external dependencies
+    sevenz_rust2::decompress_file(archive, dest)
+        .map_err(|e| format!("Error extrayendo archivo .7z: {}", e))
 }
 
 /// Si el archivo extraído trae una única subcarpeta raíz con el exe, devuelve esa carpeta.
