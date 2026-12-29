@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.2.6] - 2026-12-29
+
+- **Lanzamiento mejorado de juegos de PC no-Steam (`standalone.rs`):** fallback automático vía `ShellExecute` (`Start-Process` con `CREATE_NO_WINDOW`) cuando un `.exe` requiere elevación UAC (`os error 740`), soporte para accesos directos `.url` y preservación del directorio de trabajo (*Iniciar en*) en accesos directos `.lnk`.
+
 ## [2.2.5] - 2026-12-29
 
 - **Fix bucle de instalación de RetroArch (`updater.rs`):** `update_retroarch` ya no marca RetroArch como "al día" si `retroarch.exe` no existe físicamente en disco (evitando que el modal *"Descargar y jugar"* se repita en bucle).
