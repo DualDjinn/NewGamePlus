@@ -2,6 +2,26 @@ use super::models::AppState;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::{OnceLock, RwLock};
+
+static CUSTOM_BINARIES_DIR: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
+
+fn custom_binaries_lock() -> &'static RwLock<Option<PathBuf>> {
+    CUSTOM_BINARIES_DIR.get_or_init(|| RwLock::new(None))
+}
+
+pub fn set_custom_binaries_dir(dir: Option<&str>) {
+    let parsed = dir
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    if let Some(ref p) = parsed {
+        let _ = fs::create_dir_all(p);
+    }
+    if let Ok(mut guard) = custom_binaries_lock().write() {
+        *guard = parsed;
+    }
+}
 
 pub fn now_str() -> String {
     std::time::SystemTime::now()
@@ -269,6 +289,7 @@ pub fn load_state() -> AppState {
             *core = "melonds".into();
         }
     }
+    set_custom_binaries_dir(state.settings.emulators_dir.as_deref());
     state
 }
 
@@ -369,6 +390,12 @@ pub fn migrate_legacy_binaries_dir_if_needed() {
 }
 
 pub fn get_binaries_dir() -> PathBuf {
+    if let Ok(guard) = custom_binaries_lock().read() {
+        if let Some(ref custom) = *guard {
+            let _ = fs::create_dir_all(custom);
+            return custom.clone();
+        }
+    }
     #[cfg(debug_assertions)]
     {
         let exe_dir = std::env::current_exe()

@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.2.1] - 2026-12-29
+
+- **Selector de Carpeta de emuladores:** nueva opción en *Configuración → Emulación* para elegir cualquier disco o carpeta (por ejemplo `F:\NewGame+\binaries`) donde guardar RetroArch, Eden, RPCS3, Azahar y la NAND de Switch, con migración automática no destructiva de emuladores existentes.
+- **Sin ventana de consola en Windows:** agregado `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` en `main.rs` para eliminar la ventana negra de terminal al abrir la app instalada.
+- **Arranque limpio sin falso error de RetroArch:** cuando RetroArch aún no está descargado, ya no aparece el cartel engañoso *"Error al instalar RetroArch"* al iniciar.
+
 ## [2.2.0] - 2026-12-29
 
 - **Auto-updater nativo (Tauri v2):** actualización automática firmada (Ed25519) desde GitHub Releases con aviso discreto al iniciar y nueva tarjeta *Actualizaciones de NewGame+* en *Configuración → Perfiles & Sistema* (barra de progreso y reinicio automático).

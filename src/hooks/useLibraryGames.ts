@@ -52,11 +52,10 @@ export function useLibraryGames(options?: UseLibraryGamesOptions) {
   const [emulatorUpdates, setEmulatorUpdates] = useState(false);
   const [scanCompletedResult, setScanCompletedResult] = useState<ScanCompleteResult | null>(null);
 
-  // Auto-download RetroArch on first launch
+  // Check RetroArch presence quietly on startup (users can install emulators on-demand in Settings -> Emulación)
   useEffect(() => {
-    checkRetroarch().catch((e) => {
-      console.error("RetroArch setup failed:", e);
-      setSetupStatus("Error al instalar RetroArch");
+    checkRetroarch().catch(() => {
+      // Not installed yet — avoid showing a scary false "install error" banner on first launch
     });
   }, []);
 
