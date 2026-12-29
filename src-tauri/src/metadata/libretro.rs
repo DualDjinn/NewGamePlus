@@ -354,14 +354,9 @@ pub fn plausible_match(rom_name: &str, display_name: &str) -> bool {
     // Coincidencia estricta de subcadena solo si la longitud es muy representativa (>= 75% del total)
     let min_len = r.len().min(d.len());
     let max_len = r.len().max(d.len());
-    if min_len >= 5
+    min_len >= 5
         && (min_len as f32 / max_len as f32) >= 0.75
         && (r.contains(&d) || d.contains(&r))
-    {
-        return true;
-    }
-
-    false
 }
 
 pub fn find_rom_serial(conn: &Connection, rom_name: &str, rom_path: &Path) -> Option<String> {
