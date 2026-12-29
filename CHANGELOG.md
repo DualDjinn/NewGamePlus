@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.2.2] - 2026-12-29
+
+- **Sistema Social online en builds de Release:** `release.yml` ahora inyecta `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` desde GitHub Secrets al compilar.
+- **Actualizador 100% silencioso (`quiet`):** las actualizaciones automáticas ya no muestran la ventana clásica de NSIS (solo progreso dentro de NewGame+ y reinicio automático).
+- **Instalador NSIS en español con ícono de NewGame+:** el instalador inicial usa el ícono oficial y textos en español.
+
 ## [2.2.1] - 2026-12-29
 
 - **Selector de Carpeta de emuladores:** nueva opción en *Configuración → Emulación* para elegir cualquier disco o carpeta (por ejemplo `F:\NewGame+\binaries`) donde guardar RetroArch, Eden, RPCS3, Azahar y la NAND de Switch, con migración automática no destructiva de emuladores existentes.
