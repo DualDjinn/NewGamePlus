@@ -881,11 +881,19 @@ pub fn ensure_retroarch_for_platform(
         let deadzone = (p1_base.deadzone_pct.clamp(5, 50) as f32) / 100.0;
 
         let mut cfg = format!(
-            "input_max_users = \"4\"\ninput_axis_threshold = \"{:.2}\"\n",
+            "input_joypad_driver = \"xinput\"\n\
+             input_autodetect_enable = \"false\"\n\
+             input_max_users = \"4\"\n\
+             input_axis_threshold = \"{:.2}\"\n",
             deadzone
         );
 
         for player_num in 1u8..=4u8 {
+            cfg.push_str(&format!(
+                "input_player{}_joypad_index = \"{}\"\n",
+                player_num,
+                player_num - 1
+            ));
             let base =
                 state
                     .settings
