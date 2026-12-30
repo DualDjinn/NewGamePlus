@@ -497,11 +497,20 @@ pub fn ingame_apply_mapping_seamless(app: AppHandle) -> Result<String, String> {
     }
     fs::copy(&fresh_state, &auto_dest).map_err(|e| e.to_string())?;
 
-    // 3. Cleanly quit RetroArch
+    // 3. Cleanly quit RetroArch while flagging SEAMLESS_RESTARTING so the exit waiter
+    //    doesn't restore the main window or resume menu music underneath the relaunched game.
+    struct SeamlessGuard;
+    impl Drop for SeamlessGuard {
+        fn drop(&mut self) {
+            super::SEAMLESS_RESTARTING.store(false, Ordering::SeqCst);
+        }
+    }
+    super::SEAMLESS_RESTARTING.store(true, Ordering::SeqCst);
+    let _seamless_guard = SeamlessGuard;
+
     let _ = ingame_quit(app.clone());
 
-    // Wait for background waiter to clear RUNNING (it will also remove auto_state_clone if present,
-    // so we re-copy fresh_state -> auto_dest right after RUNNING clears!).
+    // Wait for background waiter to clear RUNNING
     let deadline = std::time::Instant::now() + Duration::from_secs(8);
     let mut stopped = false;
     while std::time::Instant::now() < deadline {
@@ -515,7 +524,10 @@ pub fn ingame_apply_mapping_seamless(app: AppHandle) -> Result<String, String> {
         return Err("RetroArch no se cerró a tiempo.".into());
     }
 
-    // Re-stage auto state after the exit waiter cleaned up old .auto files
+    // Brief grace period so the old exit waiter finishes before we clear SEAMLESS_RESTARTING
+    std::thread::sleep(Duration::from_millis(80));
+
+    // Re-stage auto state right before relaunching
     let _ = fs::copy(&fresh_state, &auto_dest);
 
     // 4. Relaunch with newly regenerated retroarch.cfg
@@ -523,6 +535,9 @@ pub fn ingame_apply_mapping_seamless(app: AppHandle) -> Result<String, String> {
 
     if let Some(win) = app.get_webview_window("ingame") {
         let _ = win.hide();
+    }
+    if let Some(main_win) = app.get_webview_window("main") {
+        let _ = main_win.hide();
     }
 
     Ok("applied_seamless".into())

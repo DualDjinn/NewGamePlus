@@ -22,8 +22,10 @@ use crate::state::lock_state;
 use crate::state::storage::{log_error, now_str, save_state};
 use std::path::Path;
 use std::process::Command;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, Manager};
+
+pub static SEAMLESS_RESTARTING: AtomicBool = AtomicBool::new(false);
 
 /// Vuelve a mostrar la ventana principal tras un emulador standalone.
 /// La ventana se oculta antes de lanzar: sin esta llamada en el camino de
@@ -304,28 +306,35 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
                 let _ = ingame_win.hide();
             }
 
+            let is_seamless = SEAMLESS_RESTARTING.load(Ordering::SeqCst);
+
             // Remove staged .auto state if it existed so next launch starts from scratch
-            if auto_state_clone.exists() {
+            // (skip during seamless controller restart so we don't race with the freshly staged state)
+            if !is_seamless && auto_state_clone.exists() {
                 let _ = std::fs::remove_file(&auto_state_clone);
             }
 
             let elapsed_secs = start_instant.elapsed().as_secs();
 
-            // Show main window again immediately without waiting for any disk I/O or background tasks
-            if let Some(window) = app_clone.get_webview_window("main") {
-                let is_kiosk = lock_state().settings.kiosk_mode;
-                let _ = window.set_always_on_top(false);
-                let _ = window.set_fullscreen(is_kiosk);
-                if !is_kiosk {
-                    let _ = window.maximize();
+            // During a seamless controller restart, keep the main window hidden and skip
+            // emitting retroarch-exited so the app/music doesn't pop up behind the relaunched game.
+            if !is_seamless {
+                // Show main window again immediately without waiting for any disk I/O or background tasks
+                if let Some(window) = app_clone.get_webview_window("main") {
+                    let is_kiosk = lock_state().settings.kiosk_mode;
+                    let _ = window.set_always_on_top(false);
+                    let _ = window.set_fullscreen(is_kiosk);
+                    if !is_kiosk {
+                        let _ = window.maximize();
+                    }
+                    let _ = window.unminimize();
+                    let _ = window.show();
+                    let _ = window.set_focus();
                 }
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
 
-            // Notify frontend immediately that emulator exited
-            let _ = app_clone.emit("retroarch-exited", &rom_path_clone);
+                // Notify frontend immediately that emulator exited
+                let _ = app_clone.emit("retroarch-exited", &rom_path_clone);
+            }
 
             // Persist playtime and refresh RetroAchievements in background thread (completely non-blocking)
             let rom_path_bg = rom_path_clone.clone();
