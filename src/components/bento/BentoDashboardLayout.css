@@ -2004,8 +2004,8 @@
 /* ---------- Friend Popover (Unified with Social UserHoverCardSurface) ---------- */
 .bento-friend-popover {
   position: fixed;
-  top: 72px;
-  right: 74px;
+  top: 68px;
+  right: var(--social-right-offset, 86px);
   width: 344px;
   border-radius: 14px;
   background: linear-gradient(180deg, #111624 0%, #0b0f1a 100%);
