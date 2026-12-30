@@ -4925,6 +4925,119 @@
   border-top: 1px solid var(--bento-border);
 }
 
+.bento-genre-top3 {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--bento-border);
+}
+
+.bento-genre-top3-heading {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--bento-text-muted);
+}
+
+.bento-genre-top3-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.bento-genre-top3-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--bento-border);
+  background: var(--bento-surface-elevated);
+  color: var(--bento-text);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 0.16s ease, transform 0.16s ease, background 0.16s ease;
+}
+
+.bento-genre-top3-card:hover {
+  border-color: var(--bento-accent);
+  transform: translateY(-1px);
+}
+
+.bento-genre-top3-thumb {
+  position: relative;
+  width: 34px;
+  height: 44px;
+  border-radius: 6px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--bento-text-muted);
+}
+
+.bento-genre-top3-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bento-genre-top3-rank {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.1;
+  background: rgba(10, 14, 26, 0.86);
+  color: #e2e8f0;
+}
+
+.bento-genre-top3-rank.rank-1 {
+  color: #fbbf24;
+}
+
+.bento-genre-top3-rank.rank-2 {
+  color: #cbd5e1;
+}
+
+.bento-genre-top3-rank.rank-3 {
+  color: #f59e0b;
+}
+
+.bento-genre-top3-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bento-genre-top3-title {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bento-genre-top3-meta {
+  font-size: 11px;
+  color: var(--bento-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .bento-decade-highlight-card {
   display: flex;
   flex-direction: column;

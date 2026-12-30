@@ -131,7 +131,7 @@ describe("bentoUtils", () => {
     const games: Game[] = [
       makeGame({ id: "1", genre: "Action / RPG", play_time_secs: 7200 }),
       makeGame({ id: "2", genre: "Platformer, Action", play_time_secs: 3600 }),
-      makeGame({ id: "3", genre: "Racing", play_time_secs: 1800 }),
+      makeGame({ id: "3", genre: "Racing / Driving", play_time_secs: 1800 }),
       makeGame({ id: "4", genre: null, play_time_secs: 500 }),
     ];
 
@@ -140,6 +140,7 @@ describe("bentoUtils", () => {
     expect(stats.genreBreakdown[1]).toEqual({ genre: "RPG", count: 1, secs: 7200 });
     expect(stats.genreBreakdown[2]).toEqual({ genre: "Plataformas", count: 1, secs: 3600 });
     expect(stats.genreBreakdown[3]).toEqual({ genre: "Carreras", count: 1, secs: 1800 });
+    expect(stats.genreBreakdown).toHaveLength(4);
   });
 
   it("builds a 30-day last-month activity strip with no future cells", () => {

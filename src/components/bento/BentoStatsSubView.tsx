@@ -1600,27 +1600,70 @@ export default function BentoStatsSubView({
                 </h2>
               </div>
 
-              {topGenres.length === 0 ? (
-                <p className="bento-empty-text">Sin géneros registrados.</p>
-              ) : (
-                <div className="bento-simple-bars bento-panel-scroll-body">
-                  {topGenres.map((g) => {
-                    const weight = g.secs > 0 ? g.secs : g.count;
-                    const pct = Math.max(8, Math.round((weight / maxGenreWeight) * 100));
-                    return (
-                      <div key={g.genre} className="bento-simple-bar-row">
-                        <span className="bento-simple-bar-label">{g.genre}</span>
-                        <span className="bento-simple-bar-track">
-                          <span className="bento-simple-bar-fill" style={{ width: `${pct}%` }} />
-                        </span>
-                        <span className="bento-simple-bar-val">
-                          {g.secs > 0 ? formatPlayTimeHours(g.secs) : `${g.count} juegos`}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+              <div className="bento-panel-scroll-body bento-decade-scroll">
+                {topGenres.length === 0 ? (
+                  <p className="bento-empty-text">Sin géneros registrados.</p>
+                ) : (
+                  <div className="bento-simple-bars">
+                    {topGenres.map((g) => {
+                      const weight = g.secs > 0 ? g.secs : g.count;
+                      const pct = Math.max(8, Math.round((weight / maxGenreWeight) * 100));
+                      return (
+                        <div key={g.genre} className="bento-simple-bar-row">
+                          <span className="bento-simple-bar-label">{g.genre}</span>
+                          <span className="bento-simple-bar-track">
+                            <span className="bento-simple-bar-fill" style={{ width: `${pct}%` }} />
+                          </span>
+                          <span className="bento-simple-bar-val">
+                            {g.secs > 0 ? formatPlayTimeHours(g.secs) : `${g.count} juegos`}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {stats.topGames.some((t) => t.secs > 0) && (
+                  <div className="bento-genre-top3">
+                    <span className="bento-genre-top3-heading">Top 3 más jugados</span>
+                    <div className="bento-genre-top3-grid">
+                      {stats.topGames
+                        .filter((t) => t.secs > 0)
+                        .slice(0, 3)
+                        .map((item, idx) => {
+                          const cover = getGameImageUrl(item.game);
+                          const title = getGameTitle(item.game);
+                          return (
+                            <button
+                              key={item.game.id}
+                              type="button"
+                              className="bento-genre-top3-card"
+                              onClick={() => onSelectGame(item.game)}
+                              title={`${title} · ${formatPlayTimeHours(item.secs)}`}
+                            >
+                              <div className="bento-genre-top3-thumb">
+                                {cover ? (
+                                  <img src={cover} alt={title} loading="lazy" />
+                                ) : (
+                                  <span>{title.slice(0, 2).toUpperCase()}</span>
+                                )}
+                                <span className={`bento-genre-top3-rank rank-${idx + 1}`}>
+                                  #{idx + 1}
+                                </span>
+                              </div>
+                              <div className="bento-genre-top3-info">
+                                <strong className="bento-genre-top3-title">{title}</strong>
+                                <span className="bento-genre-top3-meta">
+                                  {formatPlatformName(item.game.platform)} · {formatPlayTimeHours(item.secs)}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+              </div>
             </section>
 
             <section className="bento-stats-panel bento-stats-panel--scroll">
