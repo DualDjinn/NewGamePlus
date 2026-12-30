@@ -750,7 +750,8 @@
 
 /* Fila 4: 40% del espacio disponible - Logros RetroAchievements */
 .modal-row-achievements {
-  flex: 1;
+  height: 40%;
+  flex: 40;
   min-height: 0;
   width: 100%;
   display: flex;
