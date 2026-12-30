@@ -574,6 +574,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "descarga thumbnails de red"]
     fn lost_covers_test() {
         let db_path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("binaries")
