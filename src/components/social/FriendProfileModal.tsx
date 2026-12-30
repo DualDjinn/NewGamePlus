@@ -106,13 +106,13 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
   return (
     <div className="social-modal-overlay" onClick={() => setViewingProfileId(null)}>
       <div
-        className="social-modal wide"
+        className="social-modal wide friend-profile-modal"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
       >
         {loading ? (
-          <div className="social-empty-box" style={{ minHeight: 260 }}>
+          <div className="social-empty-box friend-profile-loading">
             <p>Cargando perfil...</p>
           </div>
         ) : error || !detail ? (
@@ -219,7 +219,7 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
               </button>
             </div>
 
-            <div className="social-modal-body" style={{ minHeight: 320 }}>
+            <div className="social-modal-body">
               {tab === "summary" && (
                 <>
                   <div className="social-section-label">Jugados últimamente</div>

@@ -1448,6 +1448,23 @@
   width: 760px;
 }
 
+.social-modal.friend-profile-modal {
+  height: min(700px, 84vh);
+}
+
+.social-modal.friend-profile-modal .social-modal-body {
+  flex: 1;
+  min-height: 0;
+  scrollbar-gutter: stable;
+}
+
+.social-modal.friend-profile-modal .friend-profile-loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .social-modal-header {
   display: flex;
   align-items: center;
