@@ -183,8 +183,40 @@ fn parse_axis_index(code: &str, fallback: u32) -> u32 {
         .unwrap_or(fallback)
 }
 
+/// Returns `true` if the INI `[Controls]` section already contains an SDL binding with a hardware
+/// `guid:` under `key_prefix` (written natively by Eden / Azahar). Overwriting those bindings with
+/// generic `engine:sdl,port:0,...` strings strips the `guid:` and breaks controller input until
+/// the user re-selects the device inside the emulator.
+fn has_configured_sdl_guid(ini_content: &str, key_prefix: &str) -> bool {
+    let mut in_controls = false;
+    for line in ini_content.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_controls = trimmed.eq_ignore_ascii_case("[Controls]");
+            continue;
+        }
+        if !in_controls {
+            continue;
+        }
+        if let Some((key, val)) = trimmed.split_once('=') {
+            if key.trim().starts_with(key_prefix)
+                && val.contains("engine:sdl")
+                && val.contains("guid:")
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Syncs controller mapping to Azahar (3DS) `qt-config.ini`.
 pub fn sync_azahar_controls_to(path: &Path, cm: &ControllerMapping) -> Result<(), String> {
+    let existing = fs::read_to_string(path).unwrap_or_default();
+    if has_configured_sdl_guid(&existing, "profiles\\") {
+        return Ok(());
+    }
+
     let (a, b, x, y) = if cm.swap_ab_xy {
         (&cm.btn_b, &cm.btn_a, &cm.btn_y, &cm.btn_x)
     } else {
@@ -275,7 +307,6 @@ pub fn sync_azahar_controls_to(path: &Path, cm: &ControllerMapping) -> Result<()
         ),
     ];
 
-    let existing = fs::read_to_string(path).unwrap_or_default();
     let patched = patch_ini_section(&existing, "Controls", &updates);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -285,6 +316,11 @@ pub fn sync_azahar_controls_to(path: &Path, cm: &ControllerMapping) -> Result<()
 
 /// Syncs controller mapping to Eden (Switch) `qt-config.ini`.
 pub fn sync_eden_controls_to(path: &Path, cm: &ControllerMapping) -> Result<(), String> {
+    let existing = fs::read_to_string(path).unwrap_or_default();
+    if has_configured_sdl_guid(&existing, "player_0_") {
+        return Ok(());
+    }
+
     let (a, b, x, y) = if cm.swap_ab_xy {
         (&cm.btn_b, &cm.btn_a, &cm.btn_y, &cm.btn_x)
     } else {
@@ -383,7 +419,6 @@ pub fn sync_eden_controls_to(path: &Path, cm: &ControllerMapping) -> Result<(), 
         ),
     ];
 
-    let existing = fs::read_to_string(path).unwrap_or_default();
     let patched = patch_ini_section(&existing, "Controls", &updates);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -816,6 +851,33 @@ mod tests {
         let rp_txt = fs::read_to_string(&rpcs3_yml).unwrap();
         assert!(rp_txt.contains("Player 1 Input:"));
         assert!(rp_txt.contains("Left Stick Deadzone: 6553"));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn standalone_sync_preserves_native_sdl_guid_bindings() {
+        let tmp = std::env::temp_dir().join("ngp_ctrl_guid_preserve_test");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let cm = ControllerMapping::default();
+
+        let eden_ini = tmp.join("eden_guid.ini");
+        let eden_original = "[Controls]\n\
+            player_0_button_a=\"engine:sdl,port:0,guid:030000005e040000e002000000007801,button:1\"\n\
+            player_0_button_dup=\"engine:sdl,port:0,guid:030000005e040000e002000000007801,hat:0,direction:up\"\n\
+            player_0_rstick=\"engine:sdl,port:0,guid:030000005e040000e002000000007801,axis_x:3,axis_y:4,deadzone:0.15\"\n";
+        fs::write(&eden_ini, eden_original).unwrap();
+        sync_eden_controls_to(&eden_ini, &cm).unwrap();
+        assert_eq!(fs::read_to_string(&eden_ini).unwrap(), eden_original);
+
+        let azahar_ini = tmp.join("azahar_guid.ini");
+        let azahar_original = "[Controls]\n\
+            profiles\\2\\button_a=\"api:controller,button:1,engine:sdl,guid:030044f05e040000e002000000007200,port:0\"\n";
+        fs::write(&azahar_ini, azahar_original).unwrap();
+        sync_azahar_controls_to(&azahar_ini, &cm).unwrap();
+        assert_eq!(fs::read_to_string(&azahar_ini).unwrap(), azahar_original);
 
         let _ = fs::remove_dir_all(&tmp);
     }
