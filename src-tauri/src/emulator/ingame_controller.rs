@@ -565,7 +565,19 @@ pub fn kill_process(pid: u32) {
     }
 }
 
+static LAST_OVERLAY_TOGGLE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 pub fn toggle_ingame_overlay(app: &AppHandle) -> Result<(), String> {
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let prev_ms = LAST_OVERLAY_TOGGLE_MS.load(Ordering::SeqCst);
+    if now_ms.saturating_sub(prev_ms) < 350 {
+        return Ok(());
+    }
+    LAST_OVERLAY_TOGGLE_MS.store(now_ms, Ordering::SeqCst);
+
     let running_info = {
         let r = RUNNING.lock().unwrap();
         r.as_ref().map(|g| (g.port, g.pid))
@@ -580,9 +592,10 @@ pub fn toggle_ingame_overlay(app: &AppHandle) -> Result<(), String> {
         let is_visible = ingame_win.is_visible().unwrap_or(false);
         if is_visible {
             let _ = ingame_win.hide();
-            set_paused(port, false)?;
+            let _ = set_paused(port, false);
         } else {
-            set_paused(port, true)?;
+            let _ = set_paused(port, true);
+            let _ = ingame_win.set_always_on_top(true);
             let _ = ingame_win.show();
             let _ = ingame_win.set_focus();
         }
@@ -591,11 +604,12 @@ pub fn toggle_ingame_overlay(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Global hotkey listener for F9 and controller (Guide button, L3+R3, Back+Start)
+/// Global hotkey listener for F9 (via GetAsyncKeyState fallback) and controller (Guide, L3+R3, Back+Start)
 pub fn start_global_hotkey_listener(app: AppHandle, stop_flag: Arc<AtomicBool>) {
     std::thread::spawn(move || {
         #[cfg(target_os = "windows")]
         {
+            use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F9};
             use windows::Win32::UI::Input::XboxController::{
                 XInputGetState, XINPUT_GAMEPAD_BACK, XINPUT_GAMEPAD_LEFT_THUMB,
                 XINPUT_GAMEPAD_RIGHT_THUMB, XINPUT_GAMEPAD_START, XINPUT_STATE,
@@ -605,6 +619,9 @@ pub fn start_global_hotkey_listener(app: AppHandle, stop_flag: Arc<AtomicBool>) 
             let mut last_toggle = std::time::Instant::now();
 
             while !stop_flag.load(Ordering::Relaxed) {
+                // Check F9 key directly (works even if RegisterHotKey is taken by another app)
+                let f9_down = unsafe { (GetAsyncKeyState(VK_F9.0 as i32) as u16 & 0x8000) != 0 };
+
                 // Check Gamepad combos (Guide button 0x0400, L3+R3, or Back+Start)
                 let mut is_gamepad_down = false;
                 for i in 0..4 {
@@ -627,15 +644,16 @@ pub fn start_global_hotkey_listener(app: AppHandle, stop_flag: Arc<AtomicBool>) 
                     }
                 }
 
-                if is_gamepad_down
+                let trigger_down = f9_down || is_gamepad_down;
+                if trigger_down
                     && !was_pressed
-                    && last_toggle.elapsed() > Duration::from_millis(600)
+                    && last_toggle.elapsed() > Duration::from_millis(500)
                 {
                     last_toggle = std::time::Instant::now();
                     let _ = toggle_ingame_overlay(&app);
                 }
 
-                was_pressed = is_gamepad_down;
+                was_pressed = trigger_down;
                 std::thread::sleep(Duration::from_millis(40));
             }
         }
