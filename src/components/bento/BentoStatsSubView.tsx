@@ -1698,31 +1698,62 @@ export default function BentoStatsSubView({
                 )}
 
                 {(oldestGame || newestGame) && (
-                  <div className="bento-decade-highlights">
-                    {oldestGame && (
-                      <button
-                        type="button"
-                        className="bento-decade-highlight-card"
-                        onClick={() => onSelectGame(oldestGame)}
-                      >
-                        <span className="bento-decade-highlight-label">Clásico más antiguo</span>
-                        <strong className="bento-decade-highlight-val">
-                          {getGameTitle(oldestGame)} ({oldestGame.release_year})
-                        </strong>
-                      </button>
-                    )}
-                    {newestGame && (
-                      <button
-                        type="button"
-                        className="bento-decade-highlight-card"
-                        onClick={() => onSelectGame(newestGame)}
-                      >
-                        <span className="bento-decade-highlight-label">Lanzamiento más reciente</span>
-                        <strong className="bento-decade-highlight-val">
-                          {getGameTitle(newestGame)} ({newestGame.release_year})
-                        </strong>
-                      </button>
-                    )}
+                  <div className="bento-genre-top3">
+                    <span className="bento-genre-top3-heading">Extremos de tu catálogo</span>
+                    <div className="bento-decade-highlights">
+                      {oldestGame && (() => {
+                        const cover = getGameImageUrl(oldestGame);
+                        const title = getGameTitle(oldestGame);
+                        return (
+                          <button
+                            type="button"
+                            className="bento-genre-top3-card"
+                            onClick={() => onSelectGame(oldestGame)}
+                            title={`${title} (${oldestGame.release_year})`}
+                          >
+                            <div className="bento-genre-top3-thumb">
+                              {cover ? (
+                                <img src={cover} alt={title} loading="lazy" />
+                              ) : (
+                                <span>{title.slice(0, 2).toUpperCase()}</span>
+                              )}
+                            </div>
+                            <div className="bento-genre-top3-info">
+                              <span className="bento-decade-highlight-label">Clásico más antiguo</span>
+                              <strong className="bento-genre-top3-title">
+                                {title} ({oldestGame.release_year})
+                              </strong>
+                            </div>
+                          </button>
+                        );
+                      })()}
+                      {newestGame && (() => {
+                        const cover = getGameImageUrl(newestGame);
+                        const title = getGameTitle(newestGame);
+                        return (
+                          <button
+                            type="button"
+                            className="bento-genre-top3-card"
+                            onClick={() => onSelectGame(newestGame)}
+                            title={`${title} (${newestGame.release_year})`}
+                          >
+                            <div className="bento-genre-top3-thumb">
+                              {cover ? (
+                                <img src={cover} alt={title} loading="lazy" />
+                              ) : (
+                                <span>{title.slice(0, 2).toUpperCase()}</span>
+                              )}
+                            </div>
+                            <div className="bento-genre-top3-info">
+                              <span className="bento-decade-highlight-label">Lanzamiento más reciente</span>
+                              <strong className="bento-genre-top3-title">
+                                {title} ({newestGame.release_year})
+                              </strong>
+                            </div>
+                          </button>
+                        );
+                      })()}
+                    </div>
                   </div>
                 )}
               </div>
