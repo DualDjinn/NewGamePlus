@@ -1465,6 +1465,68 @@
   justify-content: center;
 }
 
+.friend-actions-menu-wrap {
+  position: relative;
+}
+
+.friend-actions-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 196px;
+  padding: 6px;
+  border-radius: 10px;
+  background: #141c2f;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 20;
+}
+
+.friend-actions-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.friend-actions-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.friend-actions-item.danger {
+  color: #fca5a5;
+}
+
+.friend-actions-item.danger:hover {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fecaca;
+}
+
+.friend-actions-confirm {
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: #e2e8f0;
+}
+
+.friend-actions-confirm-btns {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
 .social-modal-header {
   display: flex;
   align-items: center;

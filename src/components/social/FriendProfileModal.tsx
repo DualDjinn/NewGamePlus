@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Game } from "../../types";
 import type { FriendProfileDetail } from "../../types/social";
 import { useSocial } from "../../context/SocialContext";
@@ -31,6 +31,9 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
   const [tab, setTab] = useState<"summary" | "library" | "achievements">("summary");
   const [libSearch, setLibSearch] = useState("");
   const [platformFilter, setPlatformFilter] = useState("ALL");
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<"remove" | "block" | null>(null);
+  const actionsMenuRef = useRef<HTMLDivElement | null>(null);
 
   const localGameKeys = useMemo(() => {
     const set = new Set<string>();
@@ -51,6 +54,8 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
     setTab("summary");
     setLibSearch("");
     setPlatformFilter("ALL");
+    setActionsOpen(false);
+    setConfirmAction(null);
 
     void fetchFriendProfile(viewingProfileId).then((res) => {
       if (cancelled) return;
@@ -98,6 +103,28 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
       { unlocked: 0, points: 0 },
     );
   }, [earnedAchievements]);
+
+  useEffect(() => {
+    if (!actionsOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target as Node)) {
+        setActionsOpen(false);
+        setConfirmAction(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setActionsOpen(false);
+        setConfirmAction(null);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [actionsOpen]);
 
   if (!viewingProfileId) return null;
 
@@ -173,16 +200,111 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
 
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 {friendEntry && (
-                  <button
-                    type="button"
-                    className="social-btn-sm primary"
-                    onClick={() => {
-                      setViewingProfileId(null);
-                      openChatWith(friendEntry.profile.id);
-                    }}
-                  >
-                    Enviar mensaje
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="social-btn-sm primary"
+                      onClick={() => {
+                        setViewingProfileId(null);
+                        openChatWith(friendEntry.profile.id);
+                      }}
+                    >
+                      Enviar mensaje
+                    </button>
+                    <div className="friend-actions-menu-wrap" ref={actionsMenuRef}>
+                      <button
+                        type="button"
+                        className={`social-icon-btn ${actionsOpen ? "active" : ""}`}
+                        aria-label="Más opciones"
+                        aria-haspopup="menu"
+                        aria-expanded={actionsOpen}
+                        title="Más opciones"
+                        onClick={() => {
+                          setActionsOpen((prev) => !prev);
+                          setConfirmAction(null);
+                        }}
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <circle cx="5" cy="12" r="2" />
+                          <circle cx="12" cy="12" r="2" />
+                          <circle cx="19" cy="12" r="2" />
+                        </svg>
+                      </button>
+                      {actionsOpen && (
+                        <div className="friend-actions-dropdown" role="menu">
+                          {confirmAction === "remove" ? (
+                            <div className="friend-actions-confirm">
+                              <span>¿Eliminar de tus amigos?</span>
+                              <div className="friend-actions-confirm-btns">
+                                <button
+                                  type="button"
+                                  className="social-btn-sm"
+                                  onClick={() => setConfirmAction(null)}
+                                >
+                                  Cancelar
+                                </button>
+                                <button
+                                  type="button"
+                                  className="social-btn-sm danger"
+                                  onClick={() => {
+                                    setActionsOpen(false);
+                                    setConfirmAction(null);
+                                    void removeFriendship(friendEntry.friendship_id);
+                                    setViewingProfileId(null);
+                                  }}
+                                >
+                                  Confirmar
+                                </button>
+                              </div>
+                            </div>
+                          ) : confirmAction === "block" ? (
+                            <div className="friend-actions-confirm">
+                              <span>¿Bloquear a {detail.profile.display_name}?</span>
+                              <div className="friend-actions-confirm-btns">
+                                <button
+                                  type="button"
+                                  className="social-btn-sm"
+                                  onClick={() => setConfirmAction(null)}
+                                >
+                                  Cancelar
+                                </button>
+                                <button
+                                  type="button"
+                                  className="social-btn-sm danger"
+                                  onClick={() => {
+                                    setActionsOpen(false);
+                                    setConfirmAction(null);
+                                    void blockUser(friendEntry.profile.id, friendEntry.friendship_id);
+                                  }}
+                                >
+                                  Bloquear
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="friend-actions-item"
+                                onClick={() => setConfirmAction("remove")}
+                              >
+                                Eliminar amigo
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="friend-actions-item danger"
+                                onClick={() => setConfirmAction("block")}
+                              >
+                                Bloquear usuario
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </>
                 )}
                 <button
                   type="button"
@@ -255,30 +377,6 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
                           </div>
                         </div>
                       ))}
-                    </div>
-                  )}
-
-                  {friendEntry && (
-                    <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
-                      <button
-                        type="button"
-                        className="social-btn-sm"
-                        onClick={() => {
-                          void removeFriendship(friendEntry.friendship_id);
-                          setViewingProfileId(null);
-                        }}
-                      >
-                        Eliminar amigo
-                      </button>
-                      <button
-                        type="button"
-                        className="social-btn-sm danger"
-                        onClick={() => {
-                          void blockUser(friendEntry.profile.id, friendEntry.friendship_id);
-                        }}
-                      >
-                        Bloquear
-                      </button>
                     </div>
                   )}
                 </>
