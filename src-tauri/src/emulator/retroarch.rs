@@ -443,16 +443,16 @@ pub fn resolve_effective_mapping_for_platform(
     }
 
     // 2. Smart auto-adaptation by console family
+    // Note: ControllerMapping::default() already uses positional RetroPad/SNES layout
+    // (B=0 bottom, A=1 right, Y=2 left, X=3 top), so we must NOT force swap_ab_xy = true.
     let mut resolved = base.clone();
     match plat_upper.as_str() {
         "NES" | "SNES" | "SUPER NINTENDO" | "GB" | "GBC" | "GBA" | "GAME BOY"
         | "GAME BOY COLOR" | "GAME BOY ADVANCE" | "NDS" | "NINTENDO DS" | "VIRTUALBOY" => {
-            resolved.swap_ab_xy = true;
             resolved.analog_dpad_mode = "1".into();
         }
         "N64" | "NINTENDO 64" | "GAMECUBE" | "WII" | "NINTENDO WII" | "3DS" | "NINTENDO 3DS"
         | "SWITCH" | "NINTENDO SWITCH" => {
-            resolved.swap_ab_xy = true;
             resolved.analog_dpad_mode = "0".into();
         }
         _ => {}
@@ -881,11 +881,19 @@ pub fn ensure_retroarch_for_platform(
         let deadzone = (p1_base.deadzone_pct.clamp(5, 50) as f32) / 100.0;
 
         let mut cfg = format!(
-            "input_max_users = \"4\"\ninput_axis_threshold = \"{:.2}\"\n",
+            "input_joypad_driver = \"xinput\"\n\
+             input_autodetect_enable = \"false\"\n\
+             input_max_users = \"4\"\n\
+             input_axis_threshold = \"{:.2}\"\n",
             deadzone
         );
 
         for player_num in 1u8..=4u8 {
+            cfg.push_str(&format!(
+                "input_player{}_joypad_index = \"{}\"\n",
+                player_num,
+                player_num - 1
+            ));
             let base =
                 state
                     .settings

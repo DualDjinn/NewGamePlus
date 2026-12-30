@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.2.9] - 2026-12-30
+
+- **Sin flash blanco al iniciar:** fondo oscuro nativo `#0b0d14` en `tauri.conf.json` e `index.html` desde el primer frame.
+- **Descarga nativa de Sunshine Portable:** eliminada la dependencia de `setup-sunshine.ps1` (descarga directa de `Sunshine-Windows-AMD64-lite.zip` desde GitHub).
+- **Controles RetroArch y Nintendo corregidos:** fijado `input_joypad_driver = "xinput"`, `input_autodetect_enable = "false"` y `joypad_index 0..3`; eliminada la doble inversión `swap_ab_xy` en SNES/NES/GBA/NDS/Nintendo (ahora B=abajo y Y=izquierda coinciden 1:1).
+- **Menú in-game `F9` y reinicio seamless:** fallback directo `GetAsyncKeyState(VK_F9)` + debounce compartido, y flag `SEAMLESS_RESTARTING` para que la ventana principal y la música de NewGame+ no reaparezcan por debajo del juego al aplicar cambios de mando.
+- **RPCS3 (PS3):** preservación de `dev_flash`, `dev_flash2` y `dev_flash3` al actualizar RPCS3 para no perder el firmware de PS3.
+
 ## [2.2.8] - 2026-12-29
 
 - **Fix descarga de Azahar (Nintendo 3DS):** `fetch_latest_azahar` ahora exige `.zip` para no seleccionar el archivo `-installer.exe` publicado antes alfabéticamente en GitHub Releases.

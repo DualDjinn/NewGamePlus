@@ -445,7 +445,15 @@ pub fn update_standalone(app: &tauri::AppHandle, id: &str) -> Result<String, Str
                 &latest,
                 &bin.join("RPCS3"),
                 &["rpcs3.exe"],
-                &["dev_hdd0", "config", "config.yml", "GuiConfigs"],
+                &[
+                    "dev_flash",
+                    "dev_flash2",
+                    "dev_flash3",
+                    "dev_hdd0",
+                    "config",
+                    "config.yml",
+                    "GuiConfigs",
+                ],
             )
         }
         "azahar" => {
