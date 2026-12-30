@@ -100,7 +100,8 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
         (core, prof, plat_name)
     };
 
-    // Mark as last played in active profile
+    // Mark as last played in active profile (persist to disk asynchronously after launch
+    // so full library JSON serialization never delays spawning the emulator).
     {
         let mut state = lock_state();
         let timestamp = now_str();
@@ -115,7 +116,6 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
                 profile.last_played.insert(game_id, timestamp);
             }
         }
-        save_state(&state);
     }
 
     let start_instant = std::time::Instant::now();
@@ -173,6 +173,10 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
     }
 
     if !is_retroarch {
+        std::thread::spawn(|| {
+            let state = lock_state();
+            save_state(&state);
+        });
         let status = match launch_standalone(&core_name, &rom_path) {
             Ok(s) => s,
             Err(e) => {
@@ -284,6 +288,12 @@ pub fn launch_game_runner(app: tauri::AppHandle, rom_path: String) -> Result<Str
 
         let stop_hotkeys = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         start_global_hotkey_listener(app.clone(), stop_hotkeys.clone());
+
+        // Persist updated last_played in background now that RetroArch is already running
+        std::thread::spawn(|| {
+            let state = lock_state();
+            save_state(&state);
+        });
 
         let app_clone = app.clone();
         let rom_path_clone = rom_path.clone();

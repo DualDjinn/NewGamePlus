@@ -171,7 +171,7 @@ pub(crate) fn build_core_options(
 
 /// Resuelve la carpeta `system` de RetroArch a partir de las carpetas de BIOS configuradas
 /// y organiza automáticamente las BIOS de PS2 en `pcsx2/bios/` (incluyendo subcarpetas como `PS2/`).
-pub fn resolve_and_sync_system_dir() -> PathBuf {
+fn resolve_and_sync_system_dir_for(platform: Option<&str>) -> PathBuf {
     let all_bios_folders = {
         let state = lock_state();
         let mut folders = state.settings.bios_folders.clone();
@@ -183,6 +183,17 @@ pub fn resolve_and_sync_system_dir() -> PathBuf {
         folders
     };
 
+    let sync_bios_files = platform.is_none()
+        || platform.is_some_and(|p| {
+            p.eq_ignore_ascii_case("PS2")
+                || p.eq_ignore_ascii_case("PS1")
+                || p.eq_ignore_ascii_case("NEOGEO")
+                || p.eq_ignore_ascii_case("DREAMCAST")
+                || p.eq_ignore_ascii_case("SATURN")
+                || p.eq_ignore_ascii_case("SEGA CD")
+                || p.eq_ignore_ascii_case("NDS")
+        });
+
     let default_system_dir = get_binaries_dir().join("RetroArch").join("system");
     let system_dir = if all_bios_folders.len() == 1 {
         let p = PathBuf::from(&all_bios_folders[0]);
@@ -193,31 +204,33 @@ pub fn resolve_and_sync_system_dir() -> PathBuf {
         }
     } else if all_bios_folders.len() > 1 {
         let _ = fs::create_dir_all(&default_system_dir);
-        for b_folder in &all_bios_folders {
-            let src_path = PathBuf::from(b_folder);
-            if src_path.exists() && src_path.is_dir() {
-                if let Ok(entries) = fs::read_dir(&src_path) {
-                    for entry in entries.flatten() {
-                        let path = entry.path();
-                        if path.is_file() {
-                            if let Some(fname) = path.file_name() {
-                                let dest = default_system_dir.join(fname);
-                                if !dest.exists() {
-                                    let _ = fs::copy(&path, &dest);
+        if sync_bios_files {
+            for b_folder in &all_bios_folders {
+                let src_path = PathBuf::from(b_folder);
+                if src_path.exists() && src_path.is_dir() {
+                    if let Ok(entries) = fs::read_dir(&src_path) {
+                        for entry in entries.flatten() {
+                            let path = entry.path();
+                            if path.is_file() {
+                                if let Some(fname) = path.file_name() {
+                                    let dest = default_system_dir.join(fname);
+                                    if !dest.exists() {
+                                        let _ = fs::copy(&path, &dest);
+                                    }
                                 }
-                            }
-                        } else if path.is_dir() {
-                            if let Some(dname) = path.file_name() {
-                                let dest_sub = default_system_dir.join(dname);
-                                let _ = fs::create_dir_all(&dest_sub);
-                                if let Ok(sub_entries) = fs::read_dir(&path) {
-                                    for sub in sub_entries.flatten() {
-                                        let sub_path = sub.path();
-                                        if sub_path.is_file() {
-                                            if let Some(sub_fname) = sub_path.file_name() {
-                                                let sub_dest = dest_sub.join(sub_fname);
-                                                if !sub_dest.exists() {
-                                                    let _ = fs::copy(&sub_path, &sub_dest);
+                            } else if path.is_dir() {
+                                if let Some(dname) = path.file_name() {
+                                    let dest_sub = default_system_dir.join(dname);
+                                    let _ = fs::create_dir_all(&dest_sub);
+                                    if let Ok(sub_entries) = fs::read_dir(&path) {
+                                        for sub in sub_entries.flatten() {
+                                            let sub_path = sub.path();
+                                            if sub_path.is_file() {
+                                                if let Some(sub_fname) = sub_path.file_name() {
+                                                    let sub_dest = dest_sub.join(sub_fname);
+                                                    if !sub_dest.exists() {
+                                                        let _ = fs::copy(&sub_path, &sub_dest);
+                                                    }
                                                 }
                                             }
                                         }
@@ -236,35 +249,63 @@ pub fn resolve_and_sync_system_dir() -> PathBuf {
 
     let _ = fs::create_dir_all(&system_dir);
 
-    // Auto-organizar subcarpeta pcsx2/bios buscando tanto en la raíz como en subcarpetas (ej. BIOS/PS2/)
-    let pcsx2_bios_dir = system_dir.join("pcsx2").join("bios");
-    let _ = fs::create_dir_all(&pcsx2_bios_dir);
-    for entry in walkdir::WalkDir::new(&system_dir)
-        .max_depth(3)
-        .into_iter()
-        .filter_map(|e| e.ok())
-    {
-        let path = entry.path();
-        if !path.is_file() || path.starts_with(&pcsx2_bios_dir) {
-            continue;
-        }
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        let name_lower = name.to_lowercase();
-        let file_len = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-        // Una BIOS real de PS2 (.bin/.rom) pesa ~4 MB (>= 2 MB); también copiar .mec/.nvm acompañantes
-        let is_ps2_bios = ((name_lower.ends_with(".bin") || name_lower.ends_with(".rom"))
-            && file_len >= 2 * 1024 * 1024)
-            || name_lower.ends_with(".mec")
-            || name_lower.ends_with(".nvm");
-        if is_ps2_bios {
-            let dest = pcsx2_bios_dir.join(name);
-            if !dest.exists() {
-                let _ = fs::copy(path, &dest);
+    // Auto-organizar subcarpeta pcsx2/bios solo cuando aplica a PS2 o en chequeo general de BIOS,
+    // evitando recorrer recursivamente toda la carpeta `system/` (caches/shaders) al lanzar N64/SNES/etc.
+    let should_sync_ps2 =
+        platform.is_none() || platform.is_some_and(|p| p.eq_ignore_ascii_case("PS2"));
+    if should_sync_ps2 {
+        let pcsx2_bios_dir = system_dir.join("pcsx2").join("bios");
+        let _ = fs::create_dir_all(&pcsx2_bios_dir);
+        for entry in walkdir::WalkDir::new(&system_dir)
+            .max_depth(3)
+            .into_iter()
+            .filter_map(|e| e.ok())
+        {
+            let path = entry.path();
+            if !path.is_file() || path.starts_with(&pcsx2_bios_dir) {
+                continue;
+            }
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            let name_lower = name.to_lowercase();
+            let file_len = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+            // Una BIOS real de PS2 (.bin/.rom) pesa ~4 MB (>= 2 MB); también copiar .mec/.nvm acompañantes
+            let is_ps2_bios = ((name_lower.ends_with(".bin") || name_lower.ends_with(".rom"))
+                && file_len >= 2 * 1024 * 1024)
+                || name_lower.ends_with(".mec")
+                || name_lower.ends_with(".nvm");
+            if is_ps2_bios {
+                let dest = pcsx2_bios_dir.join(name);
+                if !dest.exists() {
+                    let _ = fs::copy(path, &dest);
+                }
             }
         }
     }
 
     system_dir
+}
+
+/// Elige el driver de video óptimo de RetroArch según la plataforma.
+/// N64 (`mupen64plus_next` / GLideN64) y 3DS (`citra`) requieren OpenGL (`glcore`)
+/// y no soportan D3D11: arrancar directo en `glcore` evita que RetroArch destruya y
+/// reinicialice el contexto de video al abrir y al cerrar el juego.
+pub(crate) fn select_video_driver_for_platform(platform: Option<&str>) -> &'static str {
+    match platform {
+        Some(p) if p.eq_ignore_ascii_case("N64") || p.eq_ignore_ascii_case("3DS") => "glcore",
+        _ => "d3d11",
+    }
+}
+
+fn write_if_changed(path: &Path, content: &str) {
+    if let Ok(existing) = fs::read_to_string(path) {
+        if existing == content {
+            return;
+        }
+    }
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(path, content);
 }
 
 #[derive(serde::Serialize, Clone, Debug)]
@@ -351,7 +392,7 @@ pub fn check_bios_for_rom_impl(rom_path: &str) -> BiosCheckResult {
 
     match info.platform {
         "PS2" if core_lower == "pcsx2" || core_lower == "lrps2" => {
-            let system_dir = resolve_and_sync_system_dir();
+            let system_dir = resolve_and_sync_system_dir_for(Some("PS2"));
             let pcsx2_bios_dir = system_dir.join("pcsx2").join("bios");
             let has_bios = dir_has_ps2_bios(&pcsx2_bios_dir) || dir_has_ps2_bios(&system_dir);
             BiosCheckResult {
@@ -368,7 +409,7 @@ pub fn check_bios_for_rom_impl(rom_path: &str) -> BiosCheckResult {
             }
         }
         "PS1" if core_lower.contains("swanstation") || core_lower.contains("beetle") => {
-            let system_dir = resolve_and_sync_system_dir();
+            let system_dir = resolve_and_sync_system_dir_for(Some("PS1"));
             let has_bios = dir_has_ps1_bios(&system_dir);
             BiosCheckResult {
                 required: true,
@@ -384,7 +425,7 @@ pub fn check_bios_for_rom_impl(rom_path: &str) -> BiosCheckResult {
             }
         }
         "NEOGEO" => {
-            let system_dir = resolve_and_sync_system_dir();
+            let system_dir = resolve_and_sync_system_dir_for(Some("NEOGEO"));
             let in_system = system_dir.join("neogeo.zip").is_file();
             let in_rom_dir = Path::new(rom_path)
                 .parent()
@@ -609,7 +650,8 @@ pub fn ensure_retroarch_for_platform(
     let ra_states_dir = get_data_dir().join("ra_states");
     let _ = fs::create_dir_all(&ra_states_dir);
 
-    let system_dir = resolve_and_sync_system_dir();
+    let system_dir = resolve_and_sync_system_dir_for(platform);
+    let video_driver = select_video_driver_for_platform(platform);
 
     fs::create_dir_all(&saves_dir).map_err(|e| e.to_string())?;
     fs::create_dir_all(&states_dir).map_err(|e| e.to_string())?;
@@ -773,7 +815,7 @@ pub fn ensure_retroarch_for_platform(
          video_fullscreen_x = \"0\"\n\
          video_fullscreen_y = \"0\"\n\
          video_vsync = \"true\"\n\
-         video_driver = \"d3d11\"\n\
+         video_driver = \"{}\"\n\
          audio_enable = \"true\"\n\
          audio_driver = \"{}\"\n\
          audio_wasapi_exclusive_mode = \"false\"\n\
@@ -808,6 +850,7 @@ pub fn ensure_retroarch_for_platform(
          system_directory = \"{}\"\n\
          savefile_directory = \"{}\"\n\
          savestate_directory = \"{}\"\n",
+        video_driver,
         audio_driver_str,
         audio_device_str,
         audio_latency_val,
@@ -921,11 +964,10 @@ pub fn ensure_retroarch_for_platform(
     }
     let core_opts_content = core_opts_lines.join("\n");
 
-    // Write global retroarch-core-options.cfg in root and config folder
-    let _ = fs::write(&core_opts_path, &core_opts_content);
-    let _ = fs::create_dir_all(&config_dir);
-    let _ = fs::write(
-        config_dir.join("retroarch-core-options.cfg"),
+    // Write global retroarch-core-options.cfg in root and config folder (only when changed)
+    write_if_changed(&core_opts_path, &core_opts_content);
+    write_if_changed(
+        &config_dir.join("retroarch-core-options.cfg"),
         &core_opts_content,
     );
 
@@ -966,10 +1008,9 @@ pub fn ensure_retroarch_for_platform(
 
     for (dir_name, file_name, is_touch) in core_folders {
         let dir = config_dir.join(dir_name);
-        let _ = fs::create_dir_all(&dir);
-        let _ = fs::write(dir.join(format!("{}.opt", file_name)), &core_opts_content);
+        write_if_changed(&dir.join(format!("{}.opt", file_name)), &core_opts_content);
         if is_touch {
-            let _ = fs::write(dir.join(format!("{}.cfg", file_name)), touch_core_override);
+            write_if_changed(&dir.join(format!("{}.cfg", file_name)), touch_core_override);
         }
     }
 
@@ -1224,4 +1265,36 @@ pub fn stop_netplay() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod retroarch_perf_tests {
+    use super::*;
+
+    #[test]
+    fn selects_glcore_for_n64_and_3ds_and_d3d11_otherwise() {
+        assert_eq!(select_video_driver_for_platform(Some("N64")), "glcore");
+        assert_eq!(select_video_driver_for_platform(Some("n64")), "glcore");
+        assert_eq!(select_video_driver_for_platform(Some("3DS")), "glcore");
+        assert_eq!(select_video_driver_for_platform(Some("SNES")), "d3d11");
+        assert_eq!(select_video_driver_for_platform(Some("PS2")), "d3d11");
+        assert_eq!(select_video_driver_for_platform(None), "d3d11");
+    }
+
+    #[test]
+    fn write_if_changed_skips_identical_content() {
+        let tmp = std::env::temp_dir().join("ngp_write_if_changed_test");
+        let _ = fs::remove_dir_all(&tmp);
+        let file = tmp.join("sub").join("core.opt");
+        write_if_changed(&file, "a = \"1\"\n");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "a = \"1\"\n");
+        let mtime1 = fs::metadata(&file).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        write_if_changed(&file, "a = \"1\"\n");
+        let mtime2 = fs::metadata(&file).unwrap().modified().unwrap();
+        assert_eq!(mtime1, mtime2);
+        write_if_changed(&file, "a = \"2\"\n");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "a = \"2\"\n");
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }
