@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import pkg from "../../../package.json";
 import { useSocial } from "../../context/SocialContext";
 import type {
   FriendEntry,
@@ -1888,7 +1889,7 @@ export default function SocialDrawer() {
                   {copiedCode ? "¡Copiado!" : profile.friend_code}
                 </button>
               </div>
-              <span className="social-lol-version">v1.0.0</span>
+              <span className="social-lol-version">v{pkg.version}</span>
             </div>
           </>
         )}
