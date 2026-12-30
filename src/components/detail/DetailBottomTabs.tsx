@@ -1,12 +1,14 @@
 import type { GameAchievementProgress } from "../../types";
 import type { SaveSlot } from "../../lib/tauri";
 import AchievementList from "../AchievementList";
+import DetailSummaryReviews from "../DetailSummaryReviews";
 import SlotList from "../SlotList";
 import { SaveIcon, TrophyIcon } from "../icons";
 
 interface DetailBottomTabsProps {
-  bottomTab: "saves" | "achievements";
-  setBottomTab: (tab: "saves" | "achievements") => void;
+  gameId: string;
+  bottomTab: "about" | "saves" | "achievements";
+  setBottomTab: (tab: "about" | "saves" | "achievements") => void;
   hasRACredentials: boolean;
   saveSlots: SaveSlot[];
   onLoadSlot: (file: string) => void;
@@ -17,6 +19,7 @@ interface DetailBottomTabsProps {
 }
 
 export default function DetailBottomTabs({
+  gameId,
   bottomTab,
   setBottomTab,
   hasRACredentials,
@@ -28,52 +31,59 @@ export default function DetailBottomTabs({
   onRefreshAchievements,
 }: DetailBottomTabsProps) {
   return (
-    <div className="modal-row-achievements" style={{ display: "flex", flexDirection: "column" }}>
-      <div className="modal-row-tabs" style={{ display: "flex", gap: "8px", marginBottom: "8px", flexShrink: 0 }}>
+    <div className="modal-row-achievements">
+      <div className="modal-row-tabs" role="tablist" aria-label="Detalles del juego">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={bottomTab === "about"}
+          className={`modal-row-tab-btn ${bottomTab === "about" ? "active" : ""}`}
+          onClick={() => setBottomTab("about")}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
+          </svg>
+          <span>Acerca de</span>
+        </button>
+
         {hasRACredentials && (
           <button
             type="button"
+            role="tab"
+            aria-selected={bottomTab === "achievements"}
             className={`modal-row-tab-btn ${bottomTab === "achievements" ? "active" : ""}`}
-            style={{
-              background: bottomTab === "achievements" ? "rgba(59, 130, 246, 0.25)" : "rgba(255, 255, 255, 0.05)",
-              border: bottomTab === "achievements" ? "1px solid #3b82f6" : "1px solid rgba(255, 255, 255, 0.1)",
-              color: bottomTab === "achievements" ? "#ffffff" : "#94a3b8",
-              padding: "4px 12px",
-              borderRadius: "8px",
-              fontSize: "0.82rem",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
             onClick={() => setBottomTab("achievements")}
           >
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <TrophyIcon size={14} /> RetroAchievements
+            <TrophyIcon size={14} />
+            <span>
+              RetroAchievements
+              {achievements && achievements.total > 0
+                ? ` (${achievements.unlocked}/${achievements.total})`
+                : ""}
             </span>
           </button>
         )}
+
         <button
           type="button"
+          role="tab"
+          aria-selected={bottomTab === "saves"}
           className={`modal-row-tab-btn ${bottomTab === "saves" ? "active" : ""}`}
-          style={{
-            background: bottomTab === "saves" ? "rgba(59, 130, 246, 0.25)" : "rgba(255, 255, 255, 0.05)",
-            border: bottomTab === "saves" ? "1px solid #3b82f6" : "1px solid rgba(255, 255, 255, 0.1)",
-            color: bottomTab === "saves" ? "#ffffff" : "#94a3b8",
-            padding: "4px 12px",
-            borderRadius: "8px",
-            fontSize: "0.82rem",
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
           onClick={() => setBottomTab("saves")}
         >
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            <SaveIcon size={14} /> Partidas Guardadas ({saveSlots.length})
-          </span>
+          <SaveIcon size={14} />
+          <span>Partidas Guardadas ({saveSlots.length})</span>
         </button>
       </div>
 
-      {bottomTab === "saves" ? (
-        <div style={{ overflowY: "auto", flex: 1, paddingRight: "4px" }}>
+      {bottomTab === "about" ? (
+        <div className="modal-tab-scroll-panel">
+          <DetailSummaryReviews gameId={gameId} />
+        </div>
+      ) : bottomTab === "saves" ? (
+        <div className="modal-tab-scroll-panel">
           <SlotList
             slots={saveSlots}
             onLoad={onLoadSlot}
