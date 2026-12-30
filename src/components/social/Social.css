@@ -1527,6 +1527,27 @@
   justify-content: flex-end;
 }
 
+.friend-pagination {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.friend-pagination-info {
+  font-size: 12px;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+.friend-pagination button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .social-modal-header {
   display: flex;
   align-items: center;
@@ -1680,7 +1701,7 @@
 
 .friend-library-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -1695,7 +1716,7 @@
 
 .friend-game-tile-cover {
   position: relative;
-  aspect-ratio: 3 / 4;
+  height: 156px;
   background: #141c2e;
   display: flex;
   align-items: center;
@@ -1740,6 +1761,12 @@
 .friend-game-tile-meta {
   font-size: 10.5px;
   color: #94a3b8;
+}
+
+.friend-ach-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .friend-ach-row {
