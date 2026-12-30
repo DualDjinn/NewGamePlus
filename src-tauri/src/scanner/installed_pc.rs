@@ -884,6 +884,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "requiere Steam con Enshrouded y Aniimo instalados localmente"]
     fn test_detect_pc_games_locally() {
         let temp_dir = std::env::temp_dir();
         let steam_games = scan_installed_steam_games(&temp_dir, &temp_dir, &temp_dir, &[], None);
