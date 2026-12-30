@@ -29,7 +29,6 @@ import { getGameAssetUrl, useAssetVersion } from "../lib/gameAssets";
 import { useGameEditor } from "../context/GameEditorContext";
 import { isSwitchGame } from "../lib/edenRooms";
 import NetplayModal from "./NetplayModal";
-import DetailSummaryReviews from "./DetailSummaryReviews";
 import {
   DetailLeftColumn,
   DetailToolsBar,
@@ -93,12 +92,13 @@ export default function GameDetailModal({
   const [achievementsLoading, setAchievementsLoading] = useState(false);
   const [hasRACredentials, setHasRACredentials] = useState(false);
 
-  // Save States
-  const [bottomTab, setBottomTab] = useState<"saves" | "achievements">("achievements");
+  // Right-column content tab: Acerca de / RetroAchievements / Partidas Guardadas
+  const [bottomTab, setBottomTab] = useState<"about" | "saves" | "achievements">("about");
   const [saveSlots, setSaveSlots] = useState<SaveSlot[]>([]);
 
   useEffect(() => {
     setCurrentGame(game);
+    setBottomTab("about");
     findGameVideo(game.rom_path, game.id)
       .then((v) => setHasVideo(!!v))
       .catch(() => setHasVideo(false));
@@ -622,11 +622,9 @@ export default function GameDetailModal({
             metaLoading={metaLoading}
           />
 
-          {/* Fila 3.5: Sinopsis, puntaje/reseñas de Steam/Wikipedia y reseña personal */}
-          <DetailSummaryReviews gameId={currentGame.id} />
-
-          {/* Fila 4: Pestañas de Partidas Guardadas y Logros */}
+          {/* Fila 4: Pestañas de Acerca de, RetroAchievements y Partidas Guardadas */}
           <DetailBottomTabs
+            gameId={currentGame.id}
             bottomTab={bottomTab}
             setBottomTab={setBottomTab}
             hasRACredentials={

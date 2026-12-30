@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Game } from "../../types";
 import type { FriendProfileDetail } from "../../types/social";
 import { useSocial } from "../../context/SocialContext";
@@ -12,6 +12,49 @@ function formatPlayTime(secs: number | null): string {
   const mins = Math.floor((secs % 3600) / 60);
   if (hours === 0) return `${mins} min`;
   return `${hours}h ${mins}m`;
+}
+
+const SUMMARY_PAGE_SIZE = 10;
+const LIBRARY_PAGE_SIZE = 10;
+const ACHIEVEMENTS_PAGE_SIZE = 5;
+
+function PaginationBar({
+  page,
+  totalPages,
+  totalItems,
+  itemLabel,
+  onChange,
+}: {
+  page: number;
+  totalPages: number;
+  totalItems: number;
+  itemLabel: string;
+  onChange: (next: number) => void;
+}) {
+  if (totalPages <= 1) return null;
+  return (
+    <div className="friend-pagination">
+      <button
+        type="button"
+        className="social-btn-sm"
+        disabled={page <= 1}
+        onClick={() => onChange(Math.max(1, page - 1))}
+      >
+        Anterior
+      </button>
+      <span className="friend-pagination-info">
+        Página {page} de {totalPages} · {totalItems} {itemLabel}
+      </span>
+      <button
+        type="button"
+        className="social-btn-sm"
+        disabled={page >= totalPages}
+        onClick={() => onChange(Math.min(totalPages, page + 1))}
+      >
+        Siguiente
+      </button>
+    </div>
+  );
 }
 
 export default function FriendProfileModal({ localGames }: { localGames: Game[] }) {
@@ -31,6 +74,12 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
   const [tab, setTab] = useState<"summary" | "library" | "achievements">("summary");
   const [libSearch, setLibSearch] = useState("");
   const [platformFilter, setPlatformFilter] = useState("ALL");
+  const [summaryPage, setSummaryPage] = useState(1);
+  const [libraryPage, setLibraryPage] = useState(1);
+  const [achPage, setAchPage] = useState(1);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<"remove" | "block" | null>(null);
+  const actionsMenuRef = useRef<HTMLDivElement | null>(null);
 
   const localGameKeys = useMemo(() => {
     const set = new Set<string>();
@@ -51,6 +100,11 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
     setTab("summary");
     setLibSearch("");
     setPlatformFilter("ALL");
+    setSummaryPage(1);
+    setLibraryPage(1);
+    setAchPage(1);
+    setActionsOpen(false);
+    setConfirmAction(null);
 
     void fetchFriendProfile(viewingProfileId).then((res) => {
       if (cancelled) return;
@@ -99,6 +153,54 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
     );
   }, [earnedAchievements]);
 
+  useEffect(() => {
+    if (!actionsOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target as Node)) {
+        setActionsOpen(false);
+        setConfirmAction(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setActionsOpen(false);
+        setConfirmAction(null);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [actionsOpen]);
+
+  useEffect(() => {
+    setLibraryPage(1);
+  }, [libSearch, platformFilter]);
+
+  const recentGames = detail?.recent_games ?? [];
+  const summaryTotalPages = Math.max(1, Math.ceil(recentGames.length / SUMMARY_PAGE_SIZE));
+  const safeSummaryPage = Math.min(summaryPage, summaryTotalPages);
+  const pagedRecentGames = recentGames.slice(
+    (safeSummaryPage - 1) * SUMMARY_PAGE_SIZE,
+    safeSummaryPage * SUMMARY_PAGE_SIZE
+  );
+
+  const libraryTotalPages = Math.max(1, Math.ceil(filteredLibrary.length / LIBRARY_PAGE_SIZE));
+  const safeLibraryPage = Math.min(libraryPage, libraryTotalPages);
+  const pagedLibrary = filteredLibrary.slice(
+    (safeLibraryPage - 1) * LIBRARY_PAGE_SIZE,
+    safeLibraryPage * LIBRARY_PAGE_SIZE
+  );
+
+  const achTotalPages = Math.max(1, Math.ceil(earnedAchievements.length / ACHIEVEMENTS_PAGE_SIZE));
+  const safeAchPage = Math.min(achPage, achTotalPages);
+  const pagedAchievements = earnedAchievements.slice(
+    (safeAchPage - 1) * ACHIEVEMENTS_PAGE_SIZE,
+    safeAchPage * ACHIEVEMENTS_PAGE_SIZE
+  );
+
   if (!viewingProfileId) return null;
 
   const friendEntry = friends.find((f) => f.profile.id === viewingProfileId) ?? null;
@@ -106,13 +208,13 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
   return (
     <div className="social-modal-overlay" onClick={() => setViewingProfileId(null)}>
       <div
-        className="social-modal wide"
+        className="social-modal wide friend-profile-modal"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
       >
         {loading ? (
-          <div className="social-empty-box" style={{ minHeight: 260 }}>
+          <div className="social-empty-box friend-profile-loading">
             <p>Cargando perfil...</p>
           </div>
         ) : error || !detail ? (
@@ -173,16 +275,111 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
 
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 {friendEntry && (
-                  <button
-                    type="button"
-                    className="social-btn-sm primary"
-                    onClick={() => {
-                      setViewingProfileId(null);
-                      openChatWith(friendEntry.profile.id);
-                    }}
-                  >
-                    Enviar mensaje
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="social-btn-sm primary"
+                      onClick={() => {
+                        setViewingProfileId(null);
+                        openChatWith(friendEntry.profile.id);
+                      }}
+                    >
+                      Enviar mensaje
+                    </button>
+                    <div className="friend-actions-menu-wrap" ref={actionsMenuRef}>
+                      <button
+                        type="button"
+                        className={`social-icon-btn ${actionsOpen ? "active" : ""}`}
+                        aria-label="Más opciones"
+                        aria-haspopup="menu"
+                        aria-expanded={actionsOpen}
+                        title="Más opciones"
+                        onClick={() => {
+                          setActionsOpen((prev) => !prev);
+                          setConfirmAction(null);
+                        }}
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <circle cx="5" cy="12" r="2" />
+                          <circle cx="12" cy="12" r="2" />
+                          <circle cx="19" cy="12" r="2" />
+                        </svg>
+                      </button>
+                      {actionsOpen && (
+                        <div className="friend-actions-dropdown" role="menu">
+                          {confirmAction === "remove" ? (
+                            <div className="friend-actions-confirm">
+                              <span>¿Eliminar de tus amigos?</span>
+                              <div className="friend-actions-confirm-btns">
+                                <button
+                                  type="button"
+                                  className="social-btn-sm"
+                                  onClick={() => setConfirmAction(null)}
+                                >
+                                  Cancelar
+                                </button>
+                                <button
+                                  type="button"
+                                  className="social-btn-sm danger"
+                                  onClick={() => {
+                                    setActionsOpen(false);
+                                    setConfirmAction(null);
+                                    void removeFriendship(friendEntry.friendship_id);
+                                    setViewingProfileId(null);
+                                  }}
+                                >
+                                  Confirmar
+                                </button>
+                              </div>
+                            </div>
+                          ) : confirmAction === "block" ? (
+                            <div className="friend-actions-confirm">
+                              <span>¿Bloquear a {detail.profile.display_name}?</span>
+                              <div className="friend-actions-confirm-btns">
+                                <button
+                                  type="button"
+                                  className="social-btn-sm"
+                                  onClick={() => setConfirmAction(null)}
+                                >
+                                  Cancelar
+                                </button>
+                                <button
+                                  type="button"
+                                  className="social-btn-sm danger"
+                                  onClick={() => {
+                                    setActionsOpen(false);
+                                    setConfirmAction(null);
+                                    void blockUser(friendEntry.profile.id, friendEntry.friendship_id);
+                                  }}
+                                >
+                                  Bloquear
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="friend-actions-item"
+                                onClick={() => setConfirmAction("remove")}
+                              >
+                                Eliminar amigo
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="friend-actions-item danger"
+                                onClick={() => setConfirmAction("block")}
+                              >
+                                Bloquear usuario
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </>
                 )}
                 <button
                   type="button"
@@ -219,7 +416,7 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
               </button>
             </div>
 
-            <div className="social-modal-body" style={{ minHeight: 320 }}>
+            <div className="social-modal-body">
               {tab === "summary" && (
                 <>
                   <div className="social-section-label">Jugados últimamente</div>
@@ -227,59 +424,44 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
                     <div className="friend-private-box">
                       <LockIcon size={15} className="social-inline-svg" /> Este usuario mantiene su actividad reciente en privado.
                     </div>
-                  ) : !detail.recent_games || detail.recent_games.length === 0 ? (
+                  ) : recentGames.length === 0 ? (
                     <div className="friend-private-box">Sin actividad reciente registrada.</div>
                   ) : (
-                    <div className="friend-library-grid">
-                      {detail.recent_games.slice(0, 8).map((g) => (
-                        <div key={g.game_key} className="friend-game-tile">
-                          <div className="friend-game-tile-cover">
-                            {g.cover_url ? (
-                              <img src={g.cover_url} alt={g.title} loading="lazy" />
-                            ) : (
-                              <span style={{ fontSize: 11, color: "#64748b", padding: 8, textAlign: "center" }}>
-                                {g.platform}
-                              </span>
-                            )}
-                            {localGameKeys.has(g.game_key) && (
-                              <span className="friend-game-common-badge">En común</span>
-                            )}
-                          </div>
-                          <div className="friend-game-tile-body">
-                            <div className="friend-game-tile-title" title={g.title}>
-                              {g.title}
+                    <>
+                      <div className="friend-library-grid">
+                        {pagedRecentGames.map((g) => (
+                          <div key={g.game_key} className="friend-game-tile">
+                            <div className="friend-game-tile-cover">
+                              {g.cover_url ? (
+                                <img src={g.cover_url} alt={g.title} loading="lazy" />
+                              ) : (
+                                <span style={{ fontSize: 11, color: "#64748b", padding: 8, textAlign: "center" }}>
+                                  {g.platform}
+                                </span>
+                              )}
+                              {localGameKeys.has(g.game_key) && (
+                                <span className="friend-game-common-badge">En común</span>
+                              )}
                             </div>
-                            <div className="friend-game-tile-meta">
-                              {g.platform} · {formatPlayTime(g.play_time_secs)}
+                            <div className="friend-game-tile-body">
+                              <div className="friend-game-tile-title" title={g.title}>
+                                {g.title}
+                              </div>
+                              <div className="friend-game-tile-meta">
+                                {g.platform} · {formatPlayTime(g.play_time_secs)}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {friendEntry && (
-                    <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
-                      <button
-                        type="button"
-                        className="social-btn-sm"
-                        onClick={() => {
-                          void removeFriendship(friendEntry.friendship_id);
-                          setViewingProfileId(null);
-                        }}
-                      >
-                        Eliminar amigo
-                      </button>
-                      <button
-                        type="button"
-                        className="social-btn-sm danger"
-                        onClick={() => {
-                          void blockUser(friendEntry.profile.id, friendEntry.friendship_id);
-                        }}
-                      >
-                        Bloquear
-                      </button>
-                    </div>
+                        ))}
+                      </div>
+                      <PaginationBar
+                        page={safeSummaryPage}
+                        totalPages={summaryTotalPages}
+                        totalItems={recentGames.length}
+                        itemLabel={recentGames.length === 1 ? "juego" : "juegos"}
+                        onChange={setSummaryPage}
+                      />
+                    </>
                   )}
                 </>
               )}
@@ -317,35 +499,44 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
                       {filteredLibrary.length === 0 ? (
                         <div className="friend-private-box">No se encontraron juegos.</div>
                       ) : (
-                        <div className="friend-library-grid">
-                          {filteredLibrary.map((g) => (
-                            <div key={g.game_key} className="friend-game-tile">
-                              <div className="friend-game-tile-cover">
-                                {g.cover_url ? (
-                                  <img src={g.cover_url} alt={g.title} loading="lazy" />
-                                ) : (
-                                  <span style={{ fontSize: 11, color: "#64748b", padding: 8, textAlign: "center" }}>
+                        <>
+                          <div className="friend-library-grid">
+                            {pagedLibrary.map((g) => (
+                              <div key={g.game_key} className="friend-game-tile">
+                                <div className="friend-game-tile-cover">
+                                  {g.cover_url ? (
+                                    <img src={g.cover_url} alt={g.title} loading="lazy" />
+                                  ) : (
+                                    <span style={{ fontSize: 11, color: "#64748b", padding: 8, textAlign: "center" }}>
+                                      {g.platform}
+                                    </span>
+                                  )}
+                                  {localGameKeys.has(g.game_key) && (
+                                    <span className="friend-game-common-badge">En común</span>
+                                  )}
+                                </div>
+                                <div className="friend-game-tile-body">
+                                  <div className="friend-game-tile-title" title={g.title}>
+                                    {g.title}
+                                  </div>
+                                  <div className="friend-game-tile-meta">
                                     {g.platform}
-                                  </span>
-                                )}
-                                {localGameKeys.has(g.game_key) && (
-                                  <span className="friend-game-common-badge">En común</span>
-                                )}
-                              </div>
-                              <div className="friend-game-tile-body">
-                                <div className="friend-game-tile-title" title={g.title}>
-                                  {g.title}
-                                </div>
-                                <div className="friend-game-tile-meta">
-                                  {g.platform}
-                                  {detail.privacy.recent_visible && g.play_time_secs
-                                    ? ` · ${formatPlayTime(g.play_time_secs)}`
-                                    : ""}
+                                    {detail.privacy.recent_visible && g.play_time_secs
+                                      ? ` · ${formatPlayTime(g.play_time_secs)}`
+                                      : ""}
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          ))}
-                        </div>
+                            ))}
+                          </div>
+                          <PaginationBar
+                            page={safeLibraryPage}
+                            totalPages={libraryTotalPages}
+                            totalItems={filteredLibrary.length}
+                            itemLabel={filteredLibrary.length === 1 ? "juego" : "juegos"}
+                            onChange={setLibraryPage}
+                          />
+                        </>
                       )}
                     </>
                   )}
@@ -368,33 +559,42 @@ export default function FriendProfileModal({ localGames }: { localGames: Game[] 
                         {totalAchievements.unlocked} logros desbloqueados en {earnedAchievements.length}{" "}
                         {earnedAchievements.length === 1 ? "juego" : "juegos"} · {totalAchievements.points} pts
                       </div>
-                      {earnedAchievements.map((a) => (
-                        <div key={a.ra_game_id} className="friend-ach-row">
-                          {a.icon_url && (
-                            <img
-                              src={a.icon_url}
-                              alt=""
-                              style={{ width: 42, height: 42, borderRadius: 8, objectFit: "cover" }}
-                            />
-                          )}
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div className="social-friend-name">{a.game_title}</div>
-                            <div className="social-friend-sub">
-                              {a.console_name} · {a.unlocked}/{a.total} logros
-                              {a.unlocked_hc > 0 ? ` (${a.unlocked_hc} HC)` : ""} · {a.total_points} pts
-                            </div>
-                            <div className="friend-ach-bar-bg">
-                              <div
-                                className="friend-ach-bar-fill"
-                                style={{ width: `${Math.min(100, Math.round(a.completion_pct))}%` }}
+                      <div className="friend-ach-list">
+                        {pagedAchievements.map((a) => (
+                          <div key={a.ra_game_id} className="friend-ach-row">
+                            {a.icon_url && (
+                              <img
+                                src={a.icon_url}
+                                alt=""
+                                style={{ width: 42, height: 42, borderRadius: 8, objectFit: "cover" }}
                               />
+                            )}
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div className="social-friend-name">{a.game_title}</div>
+                              <div className="social-friend-sub">
+                                {a.console_name} · {a.unlocked}/{a.total} logros
+                                {a.unlocked_hc > 0 ? ` (${a.unlocked_hc} HC)` : ""} · {a.total_points} pts
+                              </div>
+                              <div className="friend-ach-bar-bg">
+                                <div
+                                  className="friend-ach-bar-fill"
+                                  style={{ width: `${Math.min(100, Math.round(a.completion_pct))}%` }}
+                                />
+                              </div>
+                            </div>
+                            <div style={{ fontSize: 13, fontWeight: 800, color: "#34d399" }}>
+                              {Math.round(a.completion_pct)}%
                             </div>
                           </div>
-                          <div style={{ fontSize: 13, fontWeight: 800, color: "#34d399" }}>
-                            {Math.round(a.completion_pct)}%
-                          </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
+                      <PaginationBar
+                        page={safeAchPage}
+                        totalPages={achTotalPages}
+                        totalItems={earnedAchievements.length}
+                        itemLabel={earnedAchievements.length === 1 ? "juego" : "juegos"}
+                        onChange={setAchPage}
+                      />
                     </>
                   )}
                 </>
