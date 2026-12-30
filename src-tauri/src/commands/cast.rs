@@ -376,61 +376,14 @@ pub fn stop_sunshine() -> Result<String, String> {
     }
 }
 
-/// Ejecuta el script setup-sunshine.ps1 para descargar Sunshine Portable en 1 clic
+/// Descarga e instala Sunshine Portable nativamente desde GitHub (sin depender de scripts .ps1 externos).
 #[tauri::command]
-pub async fn download_sunshine_portable() -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(download_sunshine_portable_sync)
-        .await
-        .map_err(|e| format!("Error descargando Sunshine: {}", e))?
-}
-
-fn download_sunshine_portable_sync() -> Result<String, String> {
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x08000000;
-
-        let mut script_path = PathBuf::from("setup-sunshine.ps1");
-        if !script_path.exists() {
-            if let Ok(exe) = std::env::current_exe() {
-                if let Some(p) = exe.parent() {
-                    let c1 = p.join("setup-sunshine.ps1");
-                    if c1.exists() {
-                        script_path = c1;
-                    } else if let Some(pp) = p.parent() {
-                        let c2 = pp.join("setup-sunshine.ps1");
-                        if c2.exists() {
-                            script_path = c2;
-                        }
-                    }
-                }
-            }
-        }
-
-        let res = Command::new("powershell")
-            .args([
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-                &script_path.to_string_lossy(),
-            ])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .map_err(|e| format!("No se pudo ejecutar setup-sunshine.ps1: {}", e))?;
-
-        if res.status.success() {
-            Ok("¡Sunshine Portable se ha descargado y configurado exitosamente!".into())
-        } else {
-            let stderr = String::from_utf8_lossy(&res.stderr);
-            let stdout = String::from_utf8_lossy(&res.stdout);
-            Err(format!("Error descargando Sunshine: {} {}", stderr, stdout))
-        }
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        Err("Descarga sólo soportada en Windows.".into())
-    }
+pub async fn download_sunshine_portable(app: tauri::AppHandle) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::emulator::updater::update_standalone(&app, "sunshine")
+    })
+    .await
+    .map_err(|e| format!("Error descargando Sunshine: {}", e))?
 }
 
 #[derive(Serialize)]

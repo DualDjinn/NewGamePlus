@@ -547,7 +547,21 @@ pub fn fetch_latest_eden() -> Option<LatestRelease> {
 pub fn fetch_latest_sunshine() -> Option<LatestRelease> {
     github_latest("LizardByte/Sunshine").ok().and_then(|r| {
         pick_asset(&r, &|n| {
-            n.contains("Windows") && n.contains("portable") && n.ends_with(".zip")
+            let lower = n.to_ascii_lowercase();
+            lower.contains("windows")
+                && !lower.contains("arm64")
+                && !lower.contains("debuginfo")
+                && lower.ends_with(".zip")
+                && (lower.contains("portable") || lower.contains("lite"))
+        })
+        .or_else(|| {
+            pick_asset(&r, &|n| {
+                let lower = n.to_ascii_lowercase();
+                lower.contains("windows")
+                    && !lower.contains("arm64")
+                    && !lower.contains("debuginfo")
+                    && lower.ends_with(".zip")
+            })
         })
     })
 }
