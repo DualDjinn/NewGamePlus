@@ -443,16 +443,16 @@ pub fn resolve_effective_mapping_for_platform(
     }
 
     // 2. Smart auto-adaptation by console family
+    // Note: ControllerMapping::default() already uses positional RetroPad/SNES layout
+    // (B=0 bottom, A=1 right, Y=2 left, X=3 top), so we must NOT force swap_ab_xy = true.
     let mut resolved = base.clone();
     match plat_upper.as_str() {
         "NES" | "SNES" | "SUPER NINTENDO" | "GB" | "GBC" | "GBA" | "GAME BOY"
         | "GAME BOY COLOR" | "GAME BOY ADVANCE" | "NDS" | "NINTENDO DS" | "VIRTUALBOY" => {
-            resolved.swap_ab_xy = true;
             resolved.analog_dpad_mode = "1".into();
         }
         "N64" | "NINTENDO 64" | "GAMECUBE" | "WII" | "NINTENDO WII" | "3DS" | "NINTENDO 3DS"
         | "SWITCH" | "NINTENDO SWITCH" => {
-            resolved.swap_ab_xy = true;
             resolved.analog_dpad_mode = "0".into();
         }
         _ => {}

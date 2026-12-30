@@ -763,8 +763,9 @@ mod tests {
         let base = ControllerMapping::default();
         let mut overrides = HashMap::new();
 
+        // RetroPad defaults are already positional Nintendo/SNES (B=0 bottom, A=1 right, Y=2 left, X=3 top)
         let snes = resolve_effective_mapping_for_platform(&base, Some("SNES"), true, &overrides);
-        assert!(snes.swap_ab_xy);
+        assert!(!snes.swap_ab_xy);
         assert_eq!(snes.analog_dpad_mode, "1");
 
         let ps2 = resolve_effective_mapping_for_platform(&base, Some("PS2"), true, &overrides);
@@ -772,13 +773,14 @@ mod tests {
         assert_eq!(ps2.analog_dpad_mode, "0");
 
         let mut custom_snes = base.clone();
-        custom_snes.swap_ab_xy = false;
+        custom_snes.swap_ab_xy = true;
         custom_snes.analog_dpad_mode = "0".into();
         overrides.insert("SNES".into(), custom_snes);
 
         let snes_override =
             resolve_effective_mapping_for_platform(&base, Some("SNES"), true, &overrides);
-        assert!(!snes_override.swap_ab_xy);
+        assert!(snes_override.swap_ab_xy);
+        assert_eq!(snes_override.analog_dpad_mode, "0");
     }
 
     #[test]
