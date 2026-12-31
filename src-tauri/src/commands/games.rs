@@ -592,10 +592,60 @@ pub fn get_controller_sync_status() -> Result<crate::emulator::ControllerSyncSta
     Ok(crate::emulator::get_controller_sync_status())
 }
 
-pub fn resolve_game_video(
+fn normalize_video_key(raw: &str) -> String {
+    // Strip parenthesized / bracketed tags such as (USA), (En,Fr,De), [!]
+    let mut cleaned = String::with_capacity(raw.len());
+    let mut depth_paren = 0u32;
+    let mut depth_bracket = 0u32;
+    for ch in raw.chars() {
+        match ch {
+            '(' => depth_paren += 1,
+            ')' => depth_paren = depth_paren.saturating_sub(1),
+            '[' => depth_bracket += 1,
+            ']' => depth_bracket = depth_bracket.saturating_sub(1),
+            _ if depth_paren == 0 && depth_bracket == 0 => cleaned.push(ch),
+            _ => {}
+        }
+    }
+    cleaned
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
+fn find_normalized_video_in_dir(dir: &Path, norm_keys: &[String], exts: &[&str]) -> Option<String> {
+    if norm_keys.is_empty() || !dir.is_dir() {
+        return None;
+    }
+    let entries = fs::read_dir(dir).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let is_video = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| exts.iter().any(|ext| e.eq_ignore_ascii_case(ext)));
+        if !is_video {
+            continue;
+        }
+        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+            let key = normalize_video_key(stem);
+            if !key.is_empty() && norm_keys.iter().any(|k| k == &key) {
+                return Some(path.to_string_lossy().to_string());
+            }
+        }
+    }
+    None
+}
+
+pub fn resolve_game_video_with_titles(
     rom_path: &str,
     game_id: &str,
     video_folders: &[String],
+    extra_titles: &[&str],
 ) -> Option<String> {
     let p = Path::new(rom_path);
     let exts = ["mp4", "webm", "mkv", "avi"];
@@ -628,6 +678,10 @@ pub fn resolve_game_video(
             }
         }
 
+        for title in extra_titles {
+            push_unique(&mut stems, (*title).to_string());
+        }
+
         // 1. Same directory as ROM: <rom_dir>/<stem>.<ext>
         for stem_str in &stems {
             for ext in &exts {
@@ -638,23 +692,24 @@ pub fn resolve_game_video(
             }
         }
 
-        // 2. Subfolders "videos", "video", "snaps", "snap", "media" in ROM dir (and parent console dir)
+        // 2. Subfolders "videos", "video", "snaps", "snap", "media" in ROM dir (and up to 3 ancestor dirs for nested PC exes)
         let subdirs = ["videos", "video", "snaps", "snap", "media"];
-        for sub in &subdirs {
-            for stem_str in &stems {
-                for ext in &exts {
-                    let candidate = parent.join(sub).join(format!("{}.{}", stem_str, ext));
-                    if candidate.is_file() {
-                        return Some(candidate.to_string_lossy().to_string());
-                    }
+        let mut search_roots: Vec<&Path> = vec![parent];
+        if let Some(gp) = parent.parent() {
+            search_roots.push(gp);
+            if let Some(ggp) = gp.parent() {
+                search_roots.push(ggp);
+                if let Some(gggp) = ggp.parent() {
+                    search_roots.push(gggp);
                 }
             }
         }
-        if let Some(grandparent) = parent.parent() {
+
+        for root in &search_roots {
             for sub in &subdirs {
                 for stem_str in &stems {
                     for ext in &exts {
-                        let candidate = grandparent.join(sub).join(format!("{}.{}", stem_str, ext));
+                        let candidate = root.join(sub).join(format!("{}.{}", stem_str, ext));
                         if candidate.is_file() {
                             return Some(candidate.to_string_lossy().to_string());
                         }
@@ -683,9 +738,40 @@ pub fn resolve_game_video(
                 }
             }
         }
+
+        // 4. Normalized fallback (handles punctuation like `:` / `.`, region tags `(USA)`, etc.)
+        let mut norm_keys: Vec<String> = Vec::new();
+        for s in &stems {
+            let k = normalize_video_key(s);
+            if k.len() >= 3 && !norm_keys.contains(&k) {
+                norm_keys.push(k);
+            }
+        }
+        for root in &search_roots {
+            for sub in &subdirs {
+                if let Some(found) =
+                    find_normalized_video_in_dir(&root.join(sub), &norm_keys, &exts)
+                {
+                    return Some(found);
+                }
+            }
+        }
+        for vf in video_folders {
+            let vf_path = Path::new(vf);
+            if let Some(found) = find_normalized_video_in_dir(vf_path, &norm_keys, &exts) {
+                return Some(found);
+            }
+            if let Some(platform_dir) = parent.file_name() {
+                if let Some(found) =
+                    find_normalized_video_in_dir(&vf_path.join(platform_dir), &norm_keys, &exts)
+                {
+                    return Some(found);
+                }
+            }
+        }
     }
 
-    // 4. NewGame+ data directory: data/videos/<game_id>.<ext>
+    // 5. NewGame+ data directory: data/videos/<game_id>.<ext>
     let data_dir = crate::state::storage::get_data_dir().join("videos");
     for ext in &exts {
         let candidate = data_dir.join(format!("{}.{}", game_id, ext));
@@ -697,13 +783,33 @@ pub fn resolve_game_video(
     None
 }
 
+pub fn resolve_game_video(
+    rom_path: &str,
+    game_id: &str,
+    video_folders: &[String],
+) -> Option<String> {
+    resolve_game_video_with_titles(rom_path, game_id, video_folders, &[])
+}
+
 #[tauri::command]
 pub fn find_game_video(rom_path: String, game_id: String) -> Option<String> {
-    let video_folders = {
+    let (video_folders, extra_titles) = {
         let state = crate::state::lock_state();
-        state.settings.video_folders.clone()
+        let mut titles = Vec::new();
+        if let Some(g) = state
+            .games
+            .iter()
+            .find(|g| g.id == game_id || g.rom_path == rom_path)
+        {
+            if let Some(ref dn) = g.display_name {
+                titles.push(dn.clone());
+            }
+            titles.push(g.name.clone());
+        }
+        (state.settings.video_folders.clone(), titles)
     };
-    resolve_game_video(&rom_path, &game_id, &video_folders)
+    let refs: Vec<&str> = extra_titles.iter().map(|s| s.as_str()).collect();
+    resolve_game_video_with_titles(&rom_path, &game_id, &video_folders, &refs)
 }
 
 #[tauri::command]
@@ -714,7 +820,14 @@ pub fn scan_local_videos() -> Result<crate::state::models::LocalVideoStats, Stri
     let mut games_with_video = 0;
 
     for game in &state.games {
-        if resolve_game_video(&game.rom_path, &game.id, &video_folders).is_some() {
+        let mut titles: Vec<&str> = Vec::new();
+        if let Some(ref dn) = game.display_name {
+            titles.push(dn.as_str());
+        }
+        titles.push(game.name.as_str());
+        if resolve_game_video_with_titles(&game.rom_path, &game.id, &video_folders, &titles)
+            .is_some()
+        {
             games_with_video += 1;
         }
     }
@@ -725,6 +838,66 @@ pub fn scan_local_videos() -> Result<crate::state::models::LocalVideoStats, Stri
         games_with_video,
         games_missing_video,
     })
+}
+
+#[cfg(test)]
+mod video_resolution_tests {
+    use super::*;
+
+    #[test]
+    fn resolves_videos_for_folder_name_nested_exe_punctuation_and_region_tags() {
+        let tmp = std::env::temp_dir().join("ngp_video_res_test");
+        let _ = fs::remove_dir_all(&tmp);
+
+        // 1. Recompilation / PC folder with wonder.exe + videos/Super Mario Bros. Wonder.mp4
+        let wonder_dir = tmp.join("Switch").join("Super Mario Bros. Wonder");
+        fs::create_dir_all(wonder_dir.join("videos")).unwrap();
+        let wonder_exe = wonder_dir.join("wonder.exe");
+        let wonder_vid = wonder_dir
+            .join("videos")
+            .join("Super Mario Bros. Wonder.mp4");
+        fs::write(&wonder_exe, b"").unwrap();
+        fs::write(&wonder_vid, b"mp4").unwrap();
+        let found1 = resolve_game_video_with_titles(
+            &wonder_exe.to_string_lossy(),
+            "id_wonder",
+            &[],
+            &["Super Mario Bros. Wonder"],
+        );
+        assert_eq!(found1, Some(wonder_vid.to_string_lossy().to_string()));
+
+        // 2. Nested Unreal Engine exe (Binaries/Win64/Game-Shipping.exe) + colon punctuation mismatch
+        let zelda_root = tmp.join("PC").join("Zelda");
+        let zelda_bin = zelda_root.join("Binaries").join("Win64");
+        fs::create_dir_all(&zelda_bin).unwrap();
+        fs::create_dir_all(zelda_root.join("videos")).unwrap();
+        let zelda_exe = zelda_bin.join("Zelda-Win64-Shipping.exe");
+        let zelda_vid = zelda_root
+            .join("videos")
+            .join("The Legend of Zelda - Breath of the Wild.mp4");
+        fs::write(&zelda_exe, b"").unwrap();
+        fs::write(&zelda_vid, b"mp4").unwrap();
+        let found2 = resolve_game_video_with_titles(
+            &zelda_exe.to_string_lossy(),
+            "id_zelda",
+            &[],
+            &["The Legend of Zelda: Breath of the Wild"],
+        );
+        assert_eq!(found2, Some(zelda_vid.to_string_lossy().to_string()));
+
+        // 3. ROM with region tag (USA) matching clean video name without region tag
+        let snes_dir = tmp.join("SNES");
+        fs::create_dir_all(snes_dir.join("videos")).unwrap();
+        let metroid_rom = snes_dir.join("Super Metroid (USA).sfc");
+        let metroid_vid = snes_dir.join("videos").join("Super Metroid.mp4");
+        fs::write(&metroid_rom, b"").unwrap();
+        fs::write(&metroid_vid, b"mp4").unwrap();
+        let found3 =
+            resolve_game_video_with_titles(&metroid_rom.to_string_lossy(), "id_metroid", &[], &[]);
+        assert_eq!(found3, Some(metroid_vid.to_string_lossy().to_string()));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }
 
 #[tauri::command]

@@ -141,7 +141,16 @@ pub fn scan_and_fetch_cores_inner(
         if let Ok(entries) = fs::read_dir(dir) {
             for entry in entries.flatten() {
                 let p = entry.path();
-                if !p.is_file() || !p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
+                if !p.is_file() {
+                    continue;
+                }
+                let is_img = p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                    e.eq_ignore_ascii_case("png")
+                        || e.eq_ignore_ascii_case("jpg")
+                        || e.eq_ignore_ascii_case("jpeg")
+                        || e.eq_ignore_ascii_case("webp")
+                });
+                if !is_img {
                     continue;
                 }
                 if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
