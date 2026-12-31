@@ -433,6 +433,7 @@ pub fn find_primary_pc_game_exe(game_dir: &Path) -> Option<PathBuf> {
 /// Procesa las carpetas de juegos de PC y devuelve:
 /// 1. El conjunto de ejecutables de juegos de PC válidos (para que sean detectados como juego)
 /// 2. El conjunto de archivos secundarios de esas carpetas (para ser ignorados por el scanner)
+#[cfg(test)]
 pub fn process_pc_games(base_path: &Path) -> (HashSet<PathBuf>, HashSet<PathBuf>) {
     let mut valid_pc_games: HashSet<PathBuf> = HashSet::new();
     let mut ignored_pc_files: HashSet<PathBuf> = HashSet::new();
@@ -595,6 +596,134 @@ pub fn process_pc_games(base_path: &Path) -> (HashSet<PathBuf>, HashSet<PathBuf>
     }
 
     (valid_pc_games, ignored_pc_files)
+}
+
+/// Versión rápida para el escáner principal: devuelve `(valid_pc_games, ignored_pc_dirs, ignored_pc_files)`
+/// sin recorrer los miles de archivos internos de cada juego de PC/recompilado.
+/// Las fases posteriores podan `ignored_pc_dirs` con `WalkDir::filter_entry`.
+pub fn process_pc_games_dirs(
+    base_path: &Path,
+) -> (HashSet<PathBuf>, HashSet<PathBuf>, HashSet<PathBuf>) {
+    let mut valid_pc_games: HashSet<PathBuf> = HashSet::new();
+    let mut ignored_pc_dirs: HashSet<PathBuf> = HashSet::new();
+    let mut ignored_pc_files: HashSet<PathBuf> = HashSet::new();
+
+    let is_base_pc = is_pc_folder_name(
+        &base_path
+            .file_name()
+            .map(|n| n.to_string_lossy())
+            .unwrap_or_default(),
+    );
+
+    let pc_dirs: Vec<PathBuf> = if is_base_pc {
+        vec![base_path.to_path_buf()]
+    } else {
+        let mut dirs = Vec::new();
+        if let Ok(entries) = fs::read_dir(base_path) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                if entry.path().is_dir() {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    if is_pc_folder_name(&name) {
+                        dirs.push(entry.path());
+                    }
+                }
+            }
+        }
+        dirs
+    };
+
+    for pc_dir in pc_dirs {
+        if let Ok(entries) = fs::read_dir(&pc_dir) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                let path = entry.path();
+                if path.is_file() {
+                    let ext = path
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("")
+                        .to_lowercase();
+                    if ext == "exe" || ext == "lnk" {
+                        let stem = path
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("")
+                            .to_lowercase();
+                        if !is_blacklisted_exe(&stem) {
+                            valid_pc_games.insert(path);
+                        } else {
+                            ignored_pc_files.insert(path);
+                        }
+                    } else {
+                        ignored_pc_files.insert(path);
+                    }
+                } else if path.is_dir() {
+                    if let Some(primary_exe) = find_primary_pc_game_exe(&path) {
+                        valid_pc_games.insert(primary_exe);
+                    }
+                    // Podar toda la subcarpeta del juego en las fases siguientes (O(1))
+                    ignored_pc_dirs.insert(path);
+                }
+            }
+        }
+    }
+
+    let base_is_console = base_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| console_platform_from_folder_name(n).is_some());
+
+    let console_dirs: Vec<PathBuf> = if base_is_console {
+        vec![base_path.to_path_buf()]
+    } else if !is_base_pc {
+        let mut dirs = Vec::new();
+        if let Ok(entries) = fs::read_dir(base_path) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                if entry.path().is_dir() {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    if console_platform_from_folder_name(&name).is_some() {
+                        dirs.push(entry.path());
+                    }
+                }
+            }
+        }
+        dirs
+    } else {
+        Vec::new()
+    };
+
+    for console_dir in console_dirs {
+        if let Ok(entries) = fs::read_dir(&console_dir) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                let path = entry.path();
+                if path.is_file() {
+                    let ext = path
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("")
+                        .to_lowercase();
+                    if ext == "exe" || ext == "lnk" {
+                        let stem = path
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("")
+                            .to_lowercase();
+                        if !is_blacklisted_exe(&stem) {
+                            valid_pc_games.insert(path);
+                        } else {
+                            ignored_pc_files.insert(path);
+                        }
+                    }
+                } else if path.is_dir() {
+                    if let Some(primary_exe) = find_primary_pc_game_exe(&path) {
+                        valid_pc_games.insert(primary_exe);
+                        ignored_pc_dirs.insert(path);
+                    }
+                }
+            }
+        }
+    }
+
+    (valid_pc_games, ignored_pc_dirs, ignored_pc_files)
 }
 
 /// Resuelve el nombre y carátula local de un juego de PC o recompilado nativo

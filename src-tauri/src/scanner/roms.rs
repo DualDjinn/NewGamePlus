@@ -135,6 +135,27 @@ pub fn scan_and_fetch_cores_inner(
     let heroes_dir = steamgriddb::get_heroes_dir(&get_data_dir());
     let logos_dir = steamgriddb::get_logos_dir(&get_data_dir());
 
+    // Pre-indexar heroes y logos existentes una sola vez (evita O(N^2) read_dir por juego)
+    let index_art_dir = |dir: &Path| -> std::collections::HashMap<String, String> {
+        let mut map = std::collections::HashMap::new();
+        if let Ok(entries) = fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if !p.is_file() || !p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
+                    continue;
+                }
+                if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
+                    let id_key = stem.split('_').next().unwrap_or(stem).to_string();
+                    map.entry(id_key)
+                        .or_insert_with(|| p.to_string_lossy().to_string());
+                }
+            }
+        }
+        map
+    };
+    let heroes_index = index_art_dir(&heroes_dir);
+    let logos_index = index_art_dir(&logos_dir);
+
     for (fi, folder) in folders.iter().enumerate() {
         let folder_name = Path::new(folder)
             .file_name()
@@ -162,8 +183,8 @@ pub fn scan_and_fetch_cores_inner(
                 (total_folders * 4).max(1),
                 format!("{} (juegos nativos y recompilados)", folder_name),
             );
-            let (valid_pc_games, ignored_pc_files) =
-                crate::scanner::pc::process_pc_games(folder_path);
+            let (valid_pc_games, ignored_pc_dirs, ignored_pc_files) =
+                crate::scanner::pc::process_pc_games_dirs(folder_path);
 
             // Fase previa 2: buscar ISOs de PS3 para extraer a formato carpeta y eliminar el archivo .iso
             emit_scan_step(
@@ -171,25 +192,52 @@ pub fn scan_and_fetch_cores_inner(
                 (total_folders * 4).max(1),
                 format!("{} (verificando ISOs de PS3)", folder_name),
             );
-            let ps3_isos: Vec<PathBuf> = walkdir::WalkDir::new(folder_path)
-                .into_iter()
-                .filter_map(|e| e.ok())
-                .filter(|e| {
+            let is_ps3_like_dir = |p: &Path| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.to_ascii_lowercase())
+                    .is_some_and(|n| n == "ps3" || n == "playstation 3" || n == "rpcs3")
+            };
+            let ps3_roots: Vec<PathBuf> = if is_ps3_like_dir(folder_path) {
+                vec![folder_path.to_path_buf()]
+            } else {
+                fs::read_dir(folder_path)
+                    .ok()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|e| e.ok())
+                    .map(|e| e.path())
+                    .filter(|p| p.is_dir() && is_ps3_like_dir(p))
+                    .collect()
+            };
+            let mut ps3_isos: Vec<PathBuf> = Vec::new();
+            for ps3_root in ps3_roots {
+                for e in walkdir::WalkDir::new(&ps3_root)
+                    .max_depth(3)
+                    .into_iter()
+                    .filter_entry(|entry| {
+                        let p = entry.path();
+                        !ignored_pc_dirs.contains(p)
+                            && !p
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .is_some_and(|n| n.eq_ignore_ascii_case("PS3_GAME"))
+                    })
+                    .filter_map(|e| e.ok())
+                {
                     let p = e.path();
                     if !p.is_file() || ignored_pc_files.contains(p) {
-                        return false;
+                        continue;
                     }
-                    let is_iso = p
-                        .extension()
-                        .is_some_and(|ext| ext.eq_ignore_ascii_case("iso"));
-                    if !is_iso {
-                        return false;
+                    if p.extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("iso"))
+                        && platforms::detect_platform(&p.to_string_lossy())
+                            .is_some_and(|info| info.platform == "PS3")
+                    {
+                        ps3_isos.push(p.to_path_buf());
                     }
-                    platforms::detect_platform(&p.to_string_lossy())
-                        .is_some_and(|info| info.platform == "PS3")
-                })
-                .map(|e| e.path().to_path_buf())
-                .collect();
+                }
+            }
 
             let iso_total = ps3_isos.len();
             for (iso_idx, iso_file) in ps3_isos.into_iter().enumerate() {
@@ -251,6 +299,25 @@ pub fn scan_and_fetch_cores_inner(
 
             for entry in walkdir::WalkDir::new(folder_path)
                 .into_iter()
+                .filter_entry(|e| {
+                    let p = e.path();
+                    if ignored_pc_dirs.contains(p) {
+                        return false;
+                    }
+                    // Dentro de PS3_GAME/USRDIR solo interesa EBOOT.BIN, no miles de subcarpetas de assets
+                    if e.file_type().is_dir() {
+                        if let Some(parent_name) = p
+                            .parent()
+                            .and_then(|pr| pr.file_name())
+                            .and_then(|n| n.to_str())
+                        {
+                            if parent_name.eq_ignore_ascii_case("USRDIR") {
+                                return false;
+                            }
+                        }
+                    }
+                    true
+                })
                 .filter_map(|e| e.ok())
             {
                 let p = entry.path();
@@ -360,15 +427,19 @@ pub fn scan_and_fetch_cores_inner(
 
                     if let Some(mut g) = existing_games
                         .iter()
-                        .find(|eg| eg.rom_path == rom_path)
+                        .find(|eg| eg.rom_path == rom_path || eg.id == game_id)
                         .cloned()
                     {
-                        // Actualizar plataforma y core por si la detección mejoró
-                        // (e.g. RVZ reclasificado de GAMECUBE a WII), respetando juegos manuales
-                        if !g.manual_exe {
-                            g.platform = info.platform.into();
-                            g.core_name = info.core_name.into();
+                        // Si el usuario asoció manualmente un ejecutable o consola, respetarlo intacto
+                        if g.manual_exe {
+                            g.favorite = is_fav;
+                            return Some(g);
                         }
+
+                        // Actualizar plataforma y core por si la detección mejoró
+                        // (e.g. RVZ reclasificado de GAMECUBE a WII)
+                        g.platform = info.platform.into();
+                        g.core_name = info.core_name.into();
 
                         let current_mtime = file_mtime_secs(path);
                         if current_mtime.is_some() && g.rom_mtime == current_mtime {
@@ -603,47 +674,25 @@ pub fn scan_and_fetch_cores_inner(
                             );
                         }
 
-                        // Verificar si existe hero en disco
+                        // Verificar si existe hero en disco (usando índice precalculado)
                         if existing_hero_path.is_none() {
                             let hero_direct = heroes_dir.join(format!("{}.png", game_id));
                             if hero_direct.exists() {
                                 existing_hero_path =
                                     Some(hero_direct.to_string_lossy().to_string());
-                            } else if let Ok(entries) = fs::read_dir(&heroes_dir) {
-                                for entry in entries.flatten() {
-                                    let p = entry.path();
-                                    if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
-                                        if name.starts_with(&format!("{}_", game_id))
-                                            && p.extension().is_some_and(|e| e == "png")
-                                        {
-                                            existing_hero_path =
-                                                Some(p.to_string_lossy().to_string());
-                                            break;
-                                        }
-                                    }
-                                }
+                            } else if let Some(indexed) = heroes_index.get(&game_id) {
+                                existing_hero_path = Some(indexed.clone());
                             }
                         }
 
                         let logo_direct = logos_dir.join(format!("{}.png", game_id));
-                        // Verificar si existe logo en disco o descargar automáticamente si hay steamgrid_key
+                        // Verificar si existe logo en disco (usando índice precalculado) o descargar si hay steamgrid_key
                         if existing_logo_path.is_none() {
                             if logo_direct.exists() {
                                 existing_logo_path =
                                     Some(logo_direct.to_string_lossy().to_string());
-                            } else if let Ok(entries) = fs::read_dir(&logos_dir) {
-                                for entry in entries.flatten() {
-                                    let p = entry.path();
-                                    if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
-                                        if name.starts_with(&format!("{}_", game_id))
-                                            && p.extension().is_some_and(|e| e == "png")
-                                        {
-                                            existing_logo_path =
-                                                Some(p.to_string_lossy().to_string());
-                                            break;
-                                        }
-                                    }
-                                }
+                            } else if let Some(indexed) = logos_index.get(&game_id) {
+                                existing_logo_path = Some(indexed.clone());
                             }
                         }
 
@@ -783,7 +832,20 @@ pub fn scan_and_fetch_cores_inner(
         steamgrid_key.as_deref(),
     );
     for pc_game in pc_games {
-        if !all_games
+        if pc_game.manual_exe {
+            // Un juego con ejecutable/consola manual siempre prevalece sobre el auto-detectado
+            if let Some(pos) = all_games.iter().position(|g| {
+                g.id == pc_game.id
+                    || g.rom_path == pc_game.rom_path
+                    || (!g.manual_exe
+                        && g.core_name == "pc"
+                        && Path::new(&g.rom_path).parent() == Path::new(&pc_game.rom_path).parent())
+            }) {
+                all_games[pos] = pc_game;
+                continue;
+            }
+            all_games.push(pc_game);
+        } else if !all_games
             .iter()
             .any(|g| g.id == pc_game.id || g.rom_path == pc_game.rom_path)
         {

@@ -276,7 +276,12 @@ pub fn update_game_title(
 }
 
 #[tauri::command]
-pub fn associate_pc_exe(game_id: String, exe_path: String) -> Result<Game, String> {
+pub fn associate_pc_exe(
+    app: tauri::AppHandle,
+    game_id: String,
+    exe_path: String,
+) -> Result<Game, String> {
+    use tauri::Emitter;
     let path = std::path::Path::new(&exe_path);
     if !path.exists() || !path.is_file() {
         return Err("El archivo no existe".into());
@@ -303,11 +308,13 @@ pub fn associate_pc_exe(game_id: String, exe_path: String) -> Result<Game, Strin
     game.rom_mtime = None;
     let updated = game.clone();
     save_state(&state);
+    let _ = app.emit("covers-updated", ());
     Ok(updated)
 }
 
 #[tauri::command]
-pub fn clear_pc_exe(game_id: String) -> Result<Game, String> {
+pub fn clear_pc_exe(app: tauri::AppHandle, game_id: String) -> Result<Game, String> {
+    use tauri::Emitter;
     let mut state = lock_state();
     let game = state
         .games
@@ -317,6 +324,7 @@ pub fn clear_pc_exe(game_id: String) -> Result<Game, String> {
     game.manual_exe = false;
     let updated = game.clone();
     save_state(&state);
+    let _ = app.emit("covers-updated", ());
     Ok(updated)
 }
 

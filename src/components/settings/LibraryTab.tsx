@@ -191,6 +191,8 @@ export default function LibraryTab({
   const [pcGames, setPcGames] = useState<Game[]>([]);
   const [pcBusy, setPcBusy] = useState<string | null>(null);
   const [pcFilter, setPcFilter] = useState("");
+  const [pcPage, setPcPage] = useState(1);
+  const PC_EXE_PAGE_SIZE = 10;
   const [pendingManualExe, setPendingManualExe] = useState<string | null>(null);
   const [pendingManualName, setPendingManualName] = useState("");
   const [pendingManualPlatform, setPendingManualPlatform] = useState("PC");
@@ -303,6 +305,21 @@ export default function LibraryTab({
         g.rom_path.toLowerCase().includes(q)
     );
   }, [pcGames, pcFilter]);
+
+  useEffect(() => {
+    setPcPage(1);
+  }, [pcFilter]);
+
+  const pcTotalPages = Math.max(1, Math.ceil(filteredPcGames.length / PC_EXE_PAGE_SIZE));
+  const safePcPage = Math.min(pcPage, pcTotalPages);
+  const pagedPcGames = useMemo(
+    () =>
+      filteredPcGames.slice(
+        (safePcPage - 1) * PC_EXE_PAGE_SIZE,
+        safePcPage * PC_EXE_PAGE_SIZE
+      ),
+    [filteredPcGames, safePcPage]
+  );
 
   async function handleChangePcExe(game: Game) {
     try {
@@ -1246,8 +1263,9 @@ export default function LibraryTab({
               {t("settings.librarySection.noPcMatch", "No se encontraron juegos que coincidan.")}
             </p>
           ) : (
-            <ul className="settings-folders">
-              {filteredPcGames.map((g) => (
+            <>
+              <ul className="settings-folders">
+                {pagedPcGames.map((g) => (
                 <li key={g.id} className="settings-folder-item settings-pcexe-item">
                   <div className="settings-pcexe-info">
                     <span className="settings-option-title">
@@ -1301,7 +1319,40 @@ export default function LibraryTab({
                   </div>
                 </li>
               ))}
-            </ul>
+              </ul>
+              {pcTotalPages > 1 && (
+                <div
+                  className="settings-row"
+                  style={{
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginTop: "12px",
+                    paddingTop: "10px",
+                    borderTop: "1px solid rgba(255, 255, 255, 0.08)",
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="settings-btn-secondary"
+                    disabled={safePcPage <= 1}
+                    onClick={() => setPcPage((p) => Math.max(1, p - 1))}
+                  >
+                    Anterior
+                  </button>
+                  <span style={{ fontSize: "12px", opacity: 0.78 }}>
+                    Página {safePcPage} de {pcTotalPages} · {filteredPcGames.length} juegos
+                  </span>
+                  <button
+                    type="button"
+                    className="settings-btn-secondary"
+                    disabled={safePcPage >= pcTotalPages}
+                    onClick={() => setPcPage((p) => Math.min(pcTotalPages, p + 1))}
+                  >
+                    Siguiente
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </section>
       )}
