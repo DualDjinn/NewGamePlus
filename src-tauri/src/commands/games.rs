@@ -601,23 +601,64 @@ pub fn resolve_game_video(
     let exts = ["mp4", "webm", "mkv", "avi"];
 
     if let (Some(parent), Some(stem)) = (p.parent(), p.file_stem()) {
-        let stem_str = stem.to_string_lossy();
+        let mut stems: Vec<String> = Vec::new();
+        let push_unique = |list: &mut Vec<String>, s: String| {
+            let trimmed = s.trim();
+            if !trimmed.is_empty() && !list.iter().any(|x| x.eq_ignore_ascii_case(trimmed)) {
+                list.push(trimmed.to_string());
+            }
+        };
 
-        // 1. Same directory as ROM: <rom_dir>/<stem>.<ext>
-        for ext in &exts {
-            let candidate = parent.join(format!("{}.{}", stem_str, ext));
-            if candidate.is_file() {
-                return Some(candidate.to_string_lossy().to_string());
+        push_unique(&mut stems, stem.to_string_lossy().to_string());
+
+        // Para juegos de PC / recompilados / PS3 (ej. wonder.exe, EBOOT.BIN, nfsc.exe),
+        // el video suele llamarse como la carpeta del juego (ej. "Super Mario Bros. Wonder.mp4").
+        if let Some(parent_name) = parent.file_name().and_then(|n| n.to_str()) {
+            if parent_name.eq_ignore_ascii_case("USRDIR") {
+                if let Some(ps3_root_name) = parent
+                    .parent()
+                    .and_then(|g| g.parent())
+                    .and_then(|r| r.file_name())
+                    .and_then(|n| n.to_str())
+                {
+                    push_unique(&mut stems, ps3_root_name.to_string());
+                }
+            } else {
+                push_unique(&mut stems, parent_name.to_string());
             }
         }
 
-        // 2. Subfolders "videos", "video", "snaps", "snap", "media"
-        let subdirs = ["videos", "video", "snaps", "snap", "media"];
-        for sub in &subdirs {
+        // 1. Same directory as ROM: <rom_dir>/<stem>.<ext>
+        for stem_str in &stems {
             for ext in &exts {
-                let candidate = parent.join(sub).join(format!("{}.{}", stem_str, ext));
+                let candidate = parent.join(format!("{}.{}", stem_str, ext));
                 if candidate.is_file() {
                     return Some(candidate.to_string_lossy().to_string());
+                }
+            }
+        }
+
+        // 2. Subfolders "videos", "video", "snaps", "snap", "media" in ROM dir (and parent console dir)
+        let subdirs = ["videos", "video", "snaps", "snap", "media"];
+        for sub in &subdirs {
+            for stem_str in &stems {
+                for ext in &exts {
+                    let candidate = parent.join(sub).join(format!("{}.{}", stem_str, ext));
+                    if candidate.is_file() {
+                        return Some(candidate.to_string_lossy().to_string());
+                    }
+                }
+            }
+        }
+        if let Some(grandparent) = parent.parent() {
+            for sub in &subdirs {
+                for stem_str in &stems {
+                    for ext in &exts {
+                        let candidate = grandparent.join(sub).join(format!("{}.{}", stem_str, ext));
+                        if candidate.is_file() {
+                            return Some(candidate.to_string_lossy().to_string());
+                        }
+                    }
                 }
             }
         }
@@ -625,17 +666,19 @@ pub fn resolve_game_video(
         // 3. Custom video folders configured in AppSettings:
         for vf in video_folders {
             let vf_path = Path::new(vf);
-            for ext in &exts {
-                let candidate = vf_path.join(format!("{}.{}", stem_str, ext));
-                if candidate.is_file() {
-                    return Some(candidate.to_string_lossy().to_string());
-                }
-                if let Some(platform_dir) = parent.file_name() {
-                    let sub_candidate = vf_path
-                        .join(platform_dir)
-                        .join(format!("{}.{}", stem_str, ext));
-                    if sub_candidate.is_file() {
-                        return Some(sub_candidate.to_string_lossy().to_string());
+            for stem_str in &stems {
+                for ext in &exts {
+                    let candidate = vf_path.join(format!("{}.{}", stem_str, ext));
+                    if candidate.is_file() {
+                        return Some(candidate.to_string_lossy().to_string());
+                    }
+                    if let Some(platform_dir) = parent.file_name() {
+                        let sub_candidate = vf_path
+                            .join(platform_dir)
+                            .join(format!("{}.{}", stem_str, ext));
+                        if sub_candidate.is_file() {
+                            return Some(sub_candidate.to_string_lossy().to_string());
+                        }
                     }
                 }
             }
