@@ -446,6 +446,16 @@ pub fn scan_installed_riot_games(
             .iter()
             .find(|g| g.id == game_id || g.rom_path == rom_path);
 
+        if let Some(eg) = existing {
+            let mt = file_mtime_secs(std::path::Path::new(&rom_path));
+            if mt.is_some() && eg.rom_mtime == mt {
+                let mut g = eg.clone();
+                g.rom_mtime = mt;
+                games.push(g);
+                continue;
+            }
+        }
+
         let mut cover_path = existing.and_then(|g| g.cover_path.clone());
         let mut hero_path = existing.and_then(|g| g.hero_path.clone());
         let mut logo_path = existing.and_then(|g| g.logo_path.clone());
@@ -594,6 +604,16 @@ pub fn scan_installed_epic_games(
         let existing = existing_games
             .iter()
             .find(|g| g.id == game_id || g.rom_path == rom_path);
+
+        if let Some(eg) = existing {
+            let mt = file_mtime_secs(std::path::Path::new(&rom_path));
+            if mt.is_some() && eg.rom_mtime == mt {
+                let mut g = eg.clone();
+                g.rom_mtime = mt;
+                games.push(g);
+                continue;
+            }
+        }
 
         let mut cover_path = existing.and_then(|g| g.cover_path.clone());
         let mut hero_path = existing.and_then(|g| g.hero_path.clone());
