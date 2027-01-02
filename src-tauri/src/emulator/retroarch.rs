@@ -648,7 +648,9 @@ pub fn ensure_retroarch_for_platform(
     let saves_dir = get_data_dir().join("saves").join(&safe_profile);
     let states_dir = get_data_dir().join("states").join(&safe_profile);
     let ra_states_dir = get_data_dir().join("ra_states");
+    let ra_screenshots_dir = get_data_dir().join("ra_screenshots");
     let _ = fs::create_dir_all(&ra_states_dir);
+    let _ = fs::create_dir_all(&ra_screenshots_dir);
 
     let system_dir = resolve_and_sync_system_dir_for(platform);
     let video_driver = select_video_driver_for_platform(platform);
@@ -659,6 +661,7 @@ pub fn ensure_retroarch_for_platform(
 
     let saves_str = saves_dir.to_string_lossy().replace('\\', "/");
     let ra_states_str = ra_states_dir.to_string_lossy().replace('\\', "/");
+    let ra_screenshots_str = ra_screenshots_dir.to_string_lossy().replace('\\', "/");
     let system_str = system_dir.to_string_lossy().replace('\\', "/");
 
     let ra_dir = ra_exe.parent().unwrap_or(Path::new("."));
@@ -729,7 +732,7 @@ pub fn ensure_retroarch_for_platform(
          input_toggle_fast_forward = \"space\"\n\
          input_hold_fast_forward = \"l\"\n\
          fastforward_ratio = \"0.000000\"\n\
-         input_exit_emulator = \"escape\"\n\
+         input_exit_emulator = \"nul\"\n\
          quit_press_twice = \"true\"\n\
          quit_on_close_content = \"2\"\n\
          load_dummy_on_core_shutdown = \"false\"\n\
@@ -849,7 +852,14 @@ pub fn ensure_retroarch_for_platform(
          core_option_category_enable = \"false\"\n\
          system_directory = \"{}\"\n\
          savefile_directory = \"{}\"\n\
-         savestate_directory = \"{}\"\n",
+         savestate_directory = \"{}\"\n\
+         screenshot_directory = \"{}\"\n\
+         auto_screenshot_filename = \"true\"\n\
+         screenshots_in_content_dir = \"false\"\n\
+         sort_screenshots_enable = \"false\"\n\
+         notification_show_screenshot = \"false\"\n\
+         notification_show_screenshot_flash = \"0\"\n\
+         notification_show_screenshot_duration = \"0\"\n",
         video_driver,
         audio_driver_str,
         audio_device_str,
@@ -859,7 +869,8 @@ pub fn ensure_retroarch_for_platform(
         config_dir_str,
         system_str,
         saves_str,
-        ra_states_str
+        ra_states_str,
+        ra_screenshots_str
     );
 
     full_cfg.push_str(&format!(

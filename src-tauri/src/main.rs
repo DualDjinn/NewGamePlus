@@ -276,6 +276,8 @@ fn main() {
             commands::running_game,
             commands::is_game_running,
             commands::ingame_continue,
+            commands::ingame_reset,
+            commands::ingame_get_pause_frame,
             commands::ingame_quit,
             commands::ingame_volume,
             commands::ingame_mute,

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct SaveSlot {
@@ -21,6 +21,12 @@ pub struct RunningGameInfo {
     pub rom_path: String,
     pub game_id: String,
     pub game_name: String,
+    pub platform: Option<String>,
+    pub cover_path: Option<String>,
+    pub hero_path: Option<String>,
+    pub logo_path: Option<String>,
+    pub developer: Option<String>,
+    pub release_year: Option<i32>,
 }
 
 pub struct RunningGame {
@@ -35,6 +41,84 @@ pub static RUNNING: Mutex<Option<RunningGame>> = Mutex::new(None);
 pub static PAUSED: Mutex<bool> = Mutex::new(false);
 pub static RETROARCH_PID: AtomicU32 = AtomicU32::new(0);
 static SLOT_BUSY: Mutex<()> = Mutex::new(());
+static LAST_PAUSE_FRAME: Mutex<Option<String>> = Mutex::new(None);
+static ACTIVE_RA_STATE_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+fn ra_screenshots_dir() -> PathBuf {
+    let dir = get_data_dir().join("ra_screenshots");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+/// Polls `ra_screenshots` for the fresh PNG written by RetroArch's UDP `SCREENSHOT` command,
+/// encodes it as a data URL, emits `"ingame-pause-frame"` to the overlay window, and prunes
+/// old pause screenshots so the directory never grows.
+fn spawn_pause_screenshot_watcher(app: AppHandle, since: SystemTime) {
+    std::thread::spawn(move || {
+        let dir = ra_screenshots_dir();
+        let deadline = std::time::Instant::now() + Duration::from_millis(2200);
+        let mut found_path: Option<PathBuf> = None;
+
+        while std::time::Instant::now() < deadline {
+            if let Ok(entries) = fs::read_dir(&dir) {
+                let mut newest: Option<(SystemTime, PathBuf)> = None;
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    let is_png = path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| e.eq_ignore_ascii_case("png"))
+                        .unwrap_or(false);
+                    if !is_png {
+                        continue;
+                    }
+                    if let Ok(meta) = entry.metadata() {
+                        if meta.len() > 256 {
+                            if let Ok(mtime) = meta.modified() {
+                                if mtime >= since
+                                    && newest
+                                        .as_ref()
+                                        .map(|(best_t, _)| mtime > *best_t)
+                                        .unwrap_or(true)
+                                {
+                                    newest = Some((mtime, path));
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Some((_, p)) = newest {
+                    found_path = Some(p);
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(65));
+        }
+
+        if let Some(path) = found_path {
+            // Brief grace wait so RetroArch finishes flushing PNG bytes
+            std::thread::sleep(Duration::from_millis(45));
+            if let Ok(bytes) = fs::read(&path) {
+                if bytes.len() > 256 {
+                    let data_url = format!("data:image/png;base64,{}", base64_encode(&bytes));
+                    *LAST_PAUSE_FRAME.lock().unwrap() = Some(data_url.clone());
+                    let _ = app.emit_to("ingame", "ingame-pause-frame", data_url);
+                }
+            }
+            // Delete all temporary pause screenshots (including the one just read) so 0 files accumulate on disk
+            let _ = fs::remove_file(&path);
+            if let Ok(entries) = fs::read_dir(&dir) {
+                for entry in entries.flatten() {
+                    let _ = fs::remove_file(entry.path());
+                }
+            }
+        }
+    });
+}
+
+pub fn ingame_get_pause_frame() -> Result<Option<String>, String> {
+    Ok(LAST_PAUSE_FRAME.lock().unwrap().clone())
+}
 
 fn base64_encode(data: &[u8]) -> String {
     const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -146,6 +230,59 @@ fn find_fresh_slot(stem: &str, before: SystemTime) -> Option<(PathBuf, Option<Pa
         }
     }
 
+    // 3. Fallback for zipped/archived ROMs where RetroArch names the savestate after the
+    //    inner ROM filename (e.g. `Super Mario World (USA).state` inside `SMW.zip`).
+    //    Pick the newest `.state` file (excluding `.state.auto`) written since `before`.
+    let mut newest: Option<(SystemTime, PathBuf, Option<PathBuf>)> = None;
+    let mut scan_dir = |dir: &Path| {
+        if let Ok(entries) = fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if !p.is_file() {
+                    continue;
+                }
+                let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                if !name.ends_with(".state") || name.ends_with(".state.auto") {
+                    continue;
+                }
+                if let Ok(meta) = p.metadata() {
+                    if meta.len() > 0 {
+                        if let Ok(mtime) = meta.modified() {
+                            if mtime >= before
+                                && newest
+                                    .as_ref()
+                                    .map(|(best_t, _, _)| mtime > *best_t)
+                                    .unwrap_or(true)
+                            {
+                                let png_path = PathBuf::from(format!("{}.png", p.display()));
+                                let png_opt = if png_path.is_file() {
+                                    Some(png_path)
+                                } else {
+                                    None
+                                };
+                                newest = Some((mtime, p, png_opt));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    scan_dir(&ra_states_dir);
+    if let Ok(entries) = fs::read_dir(&ra_states_dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                scan_dir(&p);
+            }
+        }
+    }
+
+    if let Some((_, state_p, png_opt)) = newest {
+        return Some((state_p, png_opt));
+    }
+
     None
 }
 
@@ -190,6 +327,9 @@ pub fn save_slot(slot_num: u8) -> Result<SaveSlot, String> {
 
     let (fresh_state, fresh_png) = detected
         .ok_or_else(|| "RetroArch no generó el archivo de guardado a tiempo.".to_string())?;
+
+    // Remember the exact state path RetroArch wrote (handles zipped ROMs with different inner names)
+    *ACTIVE_RA_STATE_PATH.lock().unwrap() = Some(fresh_state.clone());
 
     // Wait a brief moment to ensure write flush
     std::thread::sleep(Duration::from_millis(100));
@@ -242,12 +382,20 @@ pub fn load_slot(game_id: String, file: String) -> Result<String, String> {
     };
 
     if let Some((port, rom_path)) = is_running {
-        // Hot load: copy to active path and send LOAD_STATE
-        let dest = slot_path_for_rom(&rom_path);
-        if let Some(parent) = dest.parent() {
+        // Hot load: copy to active path (both default stem path and remembered RetroArch path if zipped)
+        let default_dest = slot_path_for_rom(&rom_path);
+        if let Some(parent) = default_dest.parent() {
             let _ = fs::create_dir_all(parent);
         }
-        fs::copy(&src, &dest).map_err(|e| e.to_string())?;
+        fs::copy(&src, &default_dest).map_err(|e| e.to_string())?;
+        if let Some(actual_dest) = ACTIVE_RA_STATE_PATH.lock().unwrap().clone() {
+            if actual_dest != default_dest {
+                if let Some(parent) = actual_dest.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                let _ = fs::copy(&src, &actual_dest);
+            }
+        }
         ra_send("LOAD_STATE", port)?;
         Ok("loaded".into())
     } else {
@@ -345,11 +493,46 @@ pub fn delete_slot(game_id: String, file: String) -> Result<(), String> {
 }
 
 pub fn running_game() -> Result<Option<RunningGameInfo>, String> {
-    let r = RUNNING.lock().unwrap();
-    Ok(r.as_ref().map(|g| RunningGameInfo {
-        rom_path: g.rom_path.clone(),
-        game_id: g.game_id.clone(),
-        game_name: g.game_name.clone(),
+    let base = {
+        let r = RUNNING.lock().unwrap();
+        r.as_ref().map(|g| (g.rom_path.clone(), g.game_id.clone(), g.game_name.clone()))
+    };
+    let Some((rom_path, game_id, game_name)) = base else {
+        return Ok(None);
+    };
+
+    let meta = {
+        let state = lock_state();
+        state
+            .games
+            .iter()
+            .find(|gm| gm.id == game_id || gm.rom_path.eq_ignore_ascii_case(&rom_path))
+            .map(|gm| {
+                (
+                    gm.display_name.clone(),
+                    Some(gm.platform.clone()),
+                    gm.cover_path.clone(),
+                    gm.hero_path.clone(),
+                    gm.logo_path.clone(),
+                    gm.developer.clone(),
+                    gm.release_year,
+                )
+            })
+    };
+
+    let (display_name, platform, cover_path, hero_path, logo_path, developer, release_year) =
+        meta.unwrap_or((None, None, None, None, None, None, None));
+
+    Ok(Some(RunningGameInfo {
+        rom_path,
+        game_id,
+        game_name: display_name.unwrap_or(game_name),
+        platform,
+        cover_path,
+        hero_path,
+        logo_path,
+        developer,
+        release_year,
     }))
 }
 
@@ -357,17 +540,112 @@ pub fn is_game_running() -> Result<bool, String> {
     Ok(RUNNING.lock().unwrap().is_some())
 }
 
+#[cfg(target_os = "windows")]
+fn focus_emulator_window(target_pid: u32) {
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        AllowSetForegroundWindow, BringWindowToTop, EnumWindows, GetWindow,
+        GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow,
+        GW_OWNER, SW_RESTORE,
+    };
+
+    struct EnumCtx {
+        pid: u32,
+        hwnd: Option<HWND>,
+    }
+
+    unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let ctx = &mut *(lparam.0 as *mut EnumCtx);
+        let mut win_pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut win_pid));
+        if win_pid == ctx.pid && IsWindowVisible(hwnd).as_bool() {
+            let owner = GetWindow(hwnd, GW_OWNER).unwrap_or_default();
+            if owner.0.is_null() {
+                ctx.hwnd = Some(hwnd);
+                return BOOL(0); // stop enumerating
+            }
+            if ctx.hwnd.is_none() {
+                ctx.hwnd = Some(hwnd);
+            }
+        }
+        BOOL(1)
+    }
+
+    unsafe {
+        let mut ctx = EnumCtx {
+            pid: target_pid,
+            hwnd: None,
+        };
+        let _ = EnumWindows(Some(enum_proc), LPARAM(&mut ctx as *mut EnumCtx as isize));
+
+        if let Some(hwnd) = ctx.hwnd {
+            let _ = AllowSetForegroundWindow(target_pid);
+            if IsIconic(hwnd).as_bool() {
+                let _ = ShowWindow(hwnd, SW_RESTORE);
+            }
+            let _ = BringWindowToTop(hwnd);
+            let _ = SetForegroundWindow(hwnd);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn focus_emulator_window(_target_pid: u32) {}
+
+fn now_epoch_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn mark_overlay_toggled() {
+    LAST_OVERLAY_TOGGLE_MS.store(now_epoch_ms(), Ordering::SeqCst);
+}
+
 pub fn ingame_continue(app: AppHandle) -> Result<(), String> {
-    if let Some(win) = app.get_webview_window("ingame") {
+    mark_overlay_toggled();
+    let running_info = RUNNING.lock().unwrap().as_ref().map(|g| (g.port, g.pid));
+    *LAST_PAUSE_FRAME.lock().unwrap() = None;
+
+    if let Some((port, pid)) = running_info {
+        // Hand foreground focus to RetroArch BEFORE hiding our overlay (while we own foreground rights)
+        focus_emulator_window(pid);
+        if let Some(win) = app.get_webview_window("ingame") {
+            let _ = win.hide();
+        }
+        let _ = set_paused(port, false);
+        focus_emulator_window(pid);
+    } else if let Some(win) = app.get_webview_window("ingame") {
         let _ = win.hide();
     }
-    if let Some(running) = RUNNING.lock().unwrap().as_ref() {
-        let _ = set_paused(running.port, false);
+    Ok(())
+}
+
+pub fn ingame_reset(app: AppHandle) -> Result<(), String> {
+    mark_overlay_toggled();
+    let running_info = RUNNING.lock().unwrap().as_ref().map(|g| (g.port, g.pid));
+    *LAST_PAUSE_FRAME.lock().unwrap() = None;
+
+    if let Some((port, pid)) = running_info {
+        focus_emulator_window(pid);
+        if let Some(win) = app.get_webview_window("ingame") {
+            let _ = win.hide();
+        }
+        let _ = set_paused(port, false);
+        let _ = ra_send("RESET", port);
+        focus_emulator_window(pid);
+    } else if let Some(win) = app.get_webview_window("ingame") {
+        let _ = win.hide();
     }
     Ok(())
 }
 
 pub fn ingame_quit(app: AppHandle) -> Result<String, String> {
+    mark_overlay_toggled();
+    *ACTIVE_RA_STATE_PATH.lock().unwrap() = None;
+    *LAST_PAUSE_FRAME.lock().unwrap() = None;
     if let Some(win) = app.get_webview_window("ingame") {
         let _ = win.hide();
     }
@@ -583,12 +861,9 @@ pub fn kill_process(pid: u32) {
 static LAST_OVERLAY_TOGGLE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 pub fn toggle_ingame_overlay(app: &AppHandle) -> Result<(), String> {
-    let now_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
+    let now_ms = now_epoch_ms();
     let prev_ms = LAST_OVERLAY_TOGGLE_MS.load(Ordering::SeqCst);
-    if now_ms.saturating_sub(prev_ms) < 350 {
+    if now_ms.saturating_sub(prev_ms) < 420 {
         return Ok(());
     }
     LAST_OVERLAY_TOGGLE_MS.store(now_ms, Ordering::SeqCst);
@@ -598,7 +873,7 @@ pub fn toggle_ingame_overlay(app: &AppHandle) -> Result<(), String> {
         r.as_ref().map(|g| (g.port, g.pid))
     };
 
-    let (port, _pid) = match running_info {
+    let (port, pid) = match running_info {
         Some(info) => info,
         None => return Ok(()),
     };
@@ -606,39 +881,74 @@ pub fn toggle_ingame_overlay(app: &AppHandle) -> Result<(), String> {
     if let Some(ingame_win) = app.get_webview_window("ingame") {
         let is_visible = ingame_win.is_visible().unwrap_or(false);
         if is_visible {
-            let _ = ingame_win.hide();
-            let _ = set_paused(port, false);
+            // Ask frontend to play its smooth reverse FLIP / fade-out before hiding.
+            // Safety fallback: if the webview hasn't hidden itself after 380ms, close directly.
+            let _ = app.emit_to("ingame", "ingame-close-request", ());
+            let app_fallback = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(380));
+                if let Some(w) = app_fallback.get_webview_window("ingame") {
+                    if w.is_visible().unwrap_or(false) {
+                        focus_emulator_window(pid);
+                        let _ = w.hide();
+                        *LAST_PAUSE_FRAME.lock().unwrap() = None;
+                        let _ = set_paused(port, false);
+                        focus_emulator_window(pid);
+                    }
+                }
+            });
         } else {
+            // Capture a real GPU frame from RetroArch via UDP SCREENSHOT right before pausing
+            let before = SystemTime::now()
+                .checked_sub(Duration::from_millis(250))
+                .unwrap_or_else(SystemTime::now);
+            *LAST_PAUSE_FRAME.lock().unwrap() = None;
+            let _ = ra_screenshots_dir();
+            let _ = ra_send("SCREENSHOT", port);
+            std::thread::sleep(Duration::from_millis(45));
+
             let _ = set_paused(port, true);
             let _ = ingame_win.set_always_on_top(true);
             let _ = ingame_win.show();
             let _ = ingame_win.set_focus();
+            let _ = app.emit_to("ingame", "ingame-opened", ());
+
+            spawn_pause_screenshot_watcher(app.clone(), before);
         }
     }
 
     Ok(())
 }
 
-/// Global hotkey listener for F9 (via GetAsyncKeyState fallback) and controller (Guide, L3+R3, Back+Start)
+/// Global hotkey listener for Escape (when RetroArch is focused), F9, and controller (Guide, L3+R3, Back+Start)
 pub fn start_global_hotkey_listener(app: AppHandle, stop_flag: Arc<AtomicBool>) {
     std::thread::spawn(move || {
         #[cfg(target_os = "windows")]
         {
-            use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F9};
+            use windows::Win32::UI::Input::KeyboardAndMouse::{
+                GetAsyncKeyState, VK_ESCAPE, VK_F9,
+            };
             use windows::Win32::UI::Input::XboxController::{
                 XInputGetState, XINPUT_GAMEPAD_BACK, XINPUT_GAMEPAD_LEFT_THUMB,
                 XINPUT_GAMEPAD_RIGHT_THUMB, XINPUT_GAMEPAD_START, XINPUT_STATE,
             };
+            use windows::Win32::UI::WindowsAndMessaging::{
+                GetForegroundWindow, GetWindowThreadProcessId,
+            };
 
-            let mut was_pressed = false;
-            let mut last_toggle = std::time::Instant::now();
+            let mut prev_raw_f9 = false;
+            let mut prev_raw_esc = false;
+            let mut prev_raw_pad = false;
 
             while !stop_flag.load(Ordering::Relaxed) {
-                // Check F9 key directly (works even if RegisterHotKey is taken by another app)
-                let f9_down = unsafe { (GetAsyncKeyState(VK_F9.0 as i32) as u16 & 0x8000) != 0 };
+                // Track raw physical key states every tick so holding Esc while closing the overlay
+                // can NEVER bounce and immediately reopen it until Esc is physically released.
+                let raw_f9 = unsafe { (GetAsyncKeyState(VK_F9.0 as i32) as u16 & 0x8000) != 0 };
+                let raw_esc =
+                    unsafe { (GetAsyncKeyState(VK_ESCAPE.0 as i32) as u16 & 0x8000) != 0 };
 
                 // Check Gamepad combos (Guide button 0x0400, L3+R3, or Back+Start)
-                let mut is_gamepad_down = false;
+                let mut raw_pad = false;
                 for i in 0..4 {
                     let mut xs = XINPUT_STATE::default();
                     let ret = unsafe { XInputGetState(i, &mut xs) };
@@ -653,23 +963,57 @@ pub fn start_global_hotkey_listener(app: AppHandle, stop_flag: Arc<AtomicBool>) 
                             || (btns & thumb_combo) == thumb_combo
                             || (btns & menu_combo) == menu_combo
                         {
-                            is_gamepad_down = true;
+                            raw_pad = true;
                             break;
                         }
                     }
                 }
 
-                let trigger_down = f9_down || is_gamepad_down;
-                if trigger_down
-                    && !was_pressed
-                    && last_toggle.elapsed() > Duration::from_millis(500)
-                {
-                    last_toggle = std::time::Instant::now();
-                    let _ = toggle_ingame_overlay(&app);
+                let f9_just_pressed = raw_f9 && !prev_raw_f9;
+                let esc_just_pressed = raw_esc && !prev_raw_esc;
+                let pad_just_pressed = raw_pad && !prev_raw_pad;
+
+                prev_raw_f9 = raw_f9;
+                prev_raw_esc = raw_esc;
+                prev_raw_pad = raw_pad;
+
+                let mut should_toggle = f9_just_pressed || pad_just_pressed;
+
+                if !should_toggle && esc_just_pressed {
+                    let overlay_visible = app
+                        .get_webview_window("ingame")
+                        .and_then(|w| w.is_visible().ok())
+                        .unwrap_or(false);
+
+                    if !overlay_visible {
+                        let is_ra_fg = {
+                            let pid_opt = RUNNING.lock().unwrap().as_ref().map(|g| g.pid);
+                            if let Some(ra_pid) = pid_opt {
+                                unsafe {
+                                    let hwnd = GetForegroundWindow();
+                                    let mut fg_pid: u32 = 0;
+                                    GetWindowThreadProcessId(hwnd, Some(&mut fg_pid));
+                                    fg_pid == ra_pid
+                                }
+                            } else {
+                                false
+                            }
+                        };
+                        if is_ra_fg {
+                            should_toggle = true;
+                        }
+                    }
                 }
 
-                was_pressed = trigger_down;
-                std::thread::sleep(Duration::from_millis(40));
+                if should_toggle {
+                    let now_ms = now_epoch_ms();
+                    let prev_ms = LAST_OVERLAY_TOGGLE_MS.load(Ordering::SeqCst);
+                    if now_ms.saturating_sub(prev_ms) >= 450 {
+                        let _ = toggle_ingame_overlay(&app);
+                    }
+                }
+
+                std::thread::sleep(Duration::from_millis(35));
             }
         }
     });

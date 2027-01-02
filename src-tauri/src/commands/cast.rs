@@ -388,13 +388,32 @@ pub async fn download_sunshine_portable(app: tauri::AppHandle) -> Result<String,
 
 #[derive(Serialize)]
 struct PairPinPayload {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pairing_id: Option<String>,
     pin: String,
     name: String,
 }
 
 #[derive(Deserialize)]
+struct PendingPairing {
+    id: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    address: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct PendingPairingsResponse {
+    #[serde(default)]
+    pairings: Vec<PendingPairing>,
+}
+
+#[derive(Deserialize)]
 struct PairPinResponse {
     status: Option<bool>,
+    #[serde(default)]
+    error: Option<String>,
 }
 
 /// Envía el PIN de 4 dígitos a la API de Sunshine con autenticación HTTP Basic
@@ -418,33 +437,95 @@ pub async fn pair_moonlight_pin(pin: String) -> Result<String, String> {
         .map_err(|e| format!("Error creando cliente HTTP: {}", e))?;
 
     let url = "https://localhost:47990/api/pin";
-    let payload = PairPinPayload {
-        pin: pin.clone(),
-        name: "NewGamePlus TV".to_string(),
-    };
 
-    let resp = client
-        .post(url)
+    // Las versiones nuevas de Sunshine requieren consultar primero las solicitudes
+    // pendientes en GET /api/pin para obtener el pairing_id (32 hex chars).
+    let pending_resp = client
+        .get(url)
         .basic_auth("admin", Some("newgameplus"))
-        .json(&payload)
         .send()
         .await
         .map_err(|e| format!("Error comunicando con Sunshine: {}", e))?;
 
-    let status = resp.status();
-    if status.is_success() {
-        if let Ok(body) = resp.json::<PairPinResponse>().await {
-            if body.status == Some(true) {
-                return Ok(
-                    "¡Dispositivo emparejado con éxito! Tu TV ya está conectada a NewGamePlus."
-                        .into(),
-                );
-            } else {
-                return Ok("PIN enviado. Si el TV no se vinculó, asegúrate de haber pulsado sobre tu PC en Moonlight antes de ingresar el PIN.".into());
-            }
+    let pairing_candidates: Vec<Option<String>> = if pending_resp.status().is_success() {
+        let pending = pending_resp
+            .json::<PendingPairingsResponse>()
+            .await
+            .map_err(|e| format!("Error leyendo solicitudes pendientes de Sunshine: {}", e))?;
+
+        if pending.pairings.is_empty() {
+            return Err(
+                "No hay ninguna solicitud de vinculación pendiente en Sunshine. Abre Moonlight en tu TV y pulsa sobre tu PC para que aparezca el código PIN antes de vincular."
+                    .into(),
+            );
         }
-        Ok("PIN enviado exitosamente a Sunshine.".into())
+
+        // Probar desde la solicitud más reciente hacia atrás
+        pending
+            .pairings
+            .into_iter()
+            .rev()
+            .map(|p| {
+                let _ = (&p.name, &p.address);
+                Some(p.id)
+            })
+            .collect()
     } else {
-        Err(format!("Sunshine respondió con código {}. Asegúrate de que Moonlight en tu TV está en la pantalla solicitando el PIN.", status))
+        // Fallback para versiones antiguas de Sunshine que no implementan GET /api/pin
+        vec![None]
+    };
+
+    let mut last_error: Option<String> = None;
+
+    for pairing_id in pairing_candidates {
+        let payload = PairPinPayload {
+            pairing_id,
+            pin: pin.clone(),
+            name: "NewGamePlus TV".to_string(),
+        };
+
+        let resp = client
+            .post(url)
+            .basic_auth("admin", Some("newgameplus"))
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| format!("Error comunicando con Sunshine: {}", e))?;
+
+        let status = resp.status();
+        if status.is_success() {
+            if let Ok(body) = resp.json::<PairPinResponse>().await {
+                if body.status == Some(true) {
+                    return Ok(
+                        "¡Dispositivo emparejado con éxito! Tu TV ya está conectada a NewGamePlus."
+                            .into(),
+                    );
+                } else {
+                    last_error = Some(body.error.unwrap_or_else(|| {
+                        "El PIN no coincidió con la solicitud pendiente. Verifica el código en tu TV e inténtalo de nuevo.".into()
+                    }));
+                }
+            } else {
+                return Ok("PIN enviado exitosamente a Sunshine.".into());
+            }
+        } else {
+            let detail = resp
+                .json::<PairPinResponse>()
+                .await
+                .ok()
+                .and_then(|b| b.error);
+            last_error = Some(match detail {
+                Some(err_msg) => format!("Sunshine respondió con código {} ({}).", status, err_msg),
+                None => format!(
+                    "Sunshine respondió con código {}. Asegúrate de que Moonlight en tu TV está en la pantalla solicitando el PIN.",
+                    status
+                ),
+            });
+        }
     }
+
+    Err(last_error.unwrap_or_else(|| {
+        "No se pudo vincular el dispositivo. Verifica el PIN en Moonlight e inténtalo de nuevo."
+            .into()
+    }))
 }

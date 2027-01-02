@@ -702,6 +702,12 @@ export interface RunningGameInfo {
   rom_path: string;
   game_id: string;
   game_name: string;
+  platform?: string | null;
+  cover_path?: string | null;
+  hero_path?: string | null;
+  logo_path?: string | null;
+  developer?: string | null;
+  release_year?: number | null;
 }
 
 export interface PauseOpenPayload {
@@ -748,6 +754,14 @@ export async function ingameVolume(steps: number): Promise<void> {
 
 export async function ingameMute(): Promise<void> {
   return invoke<void>("ingame_mute");
+}
+
+export async function ingameReset(): Promise<void> {
+  return invoke<void>("ingame_reset");
+}
+
+export async function ingameGetPauseFrame(): Promise<string | null> {
+  return invoke<string | null>("ingame_get_pause_frame");
 }
 
 // Backward compatibility helpers
