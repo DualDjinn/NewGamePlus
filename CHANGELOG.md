@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.2] - 2027-01-02
+
+- **Intros cinematográficas AAA al lanzar juegos (`ConsoleBootScreen`):** 6 secuencias puras en `<canvas>` 2× DPR a 60 FPS por compañía (*PlayStation*, *Nintendo*, *SEGA*, *Xbox*, *Arcade* y *PC*) con salto inmediato por clic, teclado o mando, omisión automática en reinicios desde el menú in-game y sincronización limpia vía `emulator-started` para entrar sin parpadeos al emulador.
+- **Videos de intro personalizados por consola (`.mp4` / `.webm`):** nuevo apartado en *Ajustes → Apariencia* para previsualizar las 6 compañías integradas, asignar videos propios a cualquier consola individual con selector de encuadre (*Ajustar / Llenar*), *fade* suave de audio/video y fallback automático si el archivo falta.
+- **Audio espacial Web Audio (`audioFx.ts`):** reverberación de sala estéreo procedural (`ConvolverNode`), paneo estéreo y compresor/limitador suave aplicados tanto a **Cinema Monolith+** como a las 6 intros de compañía, con rampa de salida sin *pops* al saltar.
+- **Pulido óptico y rendimiento 4K (`cinemaPostFx.ts` & `SplashScreen.tsx`):** barrido metálico recortado estrictamente a los glifos (sin rectángulo detrás de las letras), reflejos degradados bajo monolitos 3D, micro-grano fílmico anti-*banding*, viñeta óptica, caché tipográfico y respiración continua durante el *fade-out*.
+
 ## [2.4.1] - 2027-01-02
 
 - **Nueva intro cinematográfica Cinema Monolith+ (`SplashScreen`):** reemplaza la pantalla de inicio anterior por una secuencia 100% en `<canvas>` 2× DPR a 60 FPS que fusiona monolitos 3D sombreados, ensamblaje de 5 bloques de cristal formando el símbolo `+`, estallido de 72 haces prismáticos en perspectiva con micro-vibración y brasas *bokeh*, transición 3D → 2D hacia el logo `NEWGAME+`, destello estelar de 4 puntas y barrido metálico final.
