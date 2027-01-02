@@ -1,29 +1,236 @@
 /* ==========================================================================
-   In-Game Pause Menu Overlay (F9) - Modern Console Glassmorphism
+   NewGame+ In-Game Pause Overlay — Option 1: Dark Translucent 10-Foot Console UI
    ========================================================================== */
 
-/* Fullscreen Backdrop with Deep Frosted Blur */
 .ingame-backdrop {
+  --ng-bg-glass: rgba(16, 20, 34, 0.68);
+  --ng-bg-glass-strong: rgba(20, 25, 42, 0.82);
+  --ng-bg-glass-hover: rgba(30, 37, 60, 0.82);
+  --ng-text-main: #f8fafc;
+  --ng-text-muted: #94a3b8;
+  --ng-border: rgba(255, 255, 255, 0.09);
+  --ng-border-strong: rgba(255, 255, 255, 0.16);
+  --ng-danger: #f87171;
+  --ng-danger-solid: #e50914;
+  --ng-success: #10b981;
+
+  /* Default theme: NewGame+ Gold */
+  --accent: #f59e0b;
+  --accent-hover: #fbbf24;
+  --accent-glow: rgba(245, 158, 11, 0.42);
+  --accent-soft: rgba(245, 158, 11, 0.16);
+
   position: fixed;
   inset: 0;
   width: 100vw;
   height: 100vh;
-  background: radial-gradient(circle at center, rgba(11, 15, 26, 0.88) 0%, rgba(4, 7, 14, 0.97) 100%);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   z-index: 99999;
   user-select: none;
   overflow: hidden;
-  animation: ingameFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--ng-text-main);
+  /* Translucent base so the live RetroArch window breathes through even before screenshot arrives */
+  background: rgba(10, 12, 20, 0.72);
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  transition: opacity 0.15s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-@keyframes ingameFadeIn {
+/* ==========================================================================
+   GPU FLIP Transition & Staggered Console Choreography
+   ========================================================================== */
+.ingame-flip-layer {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100vw;
+  height: 100vh;
+  transform-origin: 0 0;
+  overflow: hidden;
+  z-index: 25;
+  pointer-events: none;
+  background: #0d111e;
+  will-change: transform, border-radius, box-shadow;
+}
+
+.ingame-flip-layer.phase-entering-init,
+.ingame-flip-layer.phase-exiting-flip-init {
+  transition: none;
+}
+
+.ingame-flip-layer.phase-entering {
+  transition:
+    transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-radius 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow:
+    0 32px 72px rgba(0, 0, 0, 0.68),
+    0 0 0 2.5px var(--accent),
+    0 0 38px var(--accent-glow);
+}
+
+.ingame-flip-layer.phase-exiting-flip-init {
+  box-shadow:
+    0 32px 72px rgba(0, 0, 0, 0.68),
+    0 0 0 2.5px var(--accent),
+    0 0 38px var(--accent-glow);
+}
+
+.ingame-flip-layer.phase-exiting-flip {
+  transition:
+    transform 210ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-radius 210ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms ease-out;
+  box-shadow: 0 0 0 0 transparent;
+}
+
+/* Hide underlying Hero Card during active FLIP flight so there is never a double image */
+.ingame-hero-card.is-flip-hidden {
+  opacity: 0 !important;
+  transition: none !important;
+}
+
+/* Initial hidden states before entering choreography starts */
+.ingame-backdrop.phase-entering-init {
+  background: transparent;
+}
+
+.ingame-backdrop.phase-entering-init .ingame-ambient-bg,
+.ingame-backdrop.phase-entering-init .ingame-ambient-veil {
+  opacity: 0;
+  transition: none;
+}
+
+.ingame-backdrop.phase-entering-init .ingame-topbar {
+  opacity: 0;
+  transform: translate3d(0, -14px, 0);
+  transition: none;
+}
+
+.ingame-backdrop.phase-entering-init .ingame-actions-panel {
+  opacity: 0;
+  transform: translate3d(22px, 0, 0);
+  transition: none;
+}
+
+.ingame-backdrop.phase-entering-init .ingame-hero-meta,
+.ingame-backdrop.phase-entering-init .ingame-footer {
+  opacity: 0;
+  transform: translate3d(0, 12px, 0);
+  transition: none;
+}
+
+/* Staggered enter transitions while the card shrinks into place */
+.ingame-backdrop.phase-entering .ingame-ambient-bg,
+.ingame-backdrop.phase-entering .ingame-ambient-veil {
+  opacity: 1;
+  transition: opacity 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ingame-backdrop.phase-entering .ingame-topbar {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 220ms cubic-bezier(0.16, 1, 0.3, 1) 45ms,
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1) 45ms;
+}
+
+.ingame-backdrop.phase-entering .ingame-actions-panel {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 230ms cubic-bezier(0.16, 1, 0.3, 1) 70ms,
+    transform 260ms cubic-bezier(0.16, 1, 0.3, 1) 70ms;
+}
+
+.ingame-backdrop.phase-entering .ingame-hero-meta,
+.ingame-backdrop.phase-entering .ingame-footer {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 220ms cubic-bezier(0.16, 1, 0.3, 1) 90ms,
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1) 90ms;
+}
+
+/* Smooth fade-in of Hero Card overlays right as the card hands off */
+.ingame-backdrop.phase-idle .ingame-hero-logo,
+.ingame-backdrop.phase-idle .ingame-live-badge,
+.ingame-backdrop.phase-idle .ingame-hero-overlay-copy {
+  animation: ingameHeroBadgesIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes ingameHeroBadgesIn {
   from {
     opacity: 0;
-    transform: scale(0.985);
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Exiting FLIP: fade chrome out cleanly while card expands back to fullscreen */
+.ingame-backdrop.phase-exiting-flip .ingame-ambient-bg,
+.ingame-backdrop.phase-exiting-flip .ingame-ambient-veil,
+.ingame-backdrop.phase-exiting-flip .ingame-topbar,
+.ingame-backdrop.phase-exiting-flip .ingame-actions-panel,
+.ingame-backdrop.phase-exiting-flip .ingame-hero-meta,
+.ingame-backdrop.phase-exiting-flip .ingame-footer,
+.ingame-backdrop.phase-exiting-flip .ingame-status-toast {
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
+
+.ingame-backdrop.phase-exiting-flip {
+  background: transparent;
+  transition: background 150ms ease-out;
+}
+
+/* Exiting Fade (when resuming from Estados or Ajustes without tab jump) */
+.ingame-backdrop.phase-exiting-fade {
+  opacity: 0;
+  transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Dynamic NewGame+ Accent Themes */
+.ingame-backdrop[data-theme="arcade"],
+.ingame-backdrop[data-theme="neon"] {
+  --accent: #00f0ff;
+  --accent-hover: #38bdf8;
+  --accent-glow: rgba(0, 240, 255, 0.42);
+  --accent-soft: rgba(0, 240, 255, 0.15);
+}
+
+.ingame-backdrop[data-theme="console"],
+.ingame-backdrop[data-theme="blue"] {
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-glow: rgba(59, 130, 246, 0.42);
+  --accent-soft: rgba(59, 130, 246, 0.16);
+}
+
+.ingame-backdrop[data-theme="snes"],
+.ingame-backdrop[data-theme="lavender"] {
+  --accent: #818cf8;
+  --accent-hover: #a5b4fc;
+  --accent-glow: rgba(129, 140, 248, 0.45);
+  --accent-soft: rgba(129, 140, 248, 0.18);
+}
+
+.ingame-backdrop[data-theme="crimson"],
+.ingame-backdrop[data-theme="red"] {
+  --accent: #e50914;
+  --accent-hover: #f87171;
+  --accent-glow: rgba(229, 9, 20, 0.42);
+  --accent-soft: rgba(229, 9, 20, 0.16);
+}
+
+@keyframes ingameOverlayEnter {
+  from {
+    opacity: 0;
+    transform: scale(1.012);
   }
   to {
     opacity: 1;
@@ -31,410 +238,688 @@
   }
 }
 
-/* Central Console Glass Panel */
-.ingame-panel {
-  width: 95%;
-  max-width: 1140px;
-  max-height: 94vh;
-  background: rgba(15, 21, 35, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 30px 80px -15px rgba(0, 0, 0, 0.9), 0 0 50px rgba(14, 165, 233, 0.12);
-  border-radius: 22px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+/* Ambient blurred live game / artwork background layer */
+.ingame-ambient-bg {
+  position: absolute;
+  inset: -36px;
+  width: calc(100% + 72px);
+  height: calc(100% + 72px);
+  object-fit: cover;
+  filter: blur(26px) saturate(1.18) brightness(0.42);
+  z-index: 0;
+  pointer-events: none;
+  animation: ingameBgFade 0.32s ease-out;
 }
 
-/* ==========================================================================
-   Header Section
-   ========================================================================== */
-.ingame-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 20px 32px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0%, transparent 100%);
-  gap: 20px;
-}
-
-.ingame-header-info {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.ingame-game-title {
-  margin: 0;
-  font-size: 1.55rem;
-  font-weight: 800;
-  color: #f8fafc;
-  letter-spacing: -0.015em;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-}
-
-.ingame-header-meta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.ingame-platform-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 10px;
-  background: rgba(14, 165, 233, 0.14);
-  border: 1px solid rgba(56, 189, 248, 0.4);
-  color: #38bdf8;
-  border-radius: 20px;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  box-shadow: 0 0 12px rgba(14, 165, 233, 0.2);
-}
-
-.ingame-session-time {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #94a3b8;
-}
-
-.ingame-clock-icon {
-  width: 14px;
-  height: 14px;
-  stroke: #64748b;
-}
-
-/* Primary Resume Button */
-.ingame-btn-resume {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: linear-gradient(135deg, #0ea5e9, #0284c7);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  padding: 10px 22px;
-  border-radius: 12px;
-  font-weight: 700;
-  font-size: 0.95rem;
-  cursor: pointer;
-  box-shadow: 0 4px 18px rgba(14, 165, 233, 0.45);
-  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.ingame-btn-resume:hover:not(:disabled) {
-  background: linear-gradient(135deg, #38bdf8, #0ea5e9);
-  transform: translateY(-1px);
-  box-shadow: 0 6px 24px rgba(14, 165, 233, 0.6);
-}
-
-.ingame-btn-resume:active:not(:disabled) {
-  transform: translateY(0);
-}
-
-.ingame-resume-icon {
-  font-size: 0.85rem;
-}
-
-.ingame-resume-key {
-  font-size: 0.75rem;
-  background: rgba(0, 0, 0, 0.25);
-  padding: 2px 7px;
-  border-radius: 6px;
-  color: #e0f2fe;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
-/* ==========================================================================
-   Status Toast Banner
-   ========================================================================== */
-.ingame-status-banner {
-  padding: 9px 32px;
-  font-size: 0.88rem;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  animation: slideDown 0.2s ease;
-  border-bottom: 1px solid transparent;
-}
-
-.ingame-status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-@keyframes slideDown {
+@keyframes ingameBgFade {
   from {
-    transform: translateY(-6px);
     opacity: 0;
   }
   to {
-    transform: translateY(0);
     opacity: 1;
   }
 }
 
-.ingame-status-banner.success {
-  background: rgba(16, 185, 129, 0.12);
-  color: #34d399;
-  border-bottom-color: rgba(16, 185, 129, 0.25);
-}
-.ingame-status-banner.success .ingame-status-dot {
-  background: #34d399;
-  box-shadow: 0 0 8px #34d399;
-}
-
-.ingame-status-banner.error {
-  background: rgba(239, 68, 68, 0.12);
-  color: #f87171;
-  border-bottom-color: rgba(239, 68, 68, 0.25);
-}
-.ingame-status-banner.error .ingame-status-dot {
-  background: #f87171;
-  box-shadow: 0 0 8px #f87171;
+.ingame-ambient-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 75% 65% at 20% 15%, var(--accent-soft), transparent 62%),
+    radial-gradient(circle at 50% 45%, rgba(10, 13, 22, 0.36) 0%, rgba(7, 9, 16, 0.8) 100%);
 }
 
-.ingame-status-banner.info {
-  background: rgba(14, 165, 233, 0.12);
-  color: #38bdf8;
-  border-bottom-color: rgba(14, 165, 233, 0.25);
-}
-.ingame-status-banner.info .ingame-status-dot {
-  background: #38bdf8;
-  box-shadow: 0 0 8px #38bdf8;
+/* Fullscreen 10-Foot Console Shell (~90% screen width at all resolutions) */
+.ingame-shell {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(24px, 3.2vh, 44px) clamp(44px, 5vw, 108px) clamp(20px, 2.8vh, 36px);
 }
 
 /* ==========================================================================
-   Menu Tabs (Ranuras / Mando)
+   Top Navigation Bar (Q/LB · Juego | Estados | Ajustes · E/RB   NewGame+ N64 02:14)
    ========================================================================== */
-.ingame-tabs {
+.ingame-topbar {
   display: flex;
-  gap: 8px;
-  padding: 12px 32px 0;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: clamp(16px, 2.2vh, 24px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+  gap: 24px;
+  flex-shrink: 0;
 }
 
-.ingame-tab-btn {
-  flex: 1;
-  padding: 10px 16px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.03);
-  color: #94a3b8;
-  font-size: 0.88rem;
+.ingame-topbar-tabs {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.1vw, 18px);
+}
+
+.ingame-bumper-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: clamp(36px, 2.6vw, 46px);
+  height: clamp(32px, 2.3vw, 40px);
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--ng-border-strong);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(0.84rem, 0.95vw, 1.08rem);
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
   cursor: pointer;
   transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.ingame-tab-btn:hover:not(:disabled) {
+.ingame-bumper-pill:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.ingame-top-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: clamp(10px, 1.1vh, 14px) clamp(18px, 1.7vw, 28px);
+  border-radius: 12px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: rgba(226, 232, 240, 0.68);
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(1.08rem, 1.3vw, 1.5rem);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ingame-top-tab:hover:not(:disabled) {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.ingame-top-tab.active {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.ingame-top-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: calc(-1 * clamp(17px, 2.2vh, 25px));
+  height: 4px;
+  border-radius: 4px 4px 0 0;
+  background: var(--accent);
+  box-shadow: 0 0 16px var(--accent-glow);
+}
+
+.ingame-topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 1.2vw, 20px);
+}
+
+.ingame-wordmark {
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(1.25rem, 1.65vw, 1.95rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #f8fafc;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+}
+
+.ingame-wordmark-plus {
+  color: var(--accent);
+  text-shadow: 0 0 18px var(--accent-glow);
+}
+
+.ingame-brand-pill {
+  padding: 5px 13px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(0.82rem, 0.92vw, 1.04rem);
+  font-weight: 700;
+  letter-spacing: 0.06em;
   color: #e2e8f0;
-  border-color: rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.06);
 }
 
-.ingame-tab-btn.active {
-  color: #fff;
-  border-color: rgba(14, 165, 233, 0.55);
-  background: rgba(14, 165, 233, 0.14);
-  box-shadow: 0 0 18px rgba(14, 165, 233, 0.18);
-}
-
-.ingame-tab-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.ingame-session-clock {
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(0.98rem, 1.15vw, 1.32rem);
+  font-weight: 600;
+  color: rgba(226, 232, 240, 0.85);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ==========================================================================
-   Mando Tab
+   Floating Toast Notification
    ========================================================================== */
-.ingame-gamepad-tab {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  align-items: stretch;
+.ingame-status-toast {
+  position: absolute;
+  top: clamp(86px, 10vh, 118px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 24px;
+  border-radius: 9999px;
+  background: rgba(16, 20, 34, 0.94);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--ng-border-strong);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+  font-size: clamp(0.92rem, 1vw, 1.12rem);
+  font-weight: 600;
+  color: #ffffff;
+  animation: ingameToastIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.ingame-open-mapping-btn {
-  max-width: 340px;
+.ingame-status-toast.success {
+  border-color: rgba(16, 185, 129, 0.6);
+}
+
+.ingame-status-toast.error {
+  border-color: rgba(229, 9, 20, 0.65);
+}
+
+.ingame-status-toast.info {
+  border-color: var(--accent);
+}
+
+.ingame-status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.ingame-status-toast.success .ingame-status-dot {
+  background: var(--ng-success);
+}
+
+.ingame-status-toast.error .ingame-status-dot {
+  background: var(--ng-danger-solid);
+}
+
+@keyframes ingameToastIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* ==========================================================================
+   Main Stage — Safe 28px Halo Gutter Prevents ANY Clipping of Glows/Borders
+   ========================================================================== */
+.ingame-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   justify-content: center;
-  font-size: 0.95rem;
-  padding: 14px 20px;
-}
-
-.ingame-relaunch-hint {
-  max-width: 640px;
+  margin: 0 -28px;
+  padding: clamp(22px, 3vh, 38px) 28px;
+  overflow-y: auto;
+  overflow-x: visible;
 }
 
 /* ==========================================================================
-   Main Body: Unified Slots Grid
+   TAB 1: JUEGO (Option 1 — Giant 16:9 Hero Card + Dark Glass Actions Panel)
    ========================================================================== */
-.ingame-body {
-  padding: 24px 32px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  overflow-y: auto;
+.ingame-game-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.44fr) minmax(350px, 0.94fr);
+  gap: clamp(32px, 3.8vw, 68px);
+  align-items: start;
+  width: 100%;
 }
 
-.ingame-slots-header {
+.ingame-hero-col {
   display: flex;
+  flex-direction: column;
+  gap: clamp(14px, 1.6vh, 22px);
+}
+
+.ingame-hero-card {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 22px;
+  overflow: hidden;
+  padding: 0;
+  border: 2.5px solid rgba(255, 255, 255, 0.18);
+  background: #121625;
+  cursor: pointer;
+  text-align: left;
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.55);
+  transition:
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.24s ease,
+    box-shadow 0.24s ease;
+}
+
+.ingame-hero-card:hover:not(:disabled),
+.ingame-hero-card.is-focused {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+  box-shadow:
+    0 32px 72px rgba(0, 0, 0, 0.68),
+    0 0 0 2px var(--accent-soft),
+    0 0 38px var(--accent-glow);
+}
+
+.ingame-hero-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ingame-hero-img-live {
+  z-index: 1;
+  animation: ingameLiveCrossfade 200ms ease-out;
+}
+
+@keyframes ingameLiveCrossfade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ingame-hero-fallback {
+  width: 100%;
+  height: 100%;
+  background:
+    radial-gradient(circle at 75% 25%, var(--accent-glow), transparent 58%),
+    linear-gradient(135deg, #1a2138 0%, #0d111e 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ingame-hero-play-glyph {
+  width: clamp(92px, 7vw, 128px);
+  height: clamp(92px, 7vw, 128px);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 8px;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.5);
+}
+
+.ingame-hero-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(
+    to top,
+    rgba(6, 8, 15, 0.88) 0%,
+    rgba(6, 8, 15, 0.2) 42%,
+    rgba(6, 8, 15, 0.15) 100%
+  );
+  pointer-events: none;
+}
+
+.ingame-hero-logo {
+  position: absolute;
+  z-index: 3;
+  top: clamp(18px, 2.2vw, 32px);
+  left: clamp(20px, 2.4vw, 36px);
+  max-width: 44%;
+  max-height: 36%;
+  object-fit: contain;
+  object-position: left top;
+  filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.78));
+  pointer-events: none;
+}
+
+.ingame-live-badge {
+  position: absolute;
+  z-index: 3;
+  top: clamp(16px, 1.8vw, 26px);
+  right: clamp(16px, 1.8vw, 26px);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: clamp(7px, 0.75vh, 10px) clamp(14px, 1.2vw, 20px);
+  border-radius: 9999px;
+  background: rgba(12, 16, 28, 0.78);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-size: clamp(0.86rem, 0.98vw, 1.12rem);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.ingame-live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ng-success);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.9);
+}
+
+.ingame-hero-overlay-copy {
+  position: absolute;
+  z-index: 3;
+  left: clamp(22px, 2.4vw, 38px);
+  bottom: clamp(18px, 2.2vh, 32px);
+  right: clamp(22px, 2.4vw, 38px);
+  display: flex;
+  align-items: center;
   justify-content: space-between;
+}
+
+.ingame-hero-cta {
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(1.75rem, 2.35vw, 2.8rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.75);
+}
+
+.ingame-hero-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-left: 6px;
+  font-size: clamp(0.95rem, 1.08vw, 1.24rem);
+  color: rgba(226, 232, 240, 0.72);
+}
+
+.ingame-hero-game-name {
+  color: #f1f5f9;
+  font-weight: 600;
+}
+
+.ingame-hero-sep {
+  opacity: 0.45;
+}
+
+/* Right Translucent Dark Glass Actions Panel (Option 1) */
+.ingame-actions-panel {
+  display: flex;
+  flex-direction: column;
+  padding: clamp(14px, 1.5vw, 22px);
+  border-radius: 22px;
+  background: var(--ng-bg-glass);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 26px 60px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.ingame-action-row {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 1.3vw, 20px);
+  width: 100%;
+  padding: clamp(18px, 2.1vh, 26px) clamp(18px, 1.6vw, 26px);
+  background: transparent;
+  border: 1.5px solid transparent;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  color: #f8fafc;
+  font-family: "Inter", sans-serif;
+  font-size: clamp(1.12rem, 1.32vw, 1.52rem);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ingame-action-row:last-child {
+  border-bottom-color: transparent;
+}
+
+.ingame-action-row:hover:not(:disabled),
+.ingame-action-row.is-focused {
+  background: var(--ng-bg-glass-hover);
+  border-color: var(--accent);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.35),
+    0 0 22px var(--accent-glow);
+}
+
+.ingame-action-row.danger {
+  color: var(--ng-danger);
+}
+
+.ingame-action-row.danger:hover:not(:disabled),
+.ingame-action-row.danger.is-focused {
+  background: rgba(229, 9, 20, 0.16);
+  border-color: rgba(248, 113, 113, 0.78);
+  box-shadow: 0 10px 28px rgba(229, 9, 20, 0.25);
+}
+
+.ingame-action-icon {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: 0.94;
+}
+
+.ingame-action-label {
+  display: inline-flex;
   align-items: baseline;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.ingame-slots-title {
-  margin: 0;
-  font-size: 1.12rem;
-  font-weight: 700;
-  color: #e2e8f0;
-  letter-spacing: -0.01em;
-}
-
-.ingame-slots-subtitle {
-  font-size: 0.82rem;
-  color: #64748b;
+.ingame-action-meta {
+  font-size: clamp(0.92rem, 1.05vw, 1.18rem);
+  color: var(--ng-text-muted);
   font-weight: 500;
 }
 
-/* 5 Column Grid */
-.ingame-slots-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 16px;
+/* Inline confirmation inside Action Panel */
+.ingame-action-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  margin: 6px 0;
+  border-radius: 14px;
+  background: rgba(12, 16, 28, 0.85);
+  border: 1.5px solid var(--accent);
+  font-size: clamp(1rem, 1.12vw, 1.24rem);
+  font-weight: 600;
 }
 
-@media (max-width: 1024px) {
-  .ingame-slots-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+.ingame-action-confirm.danger {
+  border-color: rgba(248, 113, 113, 0.65);
+  background: rgba(229, 9, 20, 0.14);
 }
 
-@media (max-width: 640px) {
-  .ingame-slots-grid {
-    grid-template-columns: repeat(1, minmax(0, 1fr));
-  }
+.ingame-action-confirm-btns {
+  display: flex;
+  gap: 12px;
+}
+
+.ingame-confirm-primary,
+.ingame-confirm-danger,
+.ingame-confirm-cancel {
+  padding: 10px 20px;
+  border-radius: 10px;
+  font-size: clamp(0.9rem, 1vw, 1.08rem);
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.ingame-confirm-primary {
+  background: var(--accent);
+  color: #090b10;
+}
+
+.ingame-confirm-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.ingame-confirm-danger {
+  background: var(--ng-danger-solid);
+  color: #ffffff;
+}
+
+.ingame-confirm-danger:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.ingame-confirm-cancel {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+}
+
+.ingame-confirm-cancel:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
 }
 
 /* ==========================================================================
-   Individual Unified Slot Card
+   TAB 2: ESTADOS (5 Visual Save Slots in Dark Glass Container)
    ========================================================================== */
-.igm-slot-card {
-  position: relative;
-  background: rgba(22, 29, 46, 0.72);
-  border: 1.5px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
-  padding: 12px;
+.ingame-slots-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: clamp(18px, 2.2vh, 28px);
+  width: 100%;
+  padding: clamp(22px, 2.4vw, 36px);
+  border-radius: 24px;
+  background: var(--ng-bg-glass);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 26px 60px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.ingame-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ingame-section-head h2 {
+  margin: 0;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(1.5rem, 1.9vw, 2.15rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ingame-section-head span {
+  font-size: clamp(0.95rem, 1.08vw, 1.2rem);
+  color: rgba(226, 232, 240, 0.72);
+}
+
+.ingame-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(14px, 1.4vw, 22px);
+  width: 100%;
+}
+
+.igm-slot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: clamp(12px, 1.2vw, 18px);
+  border-radius: 16px;
+  background: rgba(12, 16, 28, 0.72);
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   cursor: pointer;
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.5);
 }
 
+.igm-slot-card.focused,
 .igm-slot-card:hover {
-  transform: translateY(-3px);
-  background: rgba(28, 37, 58, 0.85);
-  border-color: rgba(56, 189, 248, 0.4);
-  box-shadow: 0 14px 30px -4px rgba(0, 0, 0, 0.7), 0 0 20px rgba(14, 165, 233, 0.2);
+  background: var(--ng-bg-glass-hover);
+  border-color: var(--accent);
+  transform: translateY(-4px);
+  box-shadow:
+    0 18px 36px rgba(0, 0, 0, 0.5),
+    0 0 24px var(--accent-glow);
 }
 
-.igm-slot-card.focused {
-  border-color: #38bdf8 !important;
-  box-shadow: 0 14px 32px -4px rgba(0, 0, 0, 0.7), 0 0 24px rgba(14, 165, 233, 0.35) !important;
-  background: rgba(28, 38, 62, 0.9) !important;
-}
-
-.igm-slot-card.empty {
-  border-style: dashed;
-  border-color: rgba(255, 255, 255, 0.12);
-  background: rgba(18, 24, 38, 0.5);
-}
-
-.igm-slot-card.empty:hover {
-  border-color: rgba(56, 189, 248, 0.5);
-  background: rgba(22, 30, 48, 0.65);
-}
-
-.igm-slot-card.busy {
-  opacity: 0.75;
-  pointer-events: none;
-}
-
-/* Card Header: Slot Badge & Trash Icon */
 .igm-card-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  height: 22px;
+  justify-content: space-between;
 }
 
 .igm-slot-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #cbd5e1;
-  font-size: 0.82rem;
-  font-weight: 800;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.igm-slot-card.focused .igm-slot-badge {
-  background: #0ea5e9;
-  color: #ffffff;
-  border-color: #38bdf8;
-  box-shadow: 0 0 8px rgba(14, 165, 233, 0.6);
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(0.9rem, 1vw, 1.12rem);
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.02em;
 }
 
 .igm-btn-trash {
-  background: transparent;
-  border: none;
-  color: #64748b;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 6px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s ease;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ng-text-muted);
+  cursor: pointer;
+  transition: all 0.16s ease;
 }
 
-.igm-btn-trash:hover {
-  color: #f87171;
-  background: rgba(239, 68, 68, 0.15);
+.igm-btn-trash:hover:not(:disabled) {
+  color: var(--ng-danger);
+  background: rgba(229, 9, 20, 0.16);
+  border-color: rgba(248, 113, 113, 0.4);
 }
 
-/* Thumbnail Area (16:9 Aspect Ratio) */
 .igm-thumb-area {
-  position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  border-radius: 10px;
+  aspect-ratio: 16 / 10;
+  border-radius: 11px;
   overflow: hidden;
-  background: rgba(10, 14, 22, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(6, 9, 16, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .igm-thumb-img {
@@ -444,646 +929,598 @@
   display: block;
 }
 
-.igm-thumb-fallback {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  color: #64748b;
-}
-
-.igm-fallback-icon {
-  font-size: 1.5rem;
-}
-
-.igm-fallback-text {
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-/* Empty State Dashbox */
+.igm-thumb-fallback,
 .igm-empty-dashbox {
   width: 100%;
   height: 100%;
-  border: 1.5px dashed rgba(255, 255, 255, 0.14);
-  border-radius: 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  transition: all 0.15s ease;
+  gap: 8px;
+  color: var(--ng-text-muted);
+  font-size: clamp(0.84rem, 0.92vw, 1rem);
 }
 
-.igm-empty-icon {
-  font-size: 1.6rem;
-  color: #475569;
+.igm-empty-plus {
+  font-size: 1.85rem;
   line-height: 1;
-  font-weight: 300;
+  color: var(--accent);
+  opacity: 0.85;
 }
 
-.igm-empty-text {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #64748b;
-}
-
-.igm-slot-card.empty:hover .igm-empty-dashbox {
-  border-color: rgba(56, 189, 248, 0.4);
-}
-
-.igm-slot-card.empty:hover .igm-empty-icon {
-  color: #38bdf8;
-  transform: scale(1.1);
-}
-
-/* Metadata Row */
 .igm-meta-row {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #94a3b8;
-  padding: 0 2px;
-  min-height: 18px;
+  justify-content: space-between;
+  font-size: clamp(0.8rem, 0.88vw, 0.96rem);
+  color: var(--ng-text-muted);
+  min-height: 20px;
 }
 
-.igm-meta-date {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 65%;
-}
-
-.igm-meta-size {
-  color: #64748b;
-  font-size: 0.72rem;
-}
-
-.igm-meta-available {
-  color: #475569;
-  font-size: 0.74rem;
-  font-style: italic;
-}
-
-/* ==========================================================================
-   Action Buttons Zone
-   ========================================================================== */
 .igm-actions-zone {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   margin-top: auto;
 }
 
-/* Save Here Button (Empty Card) */
-.igm-btn-save-here {
-  display: flex;
+.igm-btn-save-here,
+.igm-btn-load,
+.igm-btn-overwrite {
+  width: 100%;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  width: 100%;
-  padding: 8px 12px;
+  gap: 7px;
+  padding: clamp(10px, 1vh, 13px) 12px;
   border-radius: 10px;
-  background: rgba(14, 165, 233, 0.08);
-  border: 1px solid rgba(56, 189, 248, 0.3);
-  color: #38bdf8;
-  font-weight: 700;
-  font-size: 0.82rem;
+  font-size: clamp(0.86rem, 0.95vw, 1.04rem);
+  font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all 0.16s ease;
+  border: 1px solid transparent;
+}
+
+.igm-btn-save-here {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: #ffffff;
 }
 
 .igm-btn-save-here:hover:not(:disabled) {
-  background: #0ea5e9;
-  color: #ffffff;
-  border-color: #38bdf8;
-  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.4);
-}
-
-.igm-plus-symbol {
-  font-size: 0.95rem;
-  font-weight: 800;
-}
-
-/* Action Buttons (Occupied Card: Cargar + Sobrescribir) */
-.igm-action-buttons {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.igm-btn-load {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  padding: 8px 12px;
-  border-radius: 9px;
-  background: linear-gradient(135deg, rgba(14, 165, 233, 0.25), rgba(2, 132, 199, 0.4));
-  border: 1px solid rgba(56, 189, 248, 0.5);
-  color: #e0f2fe;
-  font-weight: 700;
-  font-size: 0.82rem;
-  cursor: pointer;
-  box-shadow: 0 2px 10px rgba(14, 165, 233, 0.2);
-  transition: all 0.15s ease;
-}
-
-.igm-btn-load:hover:not(:disabled) {
-  background: linear-gradient(135deg, #0ea5e9, #0284c7);
-  color: #ffffff;
-  box-shadow: 0 4px 16px rgba(14, 165, 233, 0.45);
-  transform: translateY(-1px);
-}
-
-.igm-load-bolt {
-  font-size: 0.9rem;
-}
-
-.igm-btn-overwrite {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  padding: 7px 10px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #94a3b8;
-  font-weight: 600;
-  font-size: 0.78rem;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.igm-btn-overwrite:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-  color: #e2e8f0;
-  border-color: rgba(255, 255, 255, 0.2);
-}
-
-/* Inline Confirm Overwrite / Delete */
-.igm-confirm-box {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 9px;
-  animation: fadeIn 0.15s ease;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; transform: scale(0.96); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-.igm-confirm-box.overwrite {
-  background: rgba(245, 158, 11, 0.15);
-  border: 1px solid rgba(245, 158, 11, 0.35);
-}
-
-.igm-confirm-box.delete {
-  background: rgba(239, 68, 68, 0.15);
-  border: 1px solid rgba(239, 68, 68, 0.35);
-}
-
-.igm-confirm-msg {
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-align: center;
-  color: #e2e8f0;
-}
-
-.igm-confirm-buttons {
-  display: flex;
-  gap: 6px;
-}
-
-.igm-btn-confirm-yes {
-  flex: 1;
-  padding: 6px 8px;
-  background: #f59e0b;
-  color: #ffffff;
-  border: none;
-  border-radius: 6px;
-  font-weight: 700;
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-
-.igm-btn-confirm-delete {
-  flex: 1;
-  padding: 6px 8px;
-  background: #ef4444;
-  color: #ffffff;
-  border: none;
-  border-radius: 6px;
-  font-weight: 700;
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-
-.igm-btn-confirm-no {
-  flex: 1;
-  padding: 6px 8px;
-  background: rgba(255, 255, 255, 0.1);
-  color: #cbd5e1;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 6px;
-  font-weight: 600;
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-
-.igm-btn-confirm-no:hover {
-  background: rgba(255, 255, 255, 0.2);
-}
-
-.igm-spinner-label {
-  animation: pulse 1.2s infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 0.6; }
-  50% { opacity: 1; }
-}
-
-/* ==========================================================================
-   Bottom Dock (Audio + Controller Hints + Quit)
-   ========================================================================== */
-.ingame-dock {
-  padding: 16px 32px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(10, 14, 23, 0.6);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 20px;
-}
-
-/* Audio Control */
-.ingame-dock-audio {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: 0 0 260px;
-}
-
-.ingame-dock-mute-btn {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #cbd5e1;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  flex-shrink: 0;
-}
-
-.ingame-dock-mute-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
-}
-
-.ingame-dock-mute-btn.muted {
-  background: rgba(239, 68, 68, 0.2);
-  border-color: rgba(239, 68, 68, 0.4);
-  color: #f87171;
-}
-
-.ingame-dock-slider {
-  flex: 1;
-  accent-color: #38bdf8;
-  height: 5px;
-  cursor: pointer;
-}
-
-.ingame-dock-volume-val {
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: #64748b;
-  min-width: 36px;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Gamepad & Key Hints */
-.ingame-dock-hints {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  flex: 1;
-}
-
-@media (max-width: 860px) {
-  .ingame-dock-hints {
-    display: none;
-  }
-}
-
-.ingame-dock-pill {
-  font-size: 0.78rem;
-  color: #64748b;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.ingame-dock-pill kbd {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #cbd5e1;
-  padding: 2px 7px;
-  border-radius: 5px;
-  font-family: inherit;
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
-/* Quit Game Action */
-.ingame-dock-quit-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex: 0 0 240px;
-}
-
-.ingame-btn-dock-quit {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 18px;
-  background: rgba(239, 68, 68, 0.12);
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  color: #fca5a5;
-  border-radius: 10px;
-  font-weight: 700;
-  font-size: 0.85rem;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.ingame-btn-dock-quit:hover:not(:disabled) {
-  background: #ef4444;
-  color: #ffffff;
-  border-color: #ef4444;
-  box-shadow: 0 4px 16px rgba(239, 68, 68, 0.4);
-}
-
-.ingame-quit-confirm-inline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  animation: fadeIn 0.15s ease;
-}
-
-.ingame-quit-confirm-text {
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: #fca5a5;
-  white-space: nowrap;
-}
-
-.ingame-btn-quit-confirm {
-  padding: 6px 12px;
-  background: #ef4444;
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-weight: 700;
-  font-size: 0.78rem;
-  cursor: pointer;
-  box-shadow: 0 2px 10px rgba(239, 68, 68, 0.4);
-}
-
-.ingame-btn-quit-cancel {
-  padding: 6px 10px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #cbd5e1;
-  border-radius: 8px;
-  font-weight: 600;
-  font-size: 0.78rem;
-  cursor: pointer;
-}
-
-.ingame-btn-quit-cancel:hover {
-  background: rgba(255, 255, 255, 0.16);
-}
-
-
-/* ==========================================================================
-   Redesigned In-Game "Mando" Tab (2-Column Quick Controls + Seamless Apply)
-   ========================================================================== */
-.ingame-gamepad-grid {
-  display: grid;
-  grid-template-columns: 1.05fr 1fr;
-  gap: 20px;
-  align-items: stretch;
-  width: 100%;
-}
-
-@media (max-width: 900px) {
-  .ingame-gamepad-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.ingame-gamepad-visual-card {
-  background: rgba(10, 12, 20, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 16px;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-
-.ingame-gamepad-device-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.78rem;
-  color: #cbd5e1;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 5px 12px;
-  border-radius: 999px;
-}
-
-.ingame-pad-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #64748b;
-}
-
-.ingame-pad-dot.online {
-  background: #10b981;
-  box-shadow: 0 0 8px #10b981;
-}
-
-.ingame-gamepad-controls-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  background: rgba(19, 22, 34, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 16px;
-  padding: 16px 18px;
-}
-
-.ingame-quick-profiles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-.ingame-profile-pill {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #cbd5e1;
-  font-size: 0.78rem;
-  font-weight: 700;
-  padding: 6px 12px;
-  border-radius: 9px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.ingame-profile-pill:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
-}
-
-.ingame-profile-pill.active {
-  background: var(--accent, #f59e0b);
-  border-color: var(--accent-hover, #fbbf24);
+  background: var(--accent);
   color: #090b10;
 }
 
-.ingame-quick-toggles {
+.igm-action-buttons {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.ingame-toggle-item {
+.igm-btn-load {
+  background: var(--accent);
+  color: #090b10;
+}
+
+.igm-btn-load:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.igm-btn-overwrite {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.igm-btn-overwrite:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.igm-confirm-box {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
   border-radius: 10px;
-  background: rgba(10, 11, 16, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(6, 9, 16, 0.72);
+  border: 1px solid var(--ng-border-strong);
+  font-size: 0.86rem;
+  text-align: center;
+}
+
+.igm-confirm-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.igm-btn-confirm-yes,
+.igm-btn-confirm-delete,
+.igm-btn-confirm-no {
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: none;
+  font-size: 0.84rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.ingame-toggle-item div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.igm-btn-confirm-yes {
+  background: var(--accent);
+  color: #090b10;
 }
 
-.ingame-toggle-item strong {
-  font-size: 0.82rem;
+.igm-btn-confirm-delete {
+  background: var(--ng-danger-solid);
+  color: #ffffff;
+}
+
+.igm-btn-confirm-no {
+  background: rgba(255, 255, 255, 0.12);
   color: #f8fafc;
 }
 
-.ingame-toggle-item span {
-  font-size: 0.72rem;
-  color: #94a3b8;
+/* ==========================================================================
+   TAB 3: AJUSTES (2-Column Console Settings in Dark Glass Container)
+   ========================================================================== */
+.ingame-settings-split {
+  display: grid;
+  grid-template-columns: clamp(230px, 19vw, 310px) minmax(0, 1fr);
+  gap: clamp(28px, 3vw, 52px);
+  align-items: stretch;
+  width: 100%;
+  min-height: clamp(420px, 56vh, 640px);
+  padding: clamp(22px, 2.4vw, 36px);
+  border-radius: 24px;
+  background: var(--ng-bg-glass);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 26px 60px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-.ingame-toggle-item input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--accent, #f59e0b);
+.ingame-settings-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  padding-right: clamp(18px, 2vw, 28px);
+}
+
+.ingame-rail-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: clamp(14px, 1.6vh, 18px) clamp(16px, 1.4vw, 22px);
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(226, 232, 240, 0.7);
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(1.06rem, 1.2vw, 1.35rem);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ingame-rail-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+
+.ingame-rail-item.active {
+  background: var(--accent-soft);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.ingame-rail-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 4px;
+  border-radius: 4px;
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent-glow);
+}
+
+.ingame-settings-pane {
+  min-width: 0;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.ingame-settings-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.ingame-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  padding: clamp(18px, 2vh, 24px) clamp(16px, 1.4vw, 22px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  transition: background 0.16s ease;
+}
+
+.ingame-settings-list.compact .ingame-setting-row {
+  padding: 14px 16px;
+}
+
+.ingame-setting-row.clickable {
   cursor: pointer;
 }
 
-.ingame-seamless-banner {
+.ingame-setting-row.clickable:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.ingame-setting-copy {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(245, 158, 11, 0.14));
-  border: 1px solid rgba(245, 158, 11, 0.45);
+  gap: 4px;
+}
+
+.ingame-setting-copy strong {
+  font-size: clamp(1.02rem, 1.18vw, 1.32rem);
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.ingame-setting-copy span {
+  font-size: clamp(0.86rem, 0.96vw, 1.06rem);
+  color: var(--ng-text-muted);
+}
+
+/* Volume Slider & Stepper */
+.ingame-volume-control {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ingame-range-slider {
+  width: clamp(170px, 16vw, 260px);
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.ingame-setting-value {
+  min-width: 52px;
+  text-align: right;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(1rem, 1.15vw, 1.28rem);
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.ingame-stepper-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ingame-stepper-val {
+  min-width: 175px;
+  text-align: center;
+  font-size: clamp(0.98rem, 1.1vw, 1.22rem);
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.ingame-stepper-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--ng-border-strong);
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+  font-size: 1.15rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ingame-stepper-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* Console Toggle Switch */
+.ingame-switch-wrap {
+  position: relative;
+  width: 54px;
+  height: 30px;
+  flex-shrink: 0;
+}
+
+.ingame-switch-wrap input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+
+.ingame-switch-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--ng-border-strong);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ingame-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #f8fafc;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ingame-switch-wrap input:checked + .ingame-switch-track {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 16px var(--accent-glow);
+}
+
+.ingame-switch-wrap input:checked + .ingame-switch-track::after {
+  transform: translateX(24px);
+  background: #090b10;
+}
+
+/* Seamless Apply Banner */
+.ingame-seamless-banner {
+  margin-top: 18px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
 }
 
 .ingame-seamless-copy {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .ingame-seamless-copy strong {
-  font-size: 0.84rem;
-  color: #fde68a;
+  font-size: 1rem;
+  color: #ffffff;
 }
 
 .ingame-seamless-copy span {
-  font-size: 0.74rem;
+  font-size: 0.88rem;
   color: #e2e8f0;
 }
 
 .ingame-seamless-actions {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .ingame-btn-seamless {
-  background: var(--accent, #f59e0b);
-  border: 1px solid var(--accent-hover, #fbbf24);
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: none;
+  background: var(--accent);
   color: #090b10;
-  font-size: 0.82rem;
-  font-weight: 800;
-  padding: 8px 14px;
-  border-radius: 9px;
+  font-size: 0.92rem;
+  font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 4px 16px var(--accent-glow, rgba(245, 158, 11, 0.35));
+  transition: all 0.16s ease;
 }
 
 .ingame-btn-seamless:hover:not(:disabled) {
-  background: var(--accent-hover, #fbbf24);
+  background: var(--accent-hover);
+}
+
+/* Controls Sub-Tab Grid */
+.ingame-gamepad-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(300px, 1.15fr);
+  gap: 28px;
+  align-items: start;
+}
+
+.ingame-gamepad-visual-card {
+  padding: 18px;
+  border-radius: 16px;
+  background: rgba(12, 16, 28, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ingame-gamepad-device-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.9rem;
+  color: #cbd5e1;
+}
+
+.ingame-pad-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #64748b;
+}
+
+.ingame-pad-dot.online {
+  background: var(--ng-success);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.8);
+}
+
+.ingame-gamepad-controls-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ingame-quick-profiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.ingame-profile-pill {
+  padding: 9px 16px;
+  border-radius: 9999px;
+  border: 1px solid var(--ng-border-strong);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.ingame-profile-pill:hover:not(:disabled) {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.ingame-profile-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: #ffffff;
 }
 
 .ingame-btn-edit-full {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  margin-top: auto;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  color: #f1f5f9;
-  font-size: 0.82rem;
-  font-weight: 700;
+  gap: 10px;
+  width: 100%;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--ng-border-strong);
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+  font-size: 0.98rem;
+  font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all 0.18s ease;
 }
 
 .ingame-btn-edit-full:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.13);
-  border-color: var(--accent, #f59e0b);
+  background: var(--ng-bg-glass-hover);
+  border-color: var(--accent);
+}
+
+/* ==========================================================================
+   Persistent Bottom Console Footer
+   ========================================================================== */
+.ingame-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: clamp(16px, 2vh, 22px);
+  border-top: 1px solid rgba(255, 255, 255, 0.11);
+  flex-shrink: 0;
+}
+
+.ingame-input-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(44px, 3vw, 54px);
+  height: clamp(36px, 2.5vw, 44px);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+}
+
+.ingame-footer-prompts {
+  display: flex;
+  align-items: center;
+  gap: clamp(22px, 2.2vw, 36px);
+}
+
+.ingame-prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: clamp(0.98rem, 1.12vw, 1.28rem);
+  font-weight: 500;
+  color: #e2e8f0;
+}
+
+.ingame-prompt kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: clamp(34px, 2.5vw, 44px);
+  height: clamp(30px, 2.1vw, 38px);
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(0.84rem, 0.96vw, 1.1rem);
+  font-weight: 700;
+}
+
+.ingame-prompt kbd.round {
+  min-width: clamp(30px, 2.1vw, 36px);
+  width: clamp(30px, 2.1vw, 36px);
+  padding: 0;
+  border-radius: 50%;
+  background: #f8fafc;
+  color: #090b10;
+  border-color: transparent;
+}
+
+/* ==========================================================================
+   Responsive Adjustments
+   ========================================================================== */
+@media (max-width: 1120px) {
+  .ingame-shell {
+    padding: 20px 28px 18px;
+  }
+
+  .ingame-game-split {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .ingame-slots-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ingame-settings-split {
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .ingame-gamepad-grid {
+    grid-template-columns: 1fr;
+  }
 }

@@ -510,6 +510,16 @@ pub fn ingame_continue(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn ingame_reset(app: tauri::AppHandle) -> Result<(), String> {
+    crate::emulator::ingame_reset(app)
+}
+
+#[tauri::command]
+pub fn ingame_get_pause_frame() -> Result<Option<String>, String> {
+    crate::emulator::ingame_get_pause_frame()
+}
+
+#[tauri::command]
 pub fn ingame_quit(app: tauri::AppHandle) -> Result<String, String> {
     crate::emulator::ingame_quit(app)
 }
