@@ -1,10 +1,10 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, act } from "@testing-library/react";
-import SplashScreen from "../SplashScreen";
+import { render, act, fireEvent } from "@testing-library/react";
+import SplashScreen, { SPLASH_AUTO_FINISH_MS, SPLASH_EXIT_MS } from "../SplashScreen";
 import * as bootSound from "../../lib/bootSound";
 
-describe("SplashScreen Component", () => {
+describe("SplashScreen Component (Cinema Monolith+)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -43,9 +43,10 @@ describe("SplashScreen Component", () => {
     expect(playSpy).toHaveBeenCalledTimes(1);
     expect(stopSpy).not.toHaveBeenCalled();
 
-    // Remaining time to reach 1850ms + 350ms exit = 1200ms
+    // Remaining time to reach auto-finish + exit transition
+    const remaining = SPLASH_AUTO_FINISH_MS + SPLASH_EXIT_MS - 1000;
     act(() => {
-      vi.advanceTimersByTime(1200);
+      vi.advanceTimersByTime(remaining);
     });
 
     // Latest onFinish callback must be invoked without timer reset
@@ -53,7 +54,7 @@ describe("SplashScreen Component", () => {
     expect(onFinish1).not.toHaveBeenCalled();
   });
 
-  it("does not cancel exit transition if parent re-renders during the 350ms fade-out", () => {
+  it("does not cancel exit transition if parent re-renders during the fade-out", () => {
     vi.spyOn(bootSound, "playBootSound").mockReturnValue(() => {});
     const onFinish1 = vi.fn();
     const onFinish2 = vi.fn();
@@ -62,17 +63,17 @@ describe("SplashScreen Component", () => {
       <SplashScreen soundEnabled={true} volume={0.4} onFinish={onFinish1} />
     );
 
-    // Trigger auto-finish at 1850ms and advance 100ms into the 350ms exit transition
+    // Trigger auto-finish and advance 100ms into the exit transition
     act(() => {
-      vi.advanceTimersByTime(1950);
+      vi.advanceTimersByTime(SPLASH_AUTO_FINISH_MS + 100);
     });
 
     // Parent re-renders mid-exit with a new inline callback
     rerender(<SplashScreen soundEnabled={true} volume={0.4} onFinish={onFinish2} />);
 
-    // Finish remaining 250ms of exit transition
+    // Finish remaining exit transition
     act(() => {
-      vi.advanceTimersByTime(250);
+      vi.advanceTimersByTime(SPLASH_EXIT_MS - 100);
     });
 
     expect(onFinish2).toHaveBeenCalledTimes(1);
@@ -95,5 +96,23 @@ describe("SplashScreen Component", () => {
     expect(playSpy).toHaveBeenCalledTimes(2);
     expect(firstStop).toHaveBeenCalledTimes(1);
     expect(secondStop).not.toHaveBeenCalled();
+  });
+
+  it("skips immediately on click or keypress and calls onFinish after exit transition", () => {
+    vi.spyOn(bootSound, "playBootSound").mockReturnValue(() => {});
+    const onFinish = vi.fn();
+
+    const { getByRole } = render(
+      <SplashScreen soundEnabled={true} volume={0.4} onFinish={onFinish} />
+    );
+
+    fireEvent.click(getByRole("dialog"));
+    expect(onFinish).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(SPLASH_EXIT_MS);
+    });
+
+    expect(onFinish).toHaveBeenCalledTimes(1);
   });
 });

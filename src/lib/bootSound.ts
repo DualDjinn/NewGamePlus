@@ -1,4 +1,4 @@
-// Synthetic Cinematic Boot Sound for NewGame+
+// Synthetic Cinematic Boot Sound for NewGame+ ("Cinema Monolith+")
 // Powered by Web Audio API — 100% offline, zero external dependencies
 
 let audioCtx: AudioContext | null = null;
@@ -6,7 +6,9 @@ let audioCtx: AudioContext | null = null;
 function getAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
   if (!audioCtx) {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (AudioCtx) {
       audioCtx = new AudioCtx();
     }
@@ -23,9 +25,10 @@ export interface BootSoundOptions {
 }
 
 /**
- * Plays a warm, cinematic console startup chime and whoosh chord.
- * Frequencies are chosen to deliver a rich, resonant chord (Csus2 / Cadd9)
- * with a subtle air sweep and crystal harmonic tail.
+ * Plays the unified "Cinema Monolith+" startup soundscape:
+ *  - Act I  (0.00–0.85s): Ethereal 3D crystal breath + 5 interlocking chimes + "TA-" lock impact
+ *  - Act II (0.98s):      Deep cinema "-DUM!" sub-drop + prismatic whoosh + Major-9th chord swell
+ *  - Act IV (2.15s):      High crystalline star-glint bell synced to the 3D-to-2D '+' handoff
  */
 export function playBootSound(options: BootSoundOptions = {}): () => void {
   const noop = () => {};
@@ -42,105 +45,110 @@ export function playBootSound(options: BootSoundOptions = {}): () => void {
 
   const activeSources: AudioScheduledSourceNode[] = [];
 
-  // 1. Deep Sub-bass foundation (D2 ~ 73.4 Hz)
-  const subOsc = ctx.createOscillator();
-  const subGain = ctx.createGain();
-  subOsc.type = "sine";
-  subOsc.frequency.setValueAtTime(73.4, now);
-  subOsc.frequency.exponentialRampToValueAtTime(70.0, now + 1.8);
-  subGain.gain.setValueAtTime(0.0001, now);
-  subGain.gain.linearRampToValueAtTime(0.28, now + 0.12);
-  subGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
-  subOsc.connect(subGain);
-  subGain.connect(masterGain);
-  subOsc.start(now);
-  subOsc.stop(now + 1.85);
-  activeSources.push(subOsc);
-
-  // 2. Warm Cinematic Chord Harmonics (D3, A3, E4, F#4) - Rich Major 9th
-  const chordNotes = [
-    { freq: 146.83, type: "triangle" as OscillatorType, vol: 0.22, decay: 2.1 }, // D3
-    { freq: 220.00, type: "sine" as OscillatorType, vol: 0.18, decay: 2.2 },     // A3
-    { freq: 329.63, type: "sine" as OscillatorType, vol: 0.16, decay: 2.3 },     // E4
-    { freq: 369.99, type: "triangle" as OscillatorType, vol: 0.14, decay: 2.4 }, // F#4
-    { freq: 587.33, type: "sine" as OscillatorType, vol: 0.10, decay: 2.2 },     // D5
-  ];
-
-  chordNotes.forEach(({ freq, type, vol, decay }) => {
+  const scheduleTone = (
+    type: OscillatorType,
+    freqStart: number,
+    freqEnd: number,
+    startOffset: number,
+    duration: number,
+    peak: number,
+    attack = 0.015,
+    detune = 0
+  ) => {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-
     osc.type = type;
-    // Slight detune for analog warmth
-    osc.frequency.setValueAtTime(freq + (Math.random() - 0.5) * 1.5, now);
-
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(vol, now + 0.18);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + decay);
+    if (detune !== 0) {
+      osc.detune.setValueAtTime(detune, now + startOffset);
+    }
+    osc.frequency.setValueAtTime(freqStart, now + startOffset);
+    if (freqEnd !== freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + startOffset + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, now + startOffset);
+    gain.gain.linearRampToValueAtTime(peak, now + startOffset + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
 
     osc.connect(gain);
     gain.connect(masterGain);
-    osc.start(now);
-    osc.stop(now + decay + 0.05);
+    osc.start(now + startOffset);
+    osc.stop(now + startOffset + duration + 0.05);
     activeSources.push(osc);
-  });
+  };
 
-  // 3. Cinematic Whoosh Sweep (Filtered Noise)
-  try {
-    const bufferSize = ctx.sampleRate * 1.2; // 1.2 seconds of noise
-    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const output = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      output[i] = Math.random() * 2 - 1;
+  const scheduleWhoosh = (
+    startOffset: number,
+    duration: number,
+    freqStart: number,
+    freqEnd: number,
+    q: number,
+    peak: number
+  ) => {
+    try {
+      const len = Math.max(1, Math.floor(ctx.sampleRate * duration));
+      const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.Q.setValueAtTime(q, now + startOffset);
+      filter.frequency.setValueAtTime(freqStart, now + startOffset);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + startOffset + duration);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now + startOffset);
+      gain.gain.linearRampToValueAtTime(peak, now + startOffset + duration * 0.28);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(masterGain);
+
+      noise.start(now + startOffset);
+      noise.stop(now + startOffset + duration + 0.02);
+      activeSources.push(noise);
+    } catch (err) {
+      console.warn("Boot sound whoosh error:", err);
     }
+  };
 
-    const noise = ctx.createBufferSource();
-    noise.buffer = noiseBuffer;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.setValueAtTime(250, now);
-    filter.frequency.exponentialRampToValueAtTime(2200, now + 0.55);
-    filter.frequency.exponentialRampToValueAtTime(800, now + 1.2);
-    filter.Q.setValueAtTime(2.5, now);
-
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.setValueAtTime(0.0001, now);
-    noiseGain.gain.linearRampToValueAtTime(0.12, now + 0.35);
-    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
-
-    noise.connect(filter);
-    filter.connect(noiseGain);
-    noiseGain.connect(masterGain);
-
-    noise.start(now);
-    noise.stop(now + 1.2);
-    activeSources.push(noise);
-  } catch (err) {
-    console.warn("Boot sound noise sweep error:", err);
-  }
-
-  // 4. Crystal Shimmer Climax (High harmonic bell chime at ~0.5s)
-  const bellTime = now + 0.45;
-  const bellFreqs = [1174.66, 1760.00]; // D6, A6
-  bellFreqs.forEach((freq) => {
-    const bellOsc = ctx.createOscillator();
-    const bellGain = ctx.createGain();
-
-    bellOsc.type = "sine";
-    bellOsc.frequency.setValueAtTime(freq, bellTime);
-
-    bellGain.gain.setValueAtTime(0.0001, bellTime);
-    bellGain.gain.linearRampToValueAtTime(0.06, bellTime + 0.04);
-    bellGain.gain.exponentialRampToValueAtTime(0.0001, bellTime + 1.2);
-
-    bellOsc.connect(bellGain);
-    bellGain.connect(masterGain);
-
-    bellOsc.start(bellTime);
-    bellOsc.stop(bellTime + 1.25);
-    activeSources.push(bellOsc);
+  // Act I: Ethereal crystal pad breath + 5 ascending crystal lock chimes
+  [146.83, 220.0, 293.66].forEach((freq, idx) => {
+    scheduleTone("sine", freq, freq * 1.003, 0.02 + idx * 0.06, 1.3, 0.11, 0.3, idx % 2 ? 4 : -4);
   });
+  [587.33, 659.25, 880.0, 1174.66, 1318.51].forEach((freq, idx) => {
+    scheduleTone("triangle", freq, freq, 0.16 + idx * 0.095, 0.55, 0.065, 0.008);
+  });
+
+  // First impact "TA-" as the 5 crystal blocks lock into '+' (~0.68s)
+  scheduleTone("sine", 108, 52, 0.68, 0.34, 0.62, 0.008);
+  scheduleTone("triangle", 220, 146.83, 0.68, 0.22, 0.2, 0.008);
+
+  // Act II: Monumental "-DUM!" sub-drop + prismatic ribbon whoosh + Major-9th chord swell (~0.98s)
+  scheduleTone("sine", 86, 37, 0.98, 1.95, 0.88, 0.012);
+  scheduleWhoosh(0.95, 1.25, 240, 3200, 2.0, 0.15);
+
+  const chordNotes: Array<{ freq: number; type: OscillatorType; vol: number; detune: number }> = [
+    { freq: 146.83, type: "triangle", vol: 0.19, detune: -5 }, // D3
+    { freq: 146.83, type: "triangle", vol: 0.19, detune: 5 },  // D3 detuned
+    { freq: 220.0,  type: "sine",     vol: 0.16, detune: -3 }, // A3
+    { freq: 329.63, type: "sine",     vol: 0.14, detune: 4 },  // E4
+    { freq: 369.99, type: "sine",     vol: 0.12, detune: -2 }, // F#4
+    { freq: 587.33, type: "sine",     vol: 0.09, detune: 3 },  // D5
+  ];
+  chordNotes.forEach(({ freq, type, vol, detune }, idx) => {
+    scheduleTone(type, freq, freq, 1.0 + idx * 0.025, 2.05, vol, 0.07, detune);
+  });
+
+  // Act IV: High crystalline bell glint synced to 3D-to-2D '+' handoff (~2.15s)
+  scheduleTone("sine", 1760.0, 1760.0, 2.15, 0.82, 0.06, 0.008);
+  scheduleTone("sine", 2349.3, 2349.3, 2.2, 0.72, 0.04, 0.008);
 
   let stopped = false;
   return () => {
@@ -187,4 +195,3 @@ export function playWheelTick(volume = 0.25): void {
   osc.start(now);
   osc.stop(now + 0.045);
 }
-
