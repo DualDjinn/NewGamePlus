@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.4.0] - 2027-01-02
+
+- **Nuevo menú de pausa In-Game 10-foot UI (estilo consola translúcida):** rediseño completo en 3 pestañas (`Juego`, `Estados`, `Ajustes`) a escala de TV (~90% de pantalla), con firma `NewGame+`, hora actual (`HH:MM`), tema de acento dinámico y detección automática de mando (`LB`/`RB`, `A`/`B`) vs teclado (`Q`/`E`, `Enter`/`Esc`).
+- **Transición FLIP ida y vuelta en GPU:** al pausar, la pantalla se encoge de forma fluida hacia la tarjeta **Volver al juego** con coreografía escalonada y crossfade hacia la captura real del juego; al reanudar desde `Juego`, vuelve a expandirse a pantalla completa.
+- **Apertura directa con `Esc` y devolución automática de foco:** `Esc` abre y cierra el menú en RetroArch (con `F9` y combos de mando como respaldo), sin rebotes al soltar la tecla y devolviendo el foco de Windows directamente a RetroArch al reanudar.
+- **Captura real sin cartel ni basura en disco:** usa `SCREENSHOT` nativo de RetroArch con aviso OSD y destello silenciados (`notification_show_screenshot = "false"`), borrando el PNG temporal apenas se carga en memoria y mostrando el logo oficial + arte de biblioteca como respaldo instantáneo.
+- **Guardado y carga en ROMs comprimidas (`.zip`/`.7z`):** detección automática del archivo `.state` generado con el nombre interno del ROM dentro de `ra_states` y restauración en caliente compatible.
+- **Fix vinculación Moonlight / Sunshine:** soporte para el nuevo endpoint `GET /api/pin` + `pairing_id` de Sunshine 2025/2026+ (evitando el error `400 Bad Request`).
+
 ## [2.2.9] - 2026-12-30
 
 - **Sin flash blanco al iniciar:** fondo oscuro nativo `#0b0d14` en `tauri.conf.json` e `index.html` desde el primer frame.
