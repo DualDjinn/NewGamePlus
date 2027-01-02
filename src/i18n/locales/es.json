@@ -272,7 +272,22 @@
  "splashSound": "Efecto de sonido de arranque",
  "splashSoundDesc": "Acorde y destello sintético cinematográfico sincronizado con el logo.",
  "splashPreviewBtn": "Previsualizar animación",
- "splashSkipHint": "Cualquier botón o tecla para continuar"
+ "splashSkipHint": "Cualquier botón o tecla para continuar",
+ "consoleIntroSection": "Intros al lanzar un juego (Compañías y Videos propios)",
+ "consoleIntroSubtitle": "Reproduce una animación de la compañía (PlayStation, Nintendo, SEGA, Xbox, Arcade o PC) al abrir un juego, o carga tus propios videos .mp4 / .webm.",
+ "consoleIntroEnable": "Animación de arranque al abrir un juego",
+ "consoleIntroEnableDesc": "Se muestra antes de entrar al emulador y se puede saltar al instante con cualquier botón.",
+ "consoleIntroBuiltIn": "Animación integrada",
+ "consoleIntroPreview": "Ver",
+ "consoleIntroPickVideo": "Video propio",
+ "consoleIntroReset": "Restablecer",
+ "consoleIntroPerPlatformTitle": "Video personalizado por consola (.mp4 / .webm)",
+ "consoleIntroPerPlatformDesc": "Asigná tu propio video a cualquier consola individual (ej. PS2 o GameCube); el resto usa la animación integrada de su compañía.",
+ "consoleIntroVideoFit": "Ajuste de encuadre",
+ "consoleIntroFitContain": "Ajustar",
+ "consoleIntroFitCover": "Llenar",
+ "consoleIntroAssignVideo": "Elegir video (.mp4 / .webm)",
+ "consoleIntroRemove": "Quitar"
  },
  "librarySection": {
  "header": "Biblioteca & Escaneo",
@@ -1040,6 +1055,10 @@
  },
  "splash": {
  "skip": "Cualquier botón"
+ },
+ "consoleBoot": {
+ "ariaLabel": "Animación de arranque de consola",
+ "toSkip": "para saltar"
  },
  "cast": {
  "title": "Transmitir a Dispositivo",

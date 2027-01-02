@@ -1,0 +1,144 @@
+/* ConsoleBootScreen.css - Pure Fullscreen Company Boot & Custom Video Intro Overlay */
+
+.console-boot-container {
+  position: fixed;
+  inset: 0;
+  z-index: 99998;
+  background-color: #000000;
+  overflow: hidden;
+  user-select: none;
+  cursor: pointer;
+  opacity: 1;
+  animation: consoleBootEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transition: opacity 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity;
+}
+
+.console-boot-stage {
+  position: absolute;
+  inset: 0;
+  opacity: 1;
+  transition: opacity 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Preview mode: fades whole overlay cleanly back to Settings */
+.console-boot-container.console-boot--exiting {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Real launch mode: fades stage cleanly to pure black so emulator opens without library flash */
+.console-boot-container.console-boot--to-black .console-boot-stage {
+  opacity: 0;
+}
+
+.console-boot-canvas,
+.console-boot-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.console-boot-video {
+  background: #000000;
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+
+.console-boot-video.is-ready {
+  opacity: 1;
+}
+
+.console-boot-video--contain {
+  object-fit: contain;
+}
+
+.console-boot-video--cover {
+  object-fit: cover;
+}
+
+/* Subtle bottom-right skip hint */
+.console-boot-skip-hint {
+  position: absolute;
+  bottom: 36px;
+  right: 38px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.6px;
+  color: rgba(203, 213, 225, 0.72);
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(8, 10, 16, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  opacity: 0;
+  animation: consoleBootHintIn 0.7s ease forwards 0.75s;
+  transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease;
+  pointer-events: none;
+}
+
+.console-boot-skip-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease;
+}
+
+/* Adaptive light variant for bright studio screens (e.g. Nintendo white studio) */
+.console-boot-skip-hint--light {
+  color: rgba(30, 41, 59, 0.78);
+  background: rgba(15, 23, 42, 0.07);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.console-boot-skip-hint--light .console-boot-skip-badge {
+  color: #0f172a;
+  background: rgba(15, 23, 42, 0.08);
+  border-color: rgba(15, 23, 42, 0.18);
+}
+
+@keyframes consoleBootEnter {
+  0% {
+    opacity: 0;
+    transform: scale(1.022);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes consoleBootHintIn {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 0.78;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .console-boot-container {
+    animation: none;
+  }
+  .console-boot-skip-hint {
+    animation: none;
+    opacity: 0.78;
+  }
+}

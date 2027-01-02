@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { playBootSound } from "../lib/bootSound";
+import { applyCinemaPostFx, measureTrackedWordCached } from "../lib/cinemaPostFx";
 import "./SplashScreen.css";
 
 export const SPLASH_ANIMATION_MS = 3150;
@@ -351,21 +352,21 @@ function drawStarGlint(
 }
 
 function measureBrand(ctx: CanvasRenderingContext2D, fontSize: number, letterSpacing = 0.062) {
-  ctx.font = `900 ${fontSize}px ${FONT_STACK}`;
-  const chars = "NEWGAME".split("");
+  const font = `900 ${fontSize}px ${FONT_STACK}`;
   const sp = fontSize * letterSpacing;
-  const widths = chars.map((c) => ctx.measureText(c).width);
-  const wordW = widths.reduce((a, b) => a + b, 0) + sp * (chars.length - 1);
-  const plusW = ctx.measureText("+").width;
+  const word = measureTrackedWordCached(ctx, "NEWGAME", font);
+  const plus = measureTrackedWordCached(ctx, "+", font);
+  const wordW = word.rawWidth + sp * (word.glyphs.length - 1);
+  const plusW = plus.rawWidth;
   const gap = sp * 0.55;
   const totalW = wordW + gap + plusW;
 
   const positions: Array<{ ch: string; x: number; w: number; idx: number }> = [];
   let x = -totalW / 2;
-  chars.forEach((ch, i) => {
-    positions.push({ ch, x: x + widths[i] / 2, w: widths[i], idx: i });
-    x += widths[i] + sp;
-  });
+  for (const g of word.glyphs) {
+    positions.push({ ch: g.ch, x: x + g.w / 2, w: g.w, idx: g.idx });
+    x += g.w + sp;
+  }
   const plusX = x - sp + gap + plusW / 2;
   return { positions, plusX, plusW, totalW };
 }
@@ -376,7 +377,9 @@ function renderCinemaMonolith(
   height: number,
   p: number,
   theme: ThemePalette,
-  scene: FusionScene
+  scene: FusionScene,
+  idleSec = 0,
+  frameTick = 0
 ) {
   const cx = width / 2;
   const cy = height / 2;
@@ -414,16 +417,17 @@ function renderCinemaMonolith(
   ctx.fillStyle = bgGrad;
   ctx.fillRect(-16, -16, width + 32, height + 32);
 
-  // Subtle mirror floor haze
-  const floor = ctx.createLinearGradient(0, cy + height * 0.14, 0, height);
+  // Subtle mirror floor haze (oversized horizontally/bottom to stay seamless during micro-shake)
+  const floorTop = cy + height * 0.14;
+  const floor = ctx.createLinearGradient(0, floorTop, 0, height + 20);
   floor.addColorStop(0, "rgba(6,7,12,0)");
   floor.addColorStop(0.55, rgba(theme.rgb, 0.065 * envGlow));
   floor.addColorStop(1, "rgba(3,4,8,0.88)");
   ctx.fillStyle = floor;
-  ctx.fillRect(0, cy + height * 0.14, width, height * 0.36);
+  ctx.fillRect(-16, floorTop, width + 32, height - floorTop + 20);
 
-  // Layer 1: 3D Crystal Cathedral Monoliths
-  const camOrbit = lerp(-0.48, 0.78, easeInOutCubic(p));
+  // Layer 1: 3D Crystal Cathedral Monoliths (continue gentle idle orbit during exit fade)
+  const camOrbit = lerp(-0.48, 0.78, easeInOutCubic(p)) + idleSec * 0.14;
   const camDist = lerp(6.8, 4.1, easeOutQuart(clamp(p / 0.75)));
   const cathedralA = smoothstep(0.0, 0.18, p) * (1 - smoothstep(0.68, 0.96, p) * 0.62);
 
@@ -440,9 +444,15 @@ function renderCinemaMonolith(
     if (zW < 1.1) continue;
     const depthFade = clamp(1 - (zW - 1.5) / 8.8);
     const a = depthFade * (0.5 + burstPulse * 0.3) * cathedralA;
-    const refl = project3D(t.rx, t.y + t.h * 0.64, zW, fov, cx, cy);
-    ctx.fillStyle = rgba(theme.rgb, a * 0.15);
-    ctx.fillRect(refl.x - t.w * refl.s * 0.5, refl.y, t.w * refl.s, t.h * refl.s * 0.42);
+    const refl = project3D(t.rx, t.y + t.h * 0.56, zW, fov, cx, cy);
+    const reflW = t.w * refl.s;
+    const reflH = Math.max(4, t.h * refl.s * 0.42);
+    const reflGrad = ctx.createLinearGradient(refl.x, refl.y, refl.x, refl.y + reflH);
+    reflGrad.addColorStop(0, rgba(theme.rgb, a * 0.14));
+    reflGrad.addColorStop(0.45, rgba(theme.rgb, a * 0.04));
+    reflGrad.addColorStop(1, rgba(theme.rgb, 0));
+    ctx.fillStyle = reflGrad;
+    ctx.fillRect(refl.x - reflW * 0.5, refl.y, reflW, reflH);
     drawShadedBox3D(
       ctx,
       [t.rx, t.y, t.rz],
@@ -522,9 +532,13 @@ function renderCinemaMonolith(
 
       const centerClear =
         smoothstep(0.3, 0.68, t) * (1 - clamp(Math.abs(x - cx) / (width * 0.38)));
-      ctx.globalAlpha = clamp(masterFade * r.alpha * 0.44 * (1 - centerClear * 0.88));
+      const baseAlpha = clamp(masterFade * r.alpha * (1 - centerClear * 0.88));
       ctx.fillStyle = grad;
-      ctx.fillRect(x - w / 2, cy - h / 2, w, h);
+      // Soft outer volumetric glow + narrower bright optical core (avoids hard flat bar edges)
+      ctx.globalAlpha = baseAlpha * 0.18;
+      ctx.fillRect(x - w * 0.65, cy - h / 2, w * 1.3, h);
+      ctx.globalAlpha = baseAlpha * 0.36;
+      ctx.fillRect(x - w * 0.24, cy - h / 2, w * 0.48, h);
     }
     ctx.restore();
   }
@@ -552,10 +566,10 @@ function renderCinemaMonolith(
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     for (const e of scene.embers) {
-      const dt = p - 0.33;
+      const dt = p - 0.33 + idleSec * 0.28;
       const ex = cx + (e.x + e.vx * dt) * width * 0.54;
       const ey = cy + (e.y + e.vy * dt) * height * 0.56;
-      const tw = 0.38 + 0.62 * Math.sin(p * 14 + e.phase);
+      const tw = 0.38 + 0.62 * Math.sin((p + idleSec * 0.4) * 14 + e.phase);
       ctx.fillStyle = rgba(theme.lightRgb, ea * tw * 0.46);
       ctx.beginPath();
       ctx.arc(ex, ey, e.r * scaleR, 0, Math.PI * 2);
@@ -631,8 +645,8 @@ function renderCinemaMonolith(
     }
   }
 
-  // Layer 5: Anamorphic Lens Flare + Sculpted Staggered Wordmark + Seamless '+' Handoff
-  const flareT = clamp((p - 0.47) / 0.36);
+  // Layer 5: Anamorphic Lens Flare (closes cleanly before the final metallic sheen) + Wordmark
+  const flareT = clamp((p - 0.44) / 0.26);
   if (flareT > 0 && flareT < 1) {
     const fa = Math.sin(flareT * Math.PI);
     const fw = width * (0.22 + 0.88 * easeOutExpo(flareT));
@@ -644,10 +658,10 @@ function renderCinemaMonolith(
     fg.addColorStop(0.5, `rgba(255,255,255,${fa * 0.95})`);
     fg.addColorStop(0.7, rgba(theme.rgb, fa * 0.58));
     fg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.shadowColor = theme.hex;
+    ctx.shadowBlur = 14;
     ctx.fillStyle = fg;
-    ctx.fillRect(cx - fw / 2, cy - 1.5, fw, 3);
-    ctx.globalAlpha = fa * 0.28;
-    ctx.fillRect(cx - fw * 0.42, cy - 8, fw * 0.84, 16);
+    ctx.fillRect(cx - fw / 2, cy - 1, fw, 2);
     ctx.restore();
   }
 
@@ -714,18 +728,59 @@ function renderCinemaMonolith(
       }
     }
 
-    // Brushed-metal diagonal shimmer sweep across final lockup
+    // Brushed-metal diagonal shimmer sweep clipped strictly to letter glyphs (no background box)
     if (p > 0.74 && p < 0.96) {
       const sw = clamp((p - 0.74) / 0.22);
       const sx = lerp(-finalLayout.totalW * 0.62, finalLayout.totalW * 0.62, easeInOutCubic(sw));
+      const peak = Math.sin(sw * Math.PI) * 0.5;
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      const sg = ctx.createLinearGradient(sx - fontSize * 0.7, -fontSize * 0.5, sx + fontSize * 0.7, fontSize * 0.5);
-      sg.addColorStop(0, "rgba(255,255,255,0)");
-      sg.addColorStop(0.5, `rgba(255,255,255,${Math.sin(sw * Math.PI) * 0.26})`);
-      sg.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.fillStyle = sg;
-      ctx.fillRect(-finalLayout.totalW / 2 - 12, -fontSize * 0.55, finalLayout.totalW + 24, fontSize * 1.1);
+      ctx.shadowBlur = 0;
+
+      for (const item of layout.positions) {
+        const distCenter = Math.abs(item.idx - 3);
+        const lt = clamp((p - (0.5 + distCenter * 0.028)) / 0.24);
+        if (lt <= 0) continue;
+        const e = easeOutExpo(lt);
+        const sc = lerp(0.84, 1.0, e);
+        const localSx = (sx - item.x) / sc;
+        ctx.save();
+        ctx.translate(item.x, lerp(14, 0, e));
+        ctx.scale(sc, sc);
+        ctx.globalAlpha = easeOutQuart(lt);
+        const sg = ctx.createLinearGradient(
+          localSx - fontSize * 0.55,
+          -fontSize * 0.5,
+          localSx + fontSize * 0.55,
+          fontSize * 0.5
+        );
+        sg.addColorStop(0, "rgba(255,255,255,0)");
+        sg.addColorStop(0.5, `rgba(255,255,255,${peak})`);
+        sg.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = sg;
+        ctx.fillText(item.ch, 0, 0);
+        ctx.restore();
+      }
+
+      if (plusA > 0) {
+        const localPlusSx = sx - finalLayout.plusX;
+        ctx.save();
+        ctx.translate(finalLayout.plusX, -fontSize * 0.03);
+        ctx.globalAlpha = plusA;
+        const psg = ctx.createLinearGradient(
+          localPlusSx - fontSize * 0.55,
+          -fontSize * 0.5,
+          localPlusSx + fontSize * 0.55,
+          fontSize * 0.5
+        );
+        psg.addColorStop(0, "rgba(255,255,255,0)");
+        psg.addColorStop(0.5, `rgba(255,255,255,${peak * 0.85})`);
+        psg.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = psg;
+        ctx.fillText("+", 0, 0);
+        ctx.restore();
+      }
+
       ctx.restore();
     }
 
@@ -733,6 +788,14 @@ function renderCinemaMonolith(
   }
 
   ctx.restore();
+
+  // Cinema post-processing: anti-banding micro film grain + optical perimeter vignette
+  applyCinemaPostFx(ctx, width, height, {
+    lightMode: false,
+    vignetteStrength: 0.44,
+    grainAlpha: 0.024,
+    frameTick,
+  });
 }
 
 export const SplashScreen: React.FC<Props> = ({
@@ -805,6 +868,8 @@ export const SplashScreen: React.FC<Props> = ({
     let height = Math.max(240, window.innerHeight || 720);
     let animRafId: number | null = null;
     let lastProgress = prefersReducedMotion ? 1 : 0;
+    let lastIdleSec = 0;
+    let frameTick = 0;
 
     const resize = () => {
       const rect = container.getBoundingClientRect();
@@ -814,7 +879,7 @@ export const SplashScreen: React.FC<Props> = ({
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      renderCinemaMonolith(ctx, width, height, lastProgress, theme, scene);
+      renderCinemaMonolith(ctx, width, height, lastProgress, theme, scene, lastIdleSec, frameTick);
     };
 
     resize();
@@ -830,12 +895,15 @@ export const SplashScreen: React.FC<Props> = ({
     if (!prefersReducedMotion) {
       const startTs = performance.now();
       const tick = (ts: number) => {
-        const p = clamp((ts - startTs) / SPLASH_ANIMATION_MS, 0, 1);
+        const elapsed = ts - startTs;
+        const p = clamp(elapsed / SPLASH_ANIMATION_MS, 0, 1);
+        const idleSec = Math.max(0, (elapsed - SPLASH_ANIMATION_MS) / 1000);
         lastProgress = p;
-        renderCinemaMonolith(ctx, width, height, p, theme, scene);
-        if (p < 1) {
-          animRafId = requestAnimationFrame(tick);
-        }
+        lastIdleSec = idleSec;
+        frameTick += 1;
+        renderCinemaMonolith(ctx, width, height, p, theme, scene, idleSec, frameTick);
+        // Keep subtle breathing motion alive until unmount (never freezes during exit fade)
+        animRafId = requestAnimationFrame(tick);
       };
       animRafId = requestAnimationFrame(tick);
     }

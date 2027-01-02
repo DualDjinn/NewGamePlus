@@ -648,7 +648,7 @@ export const IngameMenu: React.FC = () => {
       if (!stopped) {
         throw new Error("El emulador no se cerró a tiempo.");
       }
-      await launchGame(game.rom_path);
+      await launchGame(game.rom_path, { skipIntro: true });
       setConfirmRelaunch(false);
       setMappingSaved(false);
       setGraphicsDirty(false);
