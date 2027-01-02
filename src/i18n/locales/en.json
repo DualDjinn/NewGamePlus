@@ -272,7 +272,22 @@
  "splashSound": "Startup sound effect",
  "splashSoundDesc": "Synthetic cinematic chord and whoosh synchronized with the logo.",
  "splashPreviewBtn": "Preview animation",
- "splashSkipHint": "Any button or key to continue"
+ "splashSkipHint": "Any button or key to continue",
+ "consoleIntroSection": "Game Launch Intros (Companies & Custom Videos)",
+ "consoleIntroSubtitle": "Play a company startup animation (PlayStation, Nintendo, SEGA, Xbox, Arcade, or PC) when launching a game, or assign your own .mp4 / .webm videos.",
+ "consoleIntroEnable": "Startup animation when launching a game",
+ "consoleIntroEnableDesc": "Plays right before entering the emulator and can be skipped instantly with any button.",
+ "consoleIntroBuiltIn": "Built-in animation",
+ "consoleIntroPreview": "Preview",
+ "consoleIntroPickVideo": "Custom video",
+ "consoleIntroReset": "Reset",
+ "consoleIntroPerPlatformTitle": "Custom video per console (.mp4 / .webm)",
+ "consoleIntroPerPlatformDesc": "Assign your own video to any individual console (e.g. PS2 or GameCube); others use their built-in company animation.",
+ "consoleIntroVideoFit": "Video fit mode",
+ "consoleIntroFitContain": "Fit",
+ "consoleIntroFitCover": "Fill",
+ "consoleIntroAssignVideo": "Choose video (.mp4 / .webm)",
+ "consoleIntroRemove": "Remove"
  },
  "librarySection": {
  "header": "Library & Scanning",
@@ -1040,6 +1055,10 @@
  },
  "splash": {
  "skip": "Any button"
+ },
+ "consoleBoot": {
+ "ariaLabel": "Console startup animation",
+ "toSkip": "to skip"
  },
  "cast": {
  "title": "Cast to Device",

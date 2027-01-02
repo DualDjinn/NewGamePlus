@@ -150,6 +150,19 @@ const RAW_OPTIONS: RawSettingsSearchOption[] = [
     keywords: ["animacion", "splash", "intro", "inicio", "arranque", "boot", "sonido", "apertura", "bienvenida", "consola", "cinematica", "animation"],
     targetId: "settings-splash",
   },
+  {
+    id: "appearance-console-intros",
+    tab: "appearance",
+    titleKey: "settings.appearance.consoleIntroSection",
+    categoryKey: "settings.tabs.appearance",
+    icon: "film",
+    descKey: "settings.appearance.consoleIntroSubtitle",
+    keywords: [
+      "intro", "intros", "consola", "compania", "compañia", "playstation", "nintendo", "sega", "xbox",
+      "arcade", "pc", "video", "mp4", "webm", "personalizada", "boot", "arranque", "lanzar", "juego",
+    ],
+    targetId: "settings-console-intros",
+  },
 
   // --- BIBLIOTECA ---
   {

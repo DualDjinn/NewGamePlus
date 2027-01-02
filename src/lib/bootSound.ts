@@ -1,5 +1,7 @@
 // Synthetic Cinematic Boot Sound for NewGame+ ("Cinema Monolith+")
-// Powered by Web Audio API — 100% offline, zero external dependencies
+// Powered by Web Audio API with Stereo Hall Reverb & Soft Limiter — 100% offline
+
+import { createSpatialAudioBus } from "./audioFx";
 
 let audioCtx: AudioContext | null = null;
 
@@ -25,9 +27,9 @@ export interface BootSoundOptions {
 }
 
 /**
- * Plays the unified "Cinema Monolith+" startup soundscape:
- *  - Act I  (0.00–0.85s): Ethereal 3D crystal breath + 5 interlocking chimes + "TA-" lock impact
- *  - Act II (0.98s):      Deep cinema "-DUM!" sub-drop + prismatic whoosh + Major-9th chord swell
+ * Plays the unified "Cinema Monolith+" startup soundscape with stereo width & hall reverb:
+ *  - Act I  (0.00–0.85s): Ethereal 3D crystal breath + 5 panned chimes + "TA-" lock impact
+ *  - Act II (0.98s):      Deep cinema "-DUM!" sub-drop + prismatic whoosh + wide Major-9th chord swell
  *  - Act IV (2.15s):      High crystalline star-glint bell synced to the 3D-to-2D '+' handoff
  */
 export function playBootSound(options: BootSoundOptions = {}): () => void {
@@ -39,10 +41,7 @@ export function playBootSound(options: BootSoundOptions = {}): () => void {
   if (!ctx) return noop;
 
   const now = ctx.currentTime;
-  const masterGain = ctx.createGain();
-  masterGain.gain.setValueAtTime(Math.max(0.01, Math.min(1, volume)), now);
-  masterGain.connect(ctx.destination);
-
+  const bus = createSpatialAudioBus(ctx, volume, 0.34);
   const activeSources: AudioScheduledSourceNode[] = [];
 
   const scheduleTone = (
@@ -53,7 +52,9 @@ export function playBootSound(options: BootSoundOptions = {}): () => void {
     duration: number,
     peak: number,
     attack = 0.015,
-    detune = 0
+    detune = 0,
+    pan = 0,
+    wetAmount = 1.0
   ) => {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -69,8 +70,9 @@ export function playBootSound(options: BootSoundOptions = {}): () => void {
     gain.gain.linearRampToValueAtTime(peak, now + startOffset + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
 
+    const dest = bus.createPannedInput(pan, wetAmount);
     osc.connect(gain);
-    gain.connect(masterGain);
+    gain.connect(dest);
     osc.start(now + startOffset);
     osc.stop(now + startOffset + duration + 0.05);
     activeSources.push(osc);
@@ -82,7 +84,8 @@ export function playBootSound(options: BootSoundOptions = {}): () => void {
     freqStart: number,
     freqEnd: number,
     q: number,
-    peak: number
+    peak: number,
+    pan = 0
   ) => {
     try {
       const len = Math.max(1, Math.floor(ctx.sampleRate * duration));
@@ -106,9 +109,10 @@ export function playBootSound(options: BootSoundOptions = {}): () => void {
       gain.gain.linearRampToValueAtTime(peak, now + startOffset + duration * 0.28);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
 
+      const dest = bus.createPannedInput(pan, 0.85);
       noise.connect(filter);
       filter.connect(gain);
-      gain.connect(masterGain);
+      gain.connect(dest);
 
       noise.start(now + startOffset);
       noise.stop(now + startOffset + duration + 0.02);
@@ -118,57 +122,46 @@ export function playBootSound(options: BootSoundOptions = {}): () => void {
     }
   };
 
-  // Act I: Ethereal crystal pad breath + 5 ascending crystal lock chimes
-  [146.83, 220.0, 293.66].forEach((freq, idx) => {
-    scheduleTone("sine", freq, freq * 1.003, 0.02 + idx * 0.06, 1.3, 0.11, 0.3, idx % 2 ? 4 : -4);
+  // Act I: Wide ethereal crystal pad breath + 5 stereo-panned ascending crystal lock chimes
+  [
+    { freq: 146.83, pan: -0.3 },
+    { freq: 220.0, pan: 0.3 },
+    { freq: 293.66, pan: 0 },
+  ].forEach(({ freq, pan }, idx) => {
+    scheduleTone("sine", freq, freq * 1.003, 0.02 + idx * 0.06, 1.3, 0.11, 0.3, idx % 2 ? 4 : -4, pan, 1.0);
   });
+
+  const chimePans = [0, -0.45, 0.45, -0.25, 0.25];
   [587.33, 659.25, 880.0, 1174.66, 1318.51].forEach((freq, idx) => {
-    scheduleTone("triangle", freq, freq, 0.16 + idx * 0.095, 0.55, 0.065, 0.008);
+    scheduleTone("triangle", freq, freq, 0.16 + idx * 0.095, 0.55, 0.065, 0.008, 0, chimePans[idx], 1.0);
   });
 
-  // First impact "TA-" as the 5 crystal blocks lock into '+' (~0.68s)
-  scheduleTone("sine", 108, 52, 0.68, 0.34, 0.62, 0.008);
-  scheduleTone("triangle", 220, 146.83, 0.68, 0.22, 0.2, 0.008);
+  // First impact "TA-" dead-center dry punch as the 5 crystal blocks lock (~0.68s)
+  scheduleTone("sine", 108, 52, 0.68, 0.34, 0.62, 0.008, 0, 0, 0.22);
+  scheduleTone("triangle", 220, 146.83, 0.68, 0.22, 0.2, 0.008, 0, 0, 0.45);
 
-  // Act II: Monumental "-DUM!" sub-drop + prismatic ribbon whoosh + Major-9th chord swell (~0.98s)
-  scheduleTone("sine", 86, 37, 0.98, 1.95, 0.88, 0.012);
-  scheduleWhoosh(0.95, 1.25, 240, 3200, 2.0, 0.15);
+  // Act II: Monumental "-DUM!" sub-drop + prismatic whoosh + wide stereo Major-9th swell (~0.98s)
+  scheduleTone("sine", 86, 37, 0.98, 1.95, 0.88, 0.012, 0, 0, 0.18);
+  scheduleWhoosh(0.95, 1.25, 240, 3200, 2.0, 0.14, 0);
 
-  const chordNotes: Array<{ freq: number; type: OscillatorType; vol: number; detune: number }> = [
-    { freq: 146.83, type: "triangle", vol: 0.19, detune: -5 }, // D3
-    { freq: 146.83, type: "triangle", vol: 0.19, detune: 5 },  // D3 detuned
-    { freq: 220.0,  type: "sine",     vol: 0.16, detune: -3 }, // A3
-    { freq: 329.63, type: "sine",     vol: 0.14, detune: 4 },  // E4
-    { freq: 369.99, type: "sine",     vol: 0.12, detune: -2 }, // F#4
-    { freq: 587.33, type: "sine",     vol: 0.09, detune: 3 },  // D5
+  const chordNotes: Array<{ freq: number; type: OscillatorType; vol: number; detune: number; pan: number }> = [
+    { freq: 146.83, type: "triangle", vol: 0.18, detune: -6, pan: -0.42 }, // D3 L
+    { freq: 146.83, type: "triangle", vol: 0.18, detune: 6,  pan: 0.42 },  // D3 R
+    { freq: 220.0,  type: "sine",     vol: 0.15, detune: -3, pan: -0.24 }, // A3
+    { freq: 329.63, type: "sine",     vol: 0.14, detune: 4,  pan: 0.24 },  // E4
+    { freq: 369.99, type: "sine",     vol: 0.12, detune: -2, pan: -0.15 }, // F#4
+    { freq: 587.33, type: "sine",     vol: 0.09, detune: 3,  pan: 0.18 },  // D5
   ];
-  chordNotes.forEach(({ freq, type, vol, detune }, idx) => {
-    scheduleTone(type, freq, freq, 1.0 + idx * 0.025, 2.05, vol, 0.07, detune);
+  chordNotes.forEach(({ freq, type, vol, detune, pan }, idx) => {
+    scheduleTone(type, freq, freq, 1.0 + idx * 0.025, 2.05, vol, 0.07, detune, pan, 1.0);
   });
 
-  // Act IV: High crystalline bell glint synced to 3D-to-2D '+' handoff (~2.15s)
-  scheduleTone("sine", 1760.0, 1760.0, 2.15, 0.82, 0.06, 0.008);
-  scheduleTone("sine", 2349.3, 2349.3, 2.2, 0.72, 0.04, 0.008);
+  // Act IV: High crystalline bell glint panned slightly right (matching '+' position!) (~2.15s)
+  scheduleTone("sine", 1760.0, 1760.0, 2.15, 0.82, 0.06, 0.008, 0, 0.35, 1.0);
+  scheduleTone("sine", 2349.3, 2349.3, 2.2, 0.72, 0.04, 0.008, 0, 0.42, 1.0);
 
-  let stopped = false;
   return () => {
-    if (stopped) return;
-    stopped = true;
-    try {
-      masterGain.gain.cancelScheduledValues(ctx.currentTime);
-      masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      masterGain.disconnect();
-    } catch {
-      // Ignore if already disconnected
-    }
-    for (const source of activeSources) {
-      try {
-        source.stop();
-        source.disconnect();
-      } catch {
-        // Ignore if already stopped
-      }
-    }
+    bus.stop(activeSources, 75);
   };
 }
 

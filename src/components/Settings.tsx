@@ -20,6 +20,7 @@ import {
   type StandaloneGraphicsSettings,
 } from "../lib/tauri";
 import type { SortKey, Game, SettingsTab, GraphicsConsole, LayoutStyle } from "../types";
+import type { CompanyIntroKey } from "../lib/consoleIntros";
 import ConfirmModal from "./ConfirmModal";
 import LibraryTab, { type LibrarySubTab } from "./settings/LibraryTab";
 import AppearanceTab from "./settings/AppearanceTab";
@@ -66,6 +67,7 @@ interface Props {
   splashSoundEnabled?: boolean;
   onSplashSoundEnabledChange?: (v: boolean) => void;
   onPreviewSplash?: () => void;
+  onPreviewConsoleIntro?: (company: CompanyIntroKey, platform?: string) => void;
   onOpenOnboarding?: () => void;
 }
 
@@ -100,6 +102,7 @@ export default function Settings({
   splashSoundEnabled = true,
   onSplashSoundEnabledChange,
   onPreviewSplash,
+  onPreviewConsoleIntro,
   onOpenOnboarding,
 }: Props) {
   const { t } = useTranslation();
@@ -596,6 +599,7 @@ export default function Settings({
             splashSoundEnabled={splashSoundEnabled}
             onSplashSoundEnabledChange={onSplashSoundEnabledChange}
             onPreviewSplash={onPreviewSplash}
+            onPreviewConsoleIntro={onPreviewConsoleIntro}
             kioskMode={kioskMode}
             onToggleKiosk={handleKioskToggle}
           />

@@ -15,13 +15,20 @@ import {
   onBiosRequired,
   onEmulatorMissing,
   getActiveLaunchedRomPath,
+  registerPreLaunchIntroHandler,
   type BiosCheckResult,
 } from "./lib/tauri";
+import {
+  getConsoleIntroVideoFit,
+  resolveBootIntroForPlatform,
+  type CompanyIntroKey,
+} from "./lib/consoleIntros";
 import CategoryRow from "./components/CategoryRow";
 import Sidebar from "./components/Sidebar";
 import AppHeader from "./components/AppHeader";
 import ControllerHUD from "./components/ControllerHUD";
 import SplashScreen from "./components/SplashScreen";
+import ConsoleBootScreen from "./components/ConsoleBootScreen";
 import ScanProgressHUD from "./components/ScanProgressHUD";
 
 // Lazy-loaded heavy components & secondary views for optimal startup performance
@@ -418,6 +425,107 @@ function App() {
 
   const handleSplashFinish = useCallback(() => {
     setShowSplash(false);
+  }, []);
+
+  // Console / Company Boot Intro State (triggered on game launch or previewed from Settings)
+  const [consoleBootState, setConsoleBootState] = useState<{
+    key: number;
+    company: CompanyIntroKey;
+    videoSrc: string | null;
+    holdBlackOnFinish: boolean;
+    resolve?: () => void;
+  } | null>(null);
+  const gamesRef = useRef<Game[]>(games);
+  gamesRef.current = games;
+  const bootClearTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    registerPreLaunchIntroHandler((romPath: string) => {
+      return new Promise<void>((resolve) => {
+        if (bootClearTimeoutRef.current) {
+          clearTimeout(bootClearTimeoutRef.current);
+          bootClearTimeoutRef.current = null;
+        }
+        const matched = gamesRef.current.find((g) => g.rom_path === romPath);
+        const platform = matched?.platform || "PC";
+        const resolved = resolveBootIntroForPlatform(platform);
+        setConsoleBootState({
+          key: Date.now(),
+          company: resolved.company,
+          videoSrc: resolved.videoSrc,
+          holdBlackOnFinish: true,
+          resolve,
+        });
+      });
+    });
+
+    const handleEmulatorStarted = () => {
+      // Emulator has spawned and Tauri hid the main window; clear the black hold cleanly
+      setConsoleBootState((prev) => {
+        if (!prev || prev.resolve) return prev;
+        if (bootClearTimeoutRef.current) {
+          clearTimeout(bootClearTimeoutRef.current);
+          bootClearTimeoutRef.current = null;
+        }
+        return null;
+      });
+    };
+
+    const handleGameClosed = () => {
+      if (bootClearTimeoutRef.current) {
+        clearTimeout(bootClearTimeoutRef.current);
+        bootClearTimeoutRef.current = null;
+      }
+      setConsoleBootState((prev) => {
+        if (prev?.resolve) prev.resolve();
+        return null;
+      });
+    };
+    window.addEventListener("emulator-started", handleEmulatorStarted);
+    window.addEventListener("game-closed", handleGameClosed);
+
+    return () => {
+      registerPreLaunchIntroHandler(null);
+      window.removeEventListener("emulator-started", handleEmulatorStarted);
+      window.removeEventListener("game-closed", handleGameClosed);
+      if (bootClearTimeoutRef.current) clearTimeout(bootClearTimeoutRef.current);
+    };
+  }, []);
+
+  const handlePreviewConsoleIntro = useCallback(
+    (company: CompanyIntroKey, platform?: string) => {
+      if (bootClearTimeoutRef.current) {
+        clearTimeout(bootClearTimeoutRef.current);
+        bootClearTimeoutRef.current = null;
+      }
+      const resolved = resolveBootIntroForPlatform(
+        platform ?? "",
+        platform ? undefined : company
+      );
+      setConsoleBootState({
+        key: Date.now(),
+        company: resolved.company,
+        videoSrc: platform ? resolved.videoSrc : null,
+        holdBlackOnFinish: false,
+      });
+    },
+    []
+  );
+
+  const handleConsoleBootFinish = useCallback(() => {
+    setConsoleBootState((prev) => {
+      if (!prev) return null;
+      if (prev.resolve) {
+        const done = prev.resolve;
+        done();
+        // Hold black screen until `emulator-started` arrives (or 3.2s fallback for standalone PC exes)
+        bootClearTimeoutRef.current = window.setTimeout(() => {
+          setConsoleBootState(null);
+        }, 3200);
+        return { ...prev, resolve: undefined };
+      }
+      return null;
+    });
   }, []);
 
   // Sync and toggle fullscreen
@@ -950,6 +1058,7 @@ function App() {
                   splashSoundEnabled={splashSoundEnabled}
                   onSplashSoundEnabledChange={handleSplashSoundEnabledChange}
                   onPreviewSplash={handlePreviewSplash}
+                  onPreviewConsoleIntro={handlePreviewConsoleIntro}
                   onOpenOnboarding={() => setOnboardingOpen(true)}
                 />
               </Suspense>
@@ -1197,6 +1306,22 @@ function App() {
             soundEnabled={splashSoundEnabled}
             volume={0.4}
             onFinish={handleSplashFinish}
+          />
+        )}
+
+        {consoleBootState && (
+          <ConsoleBootScreen
+            key={consoleBootState.key}
+            company={consoleBootState.company}
+            videoSrc={consoleBootState.videoSrc}
+            videoFit={getConsoleIntroVideoFit()}
+            soundEnabled={true}
+            volume={(() => {
+              const v = parseFloat(localStorage.getItem("newgameplus_sfx_volume") ?? "0.8");
+              return isNaN(v) ? 0.8 : Math.max(0, Math.min(1, v));
+            })()}
+            holdBlackOnFinish={consoleBootState.holdBlackOnFinish}
+            onFinish={handleConsoleBootFinish}
           />
         )}
       </div>

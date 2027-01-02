@@ -1,5 +1,6 @@
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { isConsoleIntroEnabled } from "./consoleIntros";
 import type { Game, ScanResult, AppSettings, CustomPlatform, GameMetadata, SGDBHero, SGDBLogo, SGDBGrid, FixMatchCandidate, MusicTrack, EmulatorInfo, ControllerMapping, ControllerConfigBundle, ControllerSyncStatus, SaveSlotInfo } from "../types";
 
 export function getCoverUrl(path: string | null | undefined): string {
@@ -19,6 +20,13 @@ const launchAudio = typeof Audio !== "undefined" ? new Audio("/sounds/game_launc
 let activeLaunchedRomPath: string | null = null;
 let isGameLaunching = false;
 
+export type PreLaunchIntroHandler = (romPath: string) => Promise<void>;
+let preLaunchIntroHandler: PreLaunchIntroHandler | null = null;
+
+export function registerPreLaunchIntroHandler(handler: PreLaunchIntroHandler | null): void {
+  preLaunchIntroHandler = handler;
+}
+
 export function getActiveLaunchedRomPath(): string | null {
   return activeLaunchedRomPath;
 }
@@ -27,6 +35,7 @@ export function getActiveLaunchedRomPath(): string | null {
 if (typeof window !== "undefined") {
   try {
     listen<{ game_id?: string; title?: string; platform?: string }>("game-started", (e) => {
+      window.dispatchEvent(new CustomEvent("emulator-started", { detail: e.payload }));
       if (activeLaunchedRomPath === null) {
         activeLaunchedRomPath = e.payload?.game_id || "__external__";
         window.dispatchEvent(new CustomEvent("game-launched", { detail: e.payload }));
@@ -43,13 +52,18 @@ if (typeof window !== "undefined") {
   }
 }
 
-export async function launchGame(romPath: string): Promise<string> {
+export async function launchGame(
+  romPath: string,
+  options?: { skipIntro?: boolean }
+): Promise<string> {
   // Guard Switch: sin prod.keys/firmware Eden muere al instante. Se abre el
   // modal guiado en vez de lanzar a ciegas. Retorna centinela (no throw) para
   // no disparar toasts de error en cada llamada.
+  let switchHasEden = true;
   if (typeof window !== "undefined" && isSwitchRom(romPath)) {
     try {
-      if (await checkEden()) {
+      switchHasEden = await checkEden();
+      if (switchHasEden) {
         const reqs = await getEdenRequirements();
         if (!reqs.has_prod_keys || !reqs.has_firmware) {
           window.dispatchEvent(
@@ -82,7 +96,15 @@ export async function launchGame(romPath: string): Promise<string> {
   }
   isGameLaunching = true;
   activeLaunchedRomPath = romPath;
-  if (launchAudio) {
+
+  const canRunConsoleIntro =
+    typeof window !== "undefined" &&
+    !options?.skipIntro &&
+    preLaunchIntroHandler !== null &&
+    isConsoleIntroEnabled() &&
+    (!isSwitchRom(romPath) || switchHasEden);
+
+  if (!canRunConsoleIntro && launchAudio) {
     const sfxVol = parseFloat(localStorage.getItem("newgameplus_sfx_volume") ?? "0.8");
     launchAudio.volume = isNaN(sfxVol) ? 0.8 : Math.max(0, Math.min(1, sfxVol));
     launchAudio.currentTime = 0;
@@ -90,7 +112,17 @@ export async function launchGame(romPath: string): Promise<string> {
       console.warn("No se pudo reproducir el sonido de inicio:", err);
     });
   }
+
   window.dispatchEvent(new CustomEvent("game-launched", { detail: { romPath } }));
+
+  if (canRunConsoleIntro && preLaunchIntroHandler) {
+    try {
+      await preLaunchIntroHandler(romPath);
+    } catch (err) {
+      console.warn("Error en la animación de arranque de consola:", err);
+    }
+  }
+
   try {
     const result = await invoke<string>("launch_game", { romPath });
     // Standalone emulator that exited synchronously:

@@ -1,9 +1,24 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { changeAppLanguage } from "../../i18n";
 import { MaximizeIcon, PlayIcon } from "../icons";
 import { TitleTooltip } from "../TitleTooltip";
 import { ConsoleIcon } from "../ConsoleIcon";
+import { getAllPlatformOptions, getPlatformDisplayName } from "../../lib/platforms";
+import {
+  COMPANY_INTROS,
+  type CompanyIntroKey,
+  type ConsoleIntroVideoFit,
+  getCompanyIntroKey,
+  getConsoleIntroVideoFit,
+  getConsoleIntroVideos,
+  getVideoFileBasename,
+  isConsoleIntroEnabled,
+  setConsoleIntroEnabled,
+  setConsoleIntroVideoFit,
+  setPlatformIntroVideo,
+} from "../../lib/consoleIntros";
 import type { LayoutStyle } from "../../types";
 
 export interface ThemeOption {
@@ -68,6 +83,7 @@ export interface AppearanceTabProps {
   splashSoundEnabled?: boolean;
   onSplashSoundEnabledChange?: (v: boolean) => void;
   onPreviewSplash?: () => void;
+  onPreviewConsoleIntro?: (company: CompanyIntroKey, platform?: string) => void;
   kioskMode: boolean;
   onToggleKiosk: () => void;
 }
@@ -82,6 +98,7 @@ export default function AppearanceTab({
   splashSoundEnabled = true,
   onSplashSoundEnabledChange,
   onPreviewSplash,
+  onPreviewConsoleIntro,
   kioskMode,
   onToggleKiosk,
 }: AppearanceTabProps) {
@@ -93,6 +110,61 @@ export default function AppearanceTab({
       return "dark";
     }
   });
+  const [consoleIntroEnabled, setConsoleIntroEnabledState] = useState<boolean>(() =>
+    isConsoleIntroEnabled()
+  );
+  const [introVideos, setIntroVideos] = useState(() => getConsoleIntroVideos());
+  const [videoFit, setVideoFitState] = useState<ConsoleIntroVideoFit>(() =>
+    getConsoleIntroVideoFit()
+  );
+  const platformOptions = useMemo(() => getAllPlatformOptions(), []);
+  const [selectedOverridePlatform, setSelectedOverridePlatform] = useState<string>(
+    () => platformOptions[0]?.id ?? "PS2"
+  );
+
+  const handleToggleConsoleIntro = (enabled: boolean) => {
+    setConsoleIntroEnabledState(enabled);
+    setConsoleIntroEnabled(enabled);
+  };
+
+  const handleVideoFitChange = (fit: ConsoleIntroVideoFit) => {
+    setVideoFitState(fit);
+    setConsoleIntroVideoFit(fit);
+  };
+
+  const pickVideoFile = async (title: string): Promise<string | null> => {
+    try {
+      const picked = await openDialog({
+        title,
+        multiple: false,
+        filters: [{ name: "Video", extensions: ["mp4", "webm", "mkv", "mov"] }],
+      });
+      if (!picked || Array.isArray(picked)) return null;
+      return picked;
+    } catch {
+      return null;
+    }
+  };
+
+  const handlePickPlatformVideo = async (platformId: string) => {
+    const name = getPlatformDisplayName(platformId);
+    const file = await pickVideoFile(
+      t("settings.appearance.pickPlatformVideoTitle", {
+        name,
+        defaultValue: `Elegir video de intro para ${name}`,
+      })
+    );
+    if (!file) return;
+    setIntroVideos(setPlatformIntroVideo(platformId, file));
+  };
+
+  const handleRemovePlatformVideo = (platformId: string) => {
+    setIntroVideos(setPlatformIntroVideo(platformId, null));
+  };
+
+  const platformVideoEntries = Object.entries(introVideos.platforms).sort(([a], [b]) =>
+    a.localeCompare(b)
+  );
 
   const handleBentoTone = (next: "dark" | "light") => {
     setBentoTone(next);
@@ -324,6 +396,155 @@ export default function AppearanceTab({
           >
             <PlayIcon /> {t("settings.appearance.splashPreviewBtn")}
           </button>
+        </div>
+      </section>
+
+      {/* Intros de Arranque por Compañía y Consola */}
+      <section className="settings-card settings-card--wide" id="settings-console-intros">
+        <h3>{t("settings.appearance.consoleIntroSection")}</h3>
+        <p className="settings-hint settings-card-intro">
+          {t("settings.appearance.consoleIntroSubtitle")}
+        </p>
+
+        <div className="settings-row-option">
+          <div>
+            <span className="settings-option-title">
+              {t("settings.appearance.consoleIntroEnable")}
+            </span>
+            <p className="settings-option-desc">
+              {t("settings.appearance.consoleIntroEnableDesc")}
+            </p>
+          </div>
+          <label className="settings-toggle">
+            <input
+              type="checkbox"
+              checked={consoleIntroEnabled}
+              onChange={(e) => handleToggleConsoleIntro(e.target.checked)}
+              aria-label={t("settings.appearance.consoleIntroEnable")}
+            />
+            <span className="settings-toggle-slider" />
+          </label>
+        </div>
+
+        <div className="settings-divider" />
+
+        <div className="settings-company-intros-grid">
+          {COMPANY_INTROS.map((co) => (
+            <div key={co.key} className="settings-company-intro-card">
+              <div className="settings-company-intro-head">
+                <span
+                  className="settings-company-intro-dot"
+                  style={{ backgroundColor: co.color, boxShadow: `0 0 10px ${co.color}88` }}
+                  aria-hidden="true"
+                />
+                <div className="settings-company-intro-meta">
+                  <span className="settings-company-intro-name">{co.label}</span>
+                  <span className="settings-company-intro-covers">
+                    {i18n.language.startsWith("en") ? co.coversEn : co.coversEs}
+                  </span>
+                </div>
+              </div>
+
+              <div className="settings-company-intro-actions">
+                <button
+                  type="button"
+                  className="settings-btn-secondary settings-btn-xs"
+                  onClick={() => onPreviewConsoleIntro?.(co.key)}
+                >
+                  <PlayIcon /> {t("settings.appearance.consoleIntroPreview")}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="settings-divider" />
+
+        <div className="settings-platform-intro-override">
+          <div className="settings-row-option">
+            <div>
+              <span className="settings-option-title">
+                {t("settings.appearance.consoleIntroPerPlatformTitle")}
+              </span>
+              <p className="settings-option-desc">
+                {t("settings.appearance.consoleIntroPerPlatformDesc")}
+              </p>
+            </div>
+            <div className="settings-sort-group" role="group" aria-label={t("settings.appearance.consoleIntroVideoFit")}>
+              <button
+                type="button"
+                className={`settings-sort-btn ${videoFit === "contain" ? "active" : ""}`}
+                onClick={() => handleVideoFitChange("contain")}
+              >
+                {t("settings.appearance.consoleIntroFitContain")}
+              </button>
+              <button
+                type="button"
+                className={`settings-sort-btn ${videoFit === "cover" ? "active" : ""}`}
+                onClick={() => handleVideoFitChange("cover")}
+              >
+                {t("settings.appearance.consoleIntroFitCover")}
+              </button>
+            </div>
+          </div>
+
+          <div className="settings-platform-intro-picker">
+            <select
+              className="settings-select"
+              value={selectedOverridePlatform}
+              onChange={(e) => setSelectedOverridePlatform(e.target.value)}
+              aria-label={t("settings.appearance.consoleIntroPerPlatformTitle")}
+            >
+              {platformOptions.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="settings-btn-secondary"
+              onClick={() => handlePickPlatformVideo(selectedOverridePlatform)}
+            >
+              {t("settings.appearance.consoleIntroAssignVideo")}
+            </button>
+          </div>
+
+          {platformVideoEntries.length > 0 && (
+            <div className="settings-nsp-list">
+              {platformVideoEntries.map(([platformId, filePath]) => (
+                <div key={platformId} className="settings-nsp-row">
+                  <span className="settings-nsp-badge settings-nsp-badge--update">
+                    {platformId}
+                  </span>
+                  <div className="settings-nsp-info">
+                    <span className="settings-nsp-name">
+                      {getPlatformDisplayName(platformId)}
+                    </span>
+                    <span className="settings-nsp-meta" title={filePath}>
+                      {getVideoFileBasename(filePath)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="settings-btn-secondary settings-btn-xs"
+                    onClick={() =>
+                      onPreviewConsoleIntro?.(getCompanyIntroKey(platformId), platformId)
+                    }
+                  >
+                    <PlayIcon /> {t("settings.appearance.consoleIntroPreview")}
+                  </button>
+                  <button
+                    type="button"
+                    className="settings-btn-ghost settings-btn-xs"
+                    onClick={() => handleRemovePlatformVideo(platformId)}
+                  >
+                    {t("settings.appearance.consoleIntroRemove")}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </div>
