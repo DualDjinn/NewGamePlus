@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.4.1] - 2027-01-02
+
+- **Nueva intro cinematográfica Cinema Monolith+ (`SplashScreen`):** reemplaza la pantalla de inicio anterior por una secuencia 100% en `<canvas>` 2× DPR a 60 FPS que fusiona monolitos 3D sombreados, ensamblaje de 5 bloques de cristal formando el símbolo `+`, estallido de 72 haces prismáticos en perspectiva con micro-vibración y brasas *bokeh*, transición 3D → 2D hacia el logo `NEWGAME+`, destello estelar de 4 puntas y barrido metálico final.
+- **Audio de arranque unificado (`bootSound.ts`):** nuevo paisaje sonoro sintetizado en Web Audio API (100% offline) sincronizado con los 4 actos de la intro (*pad* cristalino, 5 chimes de ensamblaje, doble impacto *"Ta-Dum!"*, acorde Major 9th y campana final).
+- **Adaptación total a temas y accesibilidad:** lectura automática de los 5 temas de acento (`Gold`, `Arcade`, `Console`, `SNES`, `Crimson`), soporte para `prefers-reduced-motion` y salto inmediato por clic, teclado o mando.
+
 ## [2.4.0] - 2027-01-02
 
 - **Nuevo menú de pausa In-Game 10-foot UI (estilo consola translúcida):** rediseño completo en 3 pestañas (`Juego`, `Estados`, `Ajustes`) a escala de TV (~90% de pantalla), con firma `NewGame+`, hora actual (`HH:MM`), tema de acento dinámico y detección automática de mando (`LB`/`RB`, `A`/`B`) vs teclado (`Q`/`E`, `Enter`/`Esc`).
